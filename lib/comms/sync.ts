@@ -120,6 +120,20 @@ export async function recomputeCase(caseId: string): Promise<void> {
     .where(eq(commsCases.id, caseId));
 }
 
+/** eBay's own error text (codes and messages only — no buyer data) alongside ours. */
+function explain(err: unknown): string {
+  const msg = err instanceof Error ? err.message : String(err);
+  if (!(err instanceof SellApiError) || !err.body) return msg;
+  let detail = err.body;
+  try {
+    const j = JSON.parse(err.body) as { errors?: { errorId?: number; message?: string; longMessage?: string }[] };
+    if (j.errors?.length) detail = j.errors.map((e) => `${e.errorId ?? ""} ${e.longMessage ?? e.message ?? ""}`.trim()).join("; ");
+  } catch {
+    // not JSON — show it raw
+  }
+  return `${msg.replace(/\?.*? failed/, " failed")} — eBay says: ${detail.slice(0, 400)}`;
+}
+
 export async function syncEbayMessages(): Promise<CommsSyncResult> {
   const result: CommsSyncResult = { configured: false, listed: 0, total: null, threadsFetched: 0, messagesAdded: 0, notices: 0, skipped: 0, errors: [] };
   if (!(await hasGrantedScope(MESSAGE_SCOPE))) return result;
@@ -181,11 +195,11 @@ export async function syncEbayMessages(): Promise<CommsSyncResult> {
           })
           .where(eq(commsCases.id, caseId));
       } catch (err) {
-        result.errors.push(`thread ${threadId}: ${err instanceof Error ? err.message : String(err)}`);
+        result.errors.push(`thread ${threadId}: ${explain(err)}`);
       }
     }
   } catch (err) {
-    result.errors.push(`members: ${err instanceof Error ? err.message : String(err)}`);
+    result.errors.push(`members: ${explain(err)}`);
   }
 
   // ── eBay's own notices: newest message only, no per-thread fetch ──
@@ -223,7 +237,7 @@ export async function syncEbayMessages(): Promise<CommsSyncResult> {
         .onConflictDoNothing();
     }
   } catch (err) {
-    result.errors.push(`notices: ${err instanceof Error ? err.message : String(err)}`);
+    result.errors.push(`notices: ${explain(err)}`);
   }
   return result;
 }

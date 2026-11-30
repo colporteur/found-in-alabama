@@ -27,7 +27,7 @@ export function SyncNow() {
   const [note, setNote] = useState<string | null>(null);
   return (
     <span className="flex items-center gap-2 text-sm">
-      {note && <span className="text-brand-ink/60">{note}</span>}
+      {note && <span className="text-brand-ink/60 max-w-md break-words">{note}</span>}
       <button
         type="button"
         disabled={busy}
@@ -37,7 +37,7 @@ export function SyncNow() {
           try {
             const res = await fetch("/api/cron/comms-sync");
             const j = (await res.json()) as { messagesAdded?: number; errors?: string[]; error?: string };
-            setNote(j.error ?? (j.errors?.length ? `${j.errors.length} error(s)` : `${j.messagesAdded ?? 0} new`));
+            setNote(j.error ?? (j.errors?.length ? j.errors[0] : `${j.messagesAdded ?? 0} new`));
             router.refresh();
           } catch {
             setNote("Sync failed");
