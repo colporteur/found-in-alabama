@@ -1,13 +1,17 @@
 // POST /api/admin/inbox/[id] — actions on one inbox case (signed-in admin only).
 //   { action: "reply", text }   send into that case's eBay conversation
 //   { action: "resolve" | "reopen" | "waiting" }
+//   { action: "quick_draft" }   write a reply into the box (sends nothing)
+//   { action: "clear_draft" }
 
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
-import { sendReply, setCaseState } from "@/lib/comms/cases";
+import { saveDraft, sendReply, setCaseState } from "@/lib/comms/cases";
+import { quickDraft } from "@/lib/comms/quick-draft";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -21,6 +25,14 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     case "reply": {
       const r = await sendReply(params.id, String(body.text ?? ""), who);
       return NextResponse.json(r, { status: r.ok ? 200 : 400 });
+    }
+    case "quick_draft": {
+      const r = await quickDraft(params.id, who);
+      return NextResponse.json(r, { status: r.ok ? 200 : 400 });
+    }
+    case "clear_draft": {
+      const ok = await saveDraft(params.id, null, who);
+      return NextResponse.json({ ok }, { status: ok ? 200 : 404 });
     }
     case "resolve":
     case "reopen":

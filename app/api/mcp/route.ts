@@ -9,6 +9,7 @@ import { hasListings, verifyAccessToken } from "@/lib/mcp/oauth";
 import { listingTools } from "@/lib/mcp/listing-tools";
 import { lotBuildTools } from "@/lib/mcp/lot-build-tools";
 import { guideLinkTools } from "@/lib/mcp/guide-tools";
+import { inboxTools } from "@/lib/mcp/inbox-tools";
 import { photoOrigins, reviewPanelResources, reviewPanelTools } from "@/lib/mcp/review-panel-tools";
 import { siteOrigin } from "@/lib/mcp/oauth-core";
 import { CORS, json, preflight } from "@/lib/mcp/http";
@@ -41,7 +42,7 @@ export async function POST(req: Request) {
   // ui:// resource holding its HTML).
   const listings = hasListings(who.scope);
   const tools = listings
-    ? [...TOOLS, ...listingTools(who.who), ...lotBuildTools(who.who), ...guideLinkTools(who.who), ...reviewPanelTools(who.who, siteOrigin(req))]
+    ? [...TOOLS, ...listingTools(who.who), ...lotBuildTools(who.who), ...guideLinkTools(who.who), ...inboxTools(who.who), ...reviewPanelTools(who.who, siteOrigin(req))]
     : TOOLS;
   const resources = listings ? reviewPanelResources(photoOrigins()) : [];
   const reply = await handleRpc(body, tools, resources);

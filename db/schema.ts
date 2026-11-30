@@ -2182,6 +2182,10 @@ export const commsCases = pgTable(
     dueAt: timestamp("due_at"),
     snoozeUntil: timestamp("snooze_until"),
     resolvedAt: timestamp("resolved_at"),
+    /** A reply prepared for Todd to review (by Claude through the connector, or Quick draft). */
+    draftText: text("draft_text"),
+    draftBy: text("draft_by"),
+    draftAt: timestamp("draft_at"),
     /** Where to read/answer this on the venue (email-only venues). */
     openUrl: text("open_url"),
     note: text("note"),

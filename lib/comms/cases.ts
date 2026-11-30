@@ -119,7 +119,7 @@ export async function setCasesState(ids: string[], state: CaseState, who: string
   return rows.length;
 }
 
-export type ListingContext = { itemId: string; title: string | null; sku: string | null; imageUrl: string | null; images: string[] };
+export type ListingContext = { itemId: string; title: string | null; sku: string | null; description: string | null; imageUrl: string | null; images: string[] };
 
 export type OrderContext = {
   id: string;
@@ -151,12 +151,12 @@ export async function getCase(id: string): Promise<CaseDetail | null> {
   let listing: ListingContext | null = null;
   if (c.venue === "ebay" && c.refId) {
     try {
-      const lr = (await db.execute(sql`SELECT item_id, title, sku, primary_image_url, image_urls FROM ebay_listings WHERE item_id = ${c.refId} LIMIT 1`)) as unknown as { rows?: Record<string, unknown>[] };
+      const lr = (await db.execute(sql`SELECT item_id, title, sku, description, primary_image_url, image_urls FROM ebay_listings WHERE item_id = ${c.refId} LIMIT 1`)) as unknown as { rows?: Record<string, unknown>[] };
       const r = lr.rows?.[0];
       if (r) {
         const all = Array.isArray(r.image_urls) ? (r.image_urls as unknown[]).filter((u): u is string => typeof u === "string" && /^https:\/\//.test(u)) : [];
         const primary = typeof r.primary_image_url === "string" && /^https:\/\//.test(r.primary_image_url) ? r.primary_image_url : all[0] ?? null;
-        listing = { itemId: String(r.item_id), title: (r.title as string) ?? null, sku: (r.sku as string) ?? null, imageUrl: primary, images: all.filter((u) => u !== primary).slice(0, 11) };
+        listing = { itemId: String(r.item_id), title: (r.title as string) ?? null, sku: (r.sku as string) ?? null, description: typeof r.description === "string" ? r.description : null, imageUrl: primary, images: all.filter((u) => u !== primary).slice(0, 11) };
       }
     } catch {
       listing = null;
@@ -250,6 +250,7 @@ export async function sendReply(id: string, text: string, who: string): Promise<
       sentBy: who,
     })
     .onConflictDoNothing();
+  await db.update(commsCases).set({ draftText: null, draftBy: null, draftAt: null }).where(eq(commsCases.id, id));
   await recomputeCase(id);
   return { ok: true };
 }
@@ -271,4 +272,15 @@ export async function resolveOlderThan(days: number, who: string): Promise<{ sig
     .where(and(eq(commsCases.state, "needs_reply"), lt(commsCases.lastInboundAt, cutoff)))
     .returning({ id: commsCases.id });
   return { signOffs: before.length - after.length, aged: aged.length };
+}
+
+/** Keep a prepared reply on the case for Todd to review in the portal. Sends nothing. */
+export async function saveDraft(id: string, text: string | null, who: string): Promise<boolean> {
+  const t = (text ?? "").trim().slice(0, 4000);
+  const rows = await db
+    .update(commsCases)
+    .set({ draftText: t || null, draftBy: t ? who : null, draftAt: t ? new Date() : null })
+    .where(eq(commsCases.id, id))
+    .returning({ id: commsCases.id });
+  return rows.length > 0;
 }
