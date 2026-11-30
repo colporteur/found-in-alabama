@@ -442,6 +442,13 @@
       "when": 1796040000000,
       "tag": "0061_comms_actions",
       "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1796080000000,
+      "tag": "0062_comms_offers",
+      "breakpoints": true
     }
   ]
 }

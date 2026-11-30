@@ -343,3 +343,60 @@ export function DeskStatus({ caseId, venue, action, deskSeenAt }: { caseId: stri
     </div>
   );
 }
+
+
+export type OfferView = { id: string; amount: string; asking: string | null; original: string | null; floor: string | null; verdict: string; reason: string | null; status: string; error: string | null; expiresAt: string | null; actedBy: string | null };
+
+/** An eBay Best Offer: what the rule made of it, and Todd's own Accept / Decline. */
+export function OfferPanel({ caseId, offer }: { caseId: string; offer: OfferView }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [confirm, setConfirm] = useState<"offer_accept" | "offer_decline" | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const money = (v: string | null) => (v == null ? "—" : `$${Number(v).toFixed(2)}`);
+  const open = offer.status === "open" || offer.status === "failed";
+  async function act(action: "offer_accept" | "offer_decline") {
+    setBusy(true);
+    setErr(null);
+    try {
+      const res = await fetch(`/api/admin/inbox/${caseId}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, offerId: offer.id }) });
+      const j = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+      if (!res.ok || !j.ok) setErr(j.error ?? "That didn't work.");
+      setConfirm(null);
+      router.refresh();
+    } catch {
+      setErr("Network problem — check eBay before trying again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  const btn = "px-3 py-1.5 rounded border text-sm disabled:opacity-50";
+  return (
+    <div className={`border rounded p-3 text-sm ${offer.status === "failed" ? "border-red-700/50 bg-red-50" : "border-brand-ink/15 bg-white"}`}>
+      <div className="flex flex-wrap gap-x-6 gap-y-1">
+        <span>Offer <span className="font-medium">{money(offer.amount)}</span></span>
+        <span>Asking <span className="font-medium">{money(offer.asking)}</span>{offer.original && offer.asking && Number(offer.original) > Number(offer.asking) ? <span className="text-brand-ink/60"> (was {money(offer.original)})</span> : null}</span>
+        <span>Your automatic floor <span className="font-medium">{money(offer.floor)}</span></span>
+      </div>
+      {offer.reason && <p className="text-brand-ink/70 mt-1">{offer.reason}</p>}
+      {offer.status === "accepted" && <p className="mt-1 text-green-800">Accepted{offer.actedBy ? ` by ${offer.actedBy}` : ""}.</p>}
+      {offer.status === "declined" && <p className="mt-1">Declined{offer.actedBy ? ` by ${offer.actedBy}` : ""}.</p>}
+      {offer.status === "gone" && <p className="mt-1 text-brand-ink/60">This offer is no longer open on eBay.</p>}
+      {offer.status === "failed" && offer.error && <p className="mt-1 text-red-700">{offer.error}</p>}
+      {err && <p className="mt-1 text-red-700">{err}</p>}
+      {open && !confirm && (
+        <div className="flex flex-wrap gap-2 mt-2">
+          <button type="button" disabled={busy} onClick={() => setConfirm("offer_accept")} className={`${btn} border-brand-ink bg-brand-ink text-white`}>Accept {money(offer.amount)}</button>
+          <button type="button" disabled={busy} onClick={() => setConfirm("offer_decline")} className={`${btn} border-brand-ink/30`}>Decline</button>
+        </div>
+      )}
+      {open && confirm && (
+        <div className="flex flex-wrap items-center gap-2 mt-2">
+          <span>{confirm === "offer_accept" ? `Sell for ${money(offer.amount)}? This can't be undone.` : "Decline this offer?"}</span>
+          <button type="button" disabled={busy} onClick={() => act(confirm)} className={`${btn} border-brand-ink bg-brand-ink text-white`}>{busy ? "Sending…" : confirm === "offer_accept" ? "Yes, accept" : "Yes, decline"}</button>
+          <button type="button" disabled={busy} onClick={() => setConfirm(null)} className={`${btn} border-brand-ink/30`}>No</button>
+        </div>
+      )}
+    </div>
+  );
+}

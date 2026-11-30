@@ -6,12 +6,15 @@
 //   { action: "queue_reply", text }   approve a reply for the desk extension
 //                                     (venues with no API); sends nothing itself
 //   { action: "cancel_action" | "requeue_action" | "mark_sent", actionId }
+//   { action: "offer_accept" | "offer_decline", offerId }   answer an eBay Best
+//                                     Offer; accepting commits to the sale
 
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { saveDraft, sendReply, setCaseState } from "@/lib/comms/cases";
 import { quickDraft } from "@/lib/comms/quick-draft";
 import { queueReply, settleAction } from "@/lib/comms/actions";
+import { answerOffer, offerForCase } from "@/lib/comms/ebay-offers";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -24,7 +27,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if (!UUID.test(params.id)) return NextResponse.json({ error: "Bad id" }, { status: 400 });
   const who = session.user.email ?? "admin";
-  const body = (await req.json().catch(() => null)) as { action?: string; text?: string; actionId?: string } | null;
+  const body = (await req.json().catch(() => null)) as { action?: string; text?: string; actionId?: string; offerId?: string } | null;
   switch (body?.action) {
     case "reply": {
       const r = await sendReply(params.id, String(body.text ?? ""), who);
@@ -49,6 +52,14 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
       if (!UUID.test(aid)) return NextResponse.json({ error: "Bad id" }, { status: 400 });
       const ok = await settleAction(aid, body.action === "cancel_action" ? "cancelled" : body.action === "requeue_action" ? "queued" : "sent", who);
       return NextResponse.json({ ok, ...(ok ? {} : { error: "That reply has already moved on; reload the page." }) }, { status: ok ? 200 : 409 });
+    }
+    case "offer_accept":
+    case "offer_decline": {
+      // Only the offer that belongs to this case.
+      const offer = await offerForCase(params.id);
+      if (!offer || offer.id !== body.offerId) return NextResponse.json({ error: "No such offer on this case." }, { status: 404 });
+      const r = await answerOffer(offer.id, body.action === "offer_accept" ? "accept" : "decline", who);
+      return NextResponse.json(r, { status: r.ok ? 200 : 400 });
     }
     case "resolve":
     case "reopen":

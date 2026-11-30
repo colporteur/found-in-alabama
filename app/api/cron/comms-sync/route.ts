@@ -1,12 +1,14 @@
 // GET /api/cron/comms-sync — Phase COMMS-1. Pulls eBay buyer conversations
 // and eBay's own notices into the customer inbox (lib/comms/sync.ts).
-// Read-only against eBay. No-ops (configured:false) until the eBay
+// Read-only against eBay except for accepting Best Offers that Todd's rule
+// allows (lib/comms/ebay-offers.ts, COMMS-5). No-ops (configured:false) until the eBay
 // connection has been re-authorized with the messaging scope.
 
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { syncEbayMessages } from "@/lib/comms/sync";
 import { ingestCommsEmails } from "@/lib/comms/email-ingest";
+import { syncEbayOffers } from "@/lib/comms/ebay-offers";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -34,11 +36,18 @@ export async function GET(req: NextRequest) {
     } catch (err) {
       email = { errors: [`email: ${err instanceof Error ? err.message : String(err)}`] };
     }
-    const errors = [...result.errors, ...email.errors];
+    // eBay Best Offers against Todd's rule (COMMS-5). Also kept apart.
+    let offers: Awaited<ReturnType<typeof syncEbayOffers>> | { errors: string[] };
+    try {
+      offers = await syncEbayOffers();
+    } catch (err) {
+      offers = { errors: [`offers: ${err instanceof Error ? err.message.slice(0, 200) : String(err)}`] };
+    }
+    const errors = [...result.errors, ...email.errors, ...offers.errors];
     const added = result.messagesAdded + ("cases" in email ? email.cases : 0);
     // Counts only — never message text or usernames in the logs.
-    console.log(`[comms-sync] ${JSON.stringify({ ...result, errors: result.errors.length, email: { ...email, errors: email.errors.length } })}`);
-    return NextResponse.json({ ...result, messagesAdded: added, errors, email }, { status: errors.length ? 207 : 200 });
+    console.log(`[comms-sync] ${JSON.stringify({ ...result, errors: result.errors.length, email: { ...email, errors: email.errors.length }, offers: { ...offers, errors: offers.errors.length } })}`);
+    return NextResponse.json({ ...result, messagesAdded: added, errors, email, offers }, { status: errors.length ? 207 : 200 });
   } catch (err) {
     return NextResponse.json({ error: err instanceof Error ? err.message : "Inbox sync failed" }, { status: 500 });
   }
