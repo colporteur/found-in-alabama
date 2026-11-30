@@ -161,8 +161,8 @@ export default async function CasePage({ params }: { params: { id: string } }) {
         ))}
       </section>
 
-      {c.venue !== "ebay" && <CopyAndOpen url={c.openUrl && /^https:\/\//.test(c.openUrl) ? c.openUrl : null} venue={venueName(c.venue)} />}
-      <CaseControls id={c.id} state={c.state} canReply={isBuyerThread} max={REPLY_MAX} />
+      {c.venue !== "ebay" && <CopyAndOpen id={c.id} draft={c.draftText ?? ""} draftBy={c.draftBy} url={c.openUrl && /^https:\/\//.test(c.openUrl) ? c.openUrl : null} venue={venueName(c.venue)} />}
+      <CaseControls id={c.id} state={c.state} canReply={isBuyerThread} max={REPLY_MAX} draft={c.draftText ?? ""} draftBy={c.draftBy} />
     </div>
   );
 }
