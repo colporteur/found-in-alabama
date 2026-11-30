@@ -51,6 +51,10 @@
     {
       "path": "/api/cron/search-index",
       "schedule": "9,24,39,54 * * * *"
+    },
+    {
+      "path": "/api/cron/comms-sync",
+      "schedule": "4,14,24,34,44,54 * * * *"
     }
   ]
 }

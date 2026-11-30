@@ -2150,3 +2150,72 @@ export const lotBuildPieces = pgTable(
     draftUq: uniqueIndex("lot_build_pieces_draft_uq").on(t.draftId),
   })
 );
+
+// ── Customer-communication hub (Phase COMMS-1) ──────────────────────────────
+// One case per buyer conversation (eBay conversation id; later, one per
+// buyer + order on the email-only venues), with every message on it.
+// Message bodies live here only — never in the repo (it is public).
+export const commsCases = pgTable(
+  "comms_cases",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    venue: text("venue").notNull(),
+    /** message | ebay_notice (FROM_EBAY) — offers, cases etc. join in later phases. */
+    kind: text("kind").default("message").notNull(),
+    /** needs_reply | waiting | resolved */
+    state: text("state").default("needs_reply").notNull(),
+    buyerUsername: text("buyer_username"),
+    title: text("title"),
+    /** The venue's own thread id (eBay conversationId). */
+    venueThreadId: text("venue_thread_id").notNull(),
+    /** listing | order … and its id, when the venue ties the thread to one. */
+    refType: text("ref_type"),
+    refId: text("ref_id"),
+    /** Newest message id seen from the venue — a change means "fetch the thread". */
+    latestVenueMessageId: text("latest_venue_message_id"),
+    lastInboundAt: timestamp("last_inbound_at"),
+    lastOutboundAt: timestamp("last_outbound_at"),
+    lastMessageAt: timestamp("last_message_at"),
+    preview: text("preview"),
+    unread: integer("unread").default(0).notNull(),
+    /** Nearest deadline, when one is known (later phases). */
+    dueAt: timestamp("due_at"),
+    snoozeUntil: timestamp("snooze_until"),
+    resolvedAt: timestamp("resolved_at"),
+    note: text("note"),
+    updatedBy: text("updated_by"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (t) => ({
+    threadUq: uniqueIndex("comms_cases_thread_uq").on(t.venue, t.venueThreadId),
+    stateIdx: index("comms_cases_state_idx").on(t.state, t.lastMessageAt),
+    buyerIdx: index("comms_cases_buyer_idx").on(t.buyerUsername),
+  })
+);
+
+export const commsMessages = pgTable(
+  "comms_messages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    caseId: uuid("case_id")
+      .notNull()
+      .references(() => commsCases.id, { onDelete: "cascade" }),
+    /** ebay_api | email | portal */
+    source: text("source").notNull(),
+    /** in | out */
+    direction: text("direction").notNull(),
+    venueMessageId: text("venue_message_id").notNull(),
+    sender: text("sender"),
+    subject: text("subject"),
+    body: text("body"),
+    media: jsonb("media").$type<{ name?: string; type?: string; url?: string }[]>().default([]).notNull(),
+    sentAt: timestamp("sent_at"),
+    sentBy: text("sent_by"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (t) => ({
+    msgUq: uniqueIndex("comms_messages_venue_uq").on(t.caseId, t.venueMessageId),
+    caseIdx: index("comms_messages_case_idx").on(t.caseId, t.sentAt),
+  })
+);

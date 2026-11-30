@@ -1,0 +1,138 @@
+// /admin/inbox/[id] — one conversation: the thread, the order it's about
+// (links, ship date, tracking with a copy button, feedback window), the
+// buyer's history, and the reply box.
+
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { getCase } from "@/lib/comms/cases";
+import { REPLY_MAX, feedbackWindow, isStandardEnvelope } from "@/lib/comms/ebay-core";
+import { trackingUrl } from "@/lib/tes/pirate-ship";
+import { CaseControls, CopyButton } from "./CaseControls";
+
+export const dynamic = "force-dynamic";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const STATE_LABEL: Record<string, string> = { needs_reply: "Needs reply", waiting: "Waiting", resolved: "Resolved" };
+
+function when(d: Date | string | null): string {
+  if (!d) return "";
+  return new Date(d).toLocaleString("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+}
+function day(d: Date | string | null): string {
+  if (!d) return "—";
+  return new Date(d).toLocaleDateString("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric", year: "numeric" });
+}
+
+export default async function CasePage({ params }: { params: { id: string } }) {
+  if (!UUID.test(params.id)) notFound();
+  const detail = await getCase(params.id);
+  if (!detail) notFound();
+  const { c, messages, orders, buyerOrderCount, buyerCaseCount } = detail;
+  const isBuyerThread = c.venue === "ebay" && c.kind === "message";
+
+  return (
+    <div className="max-w-3xl mx-auto px-4 py-6 space-y-5">
+      <div>
+        <Link href={`/admin/inbox?tab=${c.state}`} className="text-sm text-brand-ink/60 hover:underline">← Inbox</Link>
+        <h1 className="text-lg font-semibold mt-1">
+          {c.kind === "ebay_notice" ? "eBay" : c.buyerUsername ?? "Buyer"}
+          <span className="ml-2 text-xs uppercase tracking-wide text-brand-earth">{c.venue}</span>
+          <span className="ml-2 text-xs px-2 py-0.5 rounded-full border border-brand-ink/20 font-normal">{STATE_LABEL[c.state] ?? c.state}</span>
+        </h1>
+        {c.title && <p className="text-sm">{c.title}</p>}
+        <div className="flex flex-wrap gap-3 text-sm mt-1">
+          {c.refId && c.refType === "listing" && (
+            <a href={`https://www.ebay.com/itm/${encodeURIComponent(c.refId)}`} target="_blank" rel="noreferrer" className="underline">Listing {c.refId}</a>
+          )}
+          <a href="https://mesg.ebay.com/mesgweb/ViewMessages/0" target="_blank" rel="noreferrer" className="underline">Open eBay messages</a>
+          {c.buyerUsername && (
+            <span className="text-brand-ink/60">
+              {buyerOrderCount} order{buyerOrderCount === 1 ? "" : "s"} · {buyerCaseCount} other conversation{buyerCaseCount === 1 ? "" : "s"}
+            </span>
+          )}
+        </div>
+      </div>
+
+      {orders.length > 0 && (
+        <section className="space-y-2">
+          <h2 className="text-xs uppercase tracking-wider text-brand-earth">Orders from this buyer</h2>
+          {orders.map((o) => {
+            const fb = feedbackWindow(o.shippedAt ? new Date(o.shippedAt) : null);
+            const ese = isStandardEnvelope(o.trackingNumber);
+            const track = o.trackingNumber ? (ese ? `https://parcelsapp.com/en/tracking/${encodeURIComponent(o.trackingNumber)}` : trackingUrl(o.trackingNumber, o.carrier)) : null;
+            return (
+              <div key={o.id} className={`border rounded p-3 text-sm bg-white ${o.matchesListing ? "border-brand-ink/40" : "border-brand-ink/10"}`}>
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <span className="font-medium">
+                    {o.venueOrderId ? (
+                      <a href={`https://www.ebay.com/mesh/ord/details?orderid=${encodeURIComponent(o.venueOrderId)}`} target="_blank" rel="noreferrer" className="underline">Order {o.venueOrderId}</a>
+                    ) : (
+                      "Order"
+                    )}
+                    {o.matchesListing && <span className="ml-2 text-xs text-brand-earth">this listing</span>}
+                  </span>
+                  <span className="text-brand-ink/60">{o.status.replace("_", " ")}{o.orderTotal ? ` · $${o.orderTotal}` : ""}</span>
+                </div>
+                <ul className="mt-1">
+                  {o.lines.map((l, i) => (
+                    <li key={i} className="truncate">
+                      {l.title ?? "Item"}
+                      {l.binSku && <span className="ml-2 text-xs text-brand-ink/60">bin {l.binSku}</span>}
+                    </li>
+                  ))}
+                </ul>
+                <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1">
+                  <span>Sold {day(o.soldAt)}</span>
+                  <span>Shipped {day(o.shippedAt)}</span>
+                </div>
+                {o.trackingNumber ? (
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <a href={track!} target="_blank" rel="noreferrer" className="underline break-all">{o.trackingNumber}</a>
+                    <CopyButton text={o.trackingNumber} label="Copy number" />
+                    <CopyButton text={track!} label="Copy link" />
+                    {ese && <span className="text-xs px-2 py-0.5 rounded-full bg-brand-yellow/30">Standard Envelope — scans are sparse until delivery</span>}
+                  </div>
+                ) : (
+                  <div className="mt-2 text-brand-ink/60">No tracking number on file.</div>
+                )}
+                {fb && (
+                  <div className="mt-2 text-brand-ink/70">
+                    {fb.daysLeftAtLeast > 0
+                      ? `Feedback window: open at least ${fb.daysLeftAtLeast} more day${fb.daysLeftAtLeast === 1 ? "" : "s"} (60 days from delivery; no earlier than ${day(fb.closesNoEarlierThan)}).`
+                      : `Feedback window: 60 days from delivery — past ${day(fb.closesNoEarlierThan)} counting from the ship date, so it closes soon or has closed.`}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </section>
+      )}
+
+      <section className="space-y-2">
+        <h2 className="text-xs uppercase tracking-wider text-brand-earth">Conversation</h2>
+        {messages.length === 0 && <p className="text-sm text-brand-ink/60">No messages stored yet.</p>}
+        {messages.map((m) => (
+          <div key={m.id} className={`flex ${m.direction === "out" ? "justify-end" : "justify-start"}`}>
+            <div className={`max-w-[85%] rounded px-3 py-2 text-sm whitespace-pre-wrap break-words ${m.direction === "out" ? "bg-brand-ink text-white" : "bg-white border border-brand-ink/10"}`}>
+              {m.body}
+              {m.media.length > 0 && (
+                <div className="mt-1 text-xs opacity-80">
+                  {m.media.map((x, i) =>
+                    x.url && /^https:\/\//.test(x.url) ? (
+                      <a key={i} href={x.url} target="_blank" rel="noreferrer" className="underline mr-2">{x.name ?? "attachment"}</a>
+                    ) : (
+                      <span key={i} className="mr-2">{x.name ?? "attachment"}</span>
+                    )
+                  )}
+                </div>
+              )}
+              <div className="mt-1 text-[11px] opacity-60">{m.direction === "out" ? "You" : m.sender ?? "Buyer"} · {when(m.sentAt)}</div>
+            </div>
+          </div>
+        ))}
+      </section>
+
+      <CaseControls id={c.id} state={c.state} canReply={isBuyerThread} max={REPLY_MAX} />
+    </div>
+  );
+}
