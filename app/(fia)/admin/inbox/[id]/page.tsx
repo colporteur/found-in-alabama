@@ -5,7 +5,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getCase } from "@/lib/comms/cases";
-import { REPLY_MAX, feedbackWindow, isStandardEnvelope } from "@/lib/comms/ebay-core";
+import { REPLY_MAX, feedbackWindow, isStandardEnvelope, noticeLink } from "@/lib/comms/ebay-core";
 import { trackingUrl } from "@/lib/tes/pirate-ship";
 import { CaseControls, CopyButton } from "./CaseControls";
 
@@ -44,7 +44,10 @@ export default async function CasePage({ params }: { params: { id: string } }) {
           {c.refId && c.refType === "listing" && (
             <a href={`https://www.ebay.com/itm/${encodeURIComponent(c.refId)}`} target="_blank" rel="noreferrer" className="underline">Listing {c.refId}</a>
           )}
-          <a href="https://mesg.ebay.com/mesgweb/ViewMessages/0" target="_blank" rel="noreferrer" className="underline">Open eBay messages</a>
+          {c.kind === "ebay_notice" && noticeLink(c.title) && (
+            <a href={noticeLink(c.title)!.url} target="_blank" rel="noreferrer" className="underline font-medium">{noticeLink(c.title)!.label}</a>
+          )}
+          <a href="https://www.ebay.com/cnt/ViewMessage?group_type=CORE" target="_blank" rel="noreferrer" className="underline">eBay inbox</a>
           {c.buyerUsername && (
             <span className="text-brand-ink/60">
               {buyerOrderCount} order{buyerOrderCount === 1 ? "" : "s"} · {buyerCaseCount} other conversation{buyerCaseCount === 1 ? "" : "s"}
@@ -134,7 +137,7 @@ export default async function CasePage({ params }: { params: { id: string } }) {
         {messages.map((m) => (
           <div key={m.id} className={`flex ${m.direction === "out" ? "justify-end" : "justify-start"}`}>
             <div className={`max-w-[85%] rounded px-3 py-2 text-sm whitespace-pre-wrap break-words ${m.direction === "out" ? "bg-brand-ink text-white" : "bg-white border border-brand-ink/10"}`}>
-              {m.body}
+              {m.body || <span className="opacity-60">(eBay sent no text with this notice yet — it fills in on the next sync.)</span>}
               {m.media.length > 0 && (
                 <div className="mt-1 text-xs opacity-80">
                   {m.media.map((x, i) =>

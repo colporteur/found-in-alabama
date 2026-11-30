@@ -142,3 +142,17 @@ export function isSignOff(body: string | null | undefined): boolean {
   if (SIGN_OFF_VETO.test(core)) return false;
   return SIGN_OFF_START.test(core);
 }
+
+/**
+ * eBay's page for the return or request a notice is about, from the number
+ * in its subject ("Return 5330000001: Refund issued", "…request: Request
+ * 5390000001"). Null when the subject names neither.
+ */
+export function noticeLink(title: string | null | undefined): { label: string; url: string } | null {
+  const t = title ?? "";
+  let m = t.match(/\breturn(?: request)?[ #:]*(\d{9,12})\b/i);
+  if (m) return { label: `Open return ${m[1]} on eBay`, url: `https://www.ebay.com/rt/ReturnDetails?returnId=${m[1]}` };
+  m = t.match(/\bnot received\b.*?\brequest[ #:]*(\d{9,12})\b/i);
+  if (m) return { label: `Open request ${m[1]} on eBay`, url: `https://www.ebay.com/ItemNotReceived/${m[1]}` };
+  return null;
+}
