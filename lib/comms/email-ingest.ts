@@ -114,6 +114,15 @@ export async function ingestCommsEmails(limit = 150): Promise<EmailIngestResult>
     }
   }
 
+  // Cases an earlier version of the rules opened for mail that is now known
+  // to be routine (e.g. Poshmark's "Thank you for shipping …").
+  const tidied = await db
+    .update(commsCases)
+    .set({ state: "resolved", resolvedAt: new Date(), updatedBy: "routine notice" })
+    .where(and(eq(commsCases.venue, "poshmark"), eq(commsCases.kind, "other"), eq(commsCases.state, "needs_reply"), sql`${commsCases.title} ~* '^Thank you for shipping '`))
+    .returning({ id: commsCases.id });
+  out.expired += tidied.length;
+
   // An offer nobody answered in time is no longer waiting on Todd.
   const now = new Date();
   const lapsed = await db
@@ -121,7 +130,7 @@ export async function ingestCommsEmails(limit = 150): Promise<EmailIngestResult>
     .set({ state: "resolved", resolvedAt: now, updatedBy: "offer expired", updatedAt: now })
     .where(and(eq(commsCases.kind, "offer"), eq(commsCases.state, "needs_reply"), sql`${commsCases.dueAt} IS NOT NULL AND ${commsCases.dueAt} < now()`))
     .returning({ id: commsCases.id });
-  out.expired = lapsed.length;
+  out.expired += lapsed.length;
   return out;
 }
 

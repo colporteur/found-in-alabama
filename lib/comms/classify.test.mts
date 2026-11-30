@@ -66,6 +66,9 @@ test("poshmark: messages have no text but do have who and which order", () => {
   const w = k("support@poshmark.com", 'Your Poshmark listing "Baby Pajamas 3M New", has been removed per Trademark regulations');
   assert.deepEqual([w.kind, w.title, w.attention], ["warning", "Baby Pajamas 3M New", true]);
   assert.equal(k("support@poshmark.com", "Something new from support").attention, true);
+  const shipped = k("support@poshmark.com", "Thank you for shipping Vintage Airline Postcard Oversized");
+  assert.deepEqual([shipped.kind, shipped.attention, shipped.title], ["shipment_status", false, "Vintage Airline Postcard Oversized"]);
+  assert.equal(k("orders@poshmark.com", "Your order has been delivered").attention, false);
 });
 
 test("depop: offers in, ship nags out", () => {

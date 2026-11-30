@@ -130,6 +130,9 @@ function poshmark(from: string, s: string, text: string): Partial_ {
   if ((m = s.match(/^New buyer (?:counter)?offer on (.+) from @(\S+)$/i)))
     return { kind: "offer", title: m[1], username: m[2], amount: money(text.match(/New Offer \$([\d,.]+)/i)?.[1]) };
   if (/^Reminder to ship your Poshmark order/i.test(s)) return { kind: "ship_reminder" };
+  if ((m = s.match(/^Thank you for shipping (.+)$/i))) return { kind: "shipment_status", title: m[1] };
+  if (/\b(?:has been|was) delivered\b|\bis on its way\b|\bin transit\b/i.test(s)) return { kind: "shipment_status" };
+  if (/\byour earnings\b|\bearnings (?:are|is) (?:now )?(?:available|redeemable)\b/i.test(s)) return { kind: "payout" };
   if (/has been removed per/i.test(s)) return { kind: "warning", title: s.match(/listing "(.+?)"/)?.[1] ?? null };
   if (/your closet has .*(likes|comments?)/i.test(s)) return { kind: "digest" };
   if (/just sold to @/i.test(s)) return { kind: "sale" };
