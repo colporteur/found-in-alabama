@@ -5,7 +5,11 @@
 //
 //   Poshmark  subject: "\"<title>\" just sold to @buyer on Poshmark!"
 //   Depop     subject: "Your USPS shipping label and sale confirmation for @buyer."
+//             since mid-Nov 2026: "You've made a sale on Depop! Here's your
+//             USPS shipping label for @buyer"
 //             body:    "… Ship to <Name> <street…> Buyer <buyer> …"
+//             ("Buyer info" in the newer layout; a buyer without a photo
+//             shows their initial before the handle)
 //   Mercari / Whatnot: no buyer in the email — combine those by hand.
 
 export type EmailBuyer = {
@@ -39,10 +43,10 @@ export function parseEmailBuyer(venue: string, subject: string | null, html: str
     return out;
   }
   if (venue === "depop") {
-    const m = subj.match(new RegExp(`sale confirmation for @(${HANDLE}?)\\.?\\s*$`, "i"));
+    const m = subj.match(new RegExp(`(?:sale confirmation|shipping label) for @(${HANDLE}?)\\.?\\s*$`, "i"));
     if (m) out.username = m[1].replace(/\.$/, "");
     const body = flattenHtml(html) || (text ?? "");
-    const ship = body.match(/Ship to (.{2,60}?) (\d[\s\S]{4,160}?) Buyer (\S{2,40})/);
+    const ship = body.match(/Ship to (.{2,60}?) (\d[\s\S]{4,160}?) Buyer(?: info)?(?: \S)? (\S{2,40})/);
     if (ship) {
       out.name = ship[1].trim();
       out.shipToText = `${ship[1].trim()}, ${ship[2].trim()}`;

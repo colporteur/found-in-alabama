@@ -226,11 +226,15 @@ function parseWhatnot(e: EmailInput, body: string): ParsedSale | null {
 function parseDepop(e: EmailInput, body: string): ParsedSale | null {
   const subject = stripInvisible(decodeEntities(e.subject ?? ""));
   if (!/sale confirmation/i.test(subject) && !/You(?:'|’)ve made a sale/i.test(body)) return null;
-  const start = body.search(/Order details/i);
+  // "Order details" until mid-Nov 2026, "Sale details" since (the subject
+  // changed then too: "You've made a sale on Depop! Here's your USPS
+  // shipping label for @buyer").
+  const start = body.search(/(?:Order|Sale) details/i);
   if (start < 0) return null;
   // Item block: pairs of "<title, often shortened with ...>" / "$7.98" lines
-  // between "Order details" and the "Ship to" / "Payment details" block.
-  // (The text part prefixes the title with the image alt "image ".)
+  // between the heading and the "Ship to" / "Payment details" block.
+  // (The text part prefixes the title with the image alt: "image " in the
+  // older layout, the title itself, so it shows twice, in the newer one.)
   const lines = body
     .slice(start)
     .split("\n")

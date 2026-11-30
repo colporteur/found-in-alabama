@@ -378,3 +378,36 @@ test("mercariCharges: tax and buyer protection fee (labels, then amounts)", () =
   assert.equal(mercariCharges({ ...e, text: "Congratulations! You made a sale." }), null);
   assert.equal(mercariCharges({ ...e, from: "orders@poshmark.com" }), null);
 });
+
+test("depop: newer layout (Sale details, title shown twice, Buyer info)", () => {
+  const text = [
+    "You\u2019ve made a sale!",
+    "Sale details",
+    "",
+    "Sample Collector Series Poker Chip Set 6...",
+    "Sample Collector Series Poker Chip Set 6...",
+    "",
+    "$17.99",
+    "         Ship to",
+    "Pat Example",
+    "1 Example St",
+    "Buyer info       ",
+    "b",
+    "buyer_handle",
+    "            Payment details",
+    "   Item price",
+    "$17.99",
+  ].join("\n");
+  const r = parseSaleEmail({
+    from: "sold@alerts.depop.com",
+    subject: "You\u2019ve made a sale on Depop! Here\u2019s your USPS shipping label for @buyer_handle",
+    text,
+    html: null,
+  });
+  assert.deepEqual(r, {
+    kind: "sale",
+    venue: "depop",
+    orderRef: null,
+    lines: [{ title: "Sample Collector Series Poker Chip Set 6", titleTruncated: true, venueListingId: null, price: 17.99 }],
+  });
+});
