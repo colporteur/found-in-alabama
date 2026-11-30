@@ -2,7 +2,7 @@
 // All usernames and text are invented — this repo is public.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { directionOf, otherParty, nextState, noticeNeedsAttention, previewOf, replyProblem, isStandardEnvelope, feedbackWindow } from "./ebay-core";
+import { isSignOff, directionOf, otherParty, nextState, noticeNeedsAttention, previewOf, replyProblem, isStandardEnvelope, feedbackWindow } from "./ebay-core";
 
 const S = "alabamacollects";
 const d = (s: string) => new Date(s);
@@ -49,4 +49,22 @@ test("preview, envelope, feedback window", () => {
   const w = feedbackWindow(d("2026-11-01T00:00:00Z"), d("2026-11-21T00:00:00Z"))!;
   assert.equal(w.daysLeftAtLeast, 40);
   assert.equal(feedbackWindow(null), null);
+});
+
+test("sign-offs resolve themselves; anything with a request does not", () => {
+  for (const t of ["Thx", "done thank you", "Ok will be looking out for", "Thanks so much!", "Great, thank you 😊", "Hi! Perfect.", "ok", "Got it, thanks", "You too!"]) assert.equal(isSignOff(t), true, t);
+  for (const t of [
+    "Thanks, but it arrived broken",
+    "Ok, when will it ship?",
+    "Thank you. Can you combine shipping",
+    "Thanks — still waiting on it",
+    "Please disregard I thought they were all stickers",
+    "Hi! Thank you for checking. It is actually the same price they are charging me. Thanks again, have a great day and weekend.",
+    "Would you take $10",
+    "ok I want a refund",
+    "",
+  ]) assert.equal(isSignOff(t), false, t);
+  const d = (s: string) => new Date(s);
+  assert.equal(nextState({ current: "waiting", lastInboundAt: d("2026-11-04"), lastOutboundAt: d("2026-11-03"), resolvedAt: null, inboundIsSignOff: true }), "resolved");
+  assert.equal(nextState({ current: "resolved", lastInboundAt: d("2026-11-06"), lastOutboundAt: d("2026-11-03"), resolvedAt: null, inboundIsSignOff: false }), "needs_reply");
 });

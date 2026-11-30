@@ -5,7 +5,7 @@
 
 import Link from "next/link";
 import { CASE_TABS, commsReady, listCases, type CaseTab } from "@/lib/comms/cases";
-import { SyncNow } from "./[id]/CaseControls";
+import { ResolveOlder, SyncNow } from "./[id]/CaseControls";
 
 export const dynamic = "force-dynamic";
 
@@ -57,6 +57,12 @@ export default async function InboxPage({ searchParams }: { searchParams: { tab?
           </Link>
         ))}
       </nav>
+
+      {tab === "needs_reply" && cases.length > 0 && (
+        <div className="mb-3">
+          <ResolveOlder days={7} />
+        </div>
+      )}
 
       {cases.length === 0 ? (
         <p className="text-sm text-brand-ink/60 py-8 text-center">{tab === "needs_reply" ? "Nothing is waiting on you." : "Nothing here."}</p>

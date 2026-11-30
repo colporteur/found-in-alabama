@@ -8,7 +8,7 @@ import { commsCases, commsMessages } from "@/db/schema";
 import { sellApi, SellApiError } from "@/lib/ebay/sell-api";
 import { hasGrantedScope, MESSAGE_SCOPE } from "@/lib/ebay/oauth";
 import {
-  directionOf, nextState, noticeNeedsAttention, otherParty, parseDate, previewOf, sellerUsername,
+  directionOf, isSignOff, nextState, noticeNeedsAttention, otherParty, parseDate, previewOf, sellerUsername,
   type CaseState, type EbayConversation, type EbayMessage,
 } from "./ebay-core";
 
@@ -26,6 +26,7 @@ export type CommsSyncResult = {
   threadsFetched: number;
   messagesAdded: number;
   notices: number;
+  noticesListed: number;
   skipped: number;
   errors: string[];
 };
@@ -104,15 +105,16 @@ export async function recomputeCase(caseId: string): Promise<void> {
   const res = (await db.execute(sql`
     SELECT max(sent_at) FILTER (WHERE direction = 'in') AS last_in,
            max(sent_at) FILTER (WHERE direction = 'out') AS last_out,
-           (SELECT body FROM comms_messages WHERE case_id = ${caseId} ORDER BY sent_at DESC NULLS LAST LIMIT 1) AS latest_body
+           (SELECT body FROM comms_messages WHERE case_id = ${caseId} ORDER BY sent_at DESC NULLS LAST LIMIT 1) AS latest_body,
+           (SELECT body FROM comms_messages WHERE case_id = ${caseId} AND direction = 'in' ORDER BY sent_at DESC NULLS LAST LIMIT 1) AS latest_in_body
     FROM comms_messages WHERE case_id = ${caseId}
-  `)) as { rows?: { last_in: Date | string | null; last_out: Date | string | null; latest_body: string | null }[] };
+  `)) as unknown as { rows?: { last_in: Date | string | null; last_out: Date | string | null; latest_body: string | null; latest_in_body: string | null }[] };
   const r = res.rows?.[0];
   if (!r) return;
   const asDate = (v: Date | string | null) => (v == null ? null : v instanceof Date ? v : new Date(`${String(v).replace(" ", "T")}Z`));
   const lastIn = asDate(r.last_in);
   const lastOut = asDate(r.last_out);
-  const state = nextState({ current: c.state as CaseState, lastInboundAt: lastIn, lastOutboundAt: lastOut, resolvedAt: c.resolvedAt });
+  const state = nextState({ current: c.state as CaseState, lastInboundAt: lastIn, lastOutboundAt: lastOut, resolvedAt: c.resolvedAt, inboundIsSignOff: c.kind === "message" && isSignOff(r.latest_in_body) });
   const lastMessageAt = [lastIn, lastOut].filter((x): x is Date => !!x).sort((a, b) => b.getTime() - a.getTime())[0] ?? c.lastMessageAt;
   await db
     .update(commsCases)
@@ -135,7 +137,7 @@ function explain(err: unknown): string {
 }
 
 export async function syncEbayMessages(): Promise<CommsSyncResult> {
-  const result: CommsSyncResult = { configured: false, listed: 0, total: null, threadsFetched: 0, messagesAdded: 0, notices: 0, skipped: 0, errors: [] };
+  const result: CommsSyncResult = { configured: false, listed: 0, total: null, threadsFetched: 0, messagesAdded: 0, notices: 0, noticesListed: 0, skipped: 0, errors: [] };
   if (!(await hasGrantedScope(MESSAGE_SCOPE))) return result;
   result.configured = true;
   const seller = sellerUsername();
@@ -205,10 +207,14 @@ export async function syncEbayMessages(): Promise<CommsSyncResult> {
   // ── eBay's own notices: newest message only, no per-thread fetch ──
   try {
     const { conversations } = await listConversations("FROM_EBAY", 2);
+    result.noticesListed = conversations.length;
     for (const conv of conversations) {
       const threadId = conv.conversationId;
-      const m = conv.latestMessage;
-      if (!threadId || !m?.messageId) continue;
+      if (!threadId) continue;
+      // eBay doesn't always attach the newest message to a notice; the
+      // conversation itself is enough to file it.
+      const m: EbayMessage = { ...(conv.latestMessage ?? {}) };
+      if (!m.messageId) m.messageId = `conv:${threadId}`;
       const title = conv.conversationTitle ?? m.subject ?? null;
       const sentAt = parseDate(m.createdDate) ?? parseDate(conv.createdDate);
       const [row] = await db

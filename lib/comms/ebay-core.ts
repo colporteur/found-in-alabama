@@ -64,12 +64,14 @@ export function nextState(o: {
   lastInboundAt: Date | null;
   lastOutboundAt: Date | null;
   resolvedAt: Date | null;
+  /** The buyer's newest message is only a sign-off ("thanks", "ok"). */
+  inboundIsSignOff?: boolean;
 }): CaseState {
   const inAt = o.lastInboundAt?.getTime() ?? 0;
   const outAt = o.lastOutboundAt?.getTime() ?? 0;
   const resAt = o.resolvedAt?.getTime() ?? 0;
   if (!inAt && !outAt) return o.current ?? "needs_reply";
-  if (inAt > outAt) return resAt >= inAt ? "resolved" : "needs_reply";
+  if (inAt > outAt) return resAt >= inAt || o.inboundIsSignOff ? "resolved" : "needs_reply";
   return o.current === "resolved" ? "resolved" : "waiting";
 }
 
@@ -113,4 +115,30 @@ export function feedbackWindow(shippedAt: Date | null, now = new Date()): { clos
   if (!shippedAt) return null;
   const closes = new Date(shippedAt.getTime() + 60 * 86400_000);
   return { closesNoEarlierThan: closes, daysLeftAtLeast: Math.ceil((closes.getTime() - now.getTime()) / 86400_000) };
+}
+
+const SIGN_OFF_START =
+  /^(?:ok(?:ay|ie)?|k|kk|thx|thanks?|thank (?:you|u)|ty|tysm|great|perfect|awesome|wonderful|excellent|cool|nice|sounds good|got it|gotcha|will do|done|received|no problem|no worries|np|you too|same to you|appreciate|much appreciated|understood|alright|all good|good deal|have a (?:good|great|nice|blessed))\b/;
+/** Anything that hints the buyer still wants something keeps the case open. */
+const SIGN_OFF_VETO =
+  /\?|\b(?:but|not|never|no longer|broken|damag\w*|wrong|missing|refund|return|cancel\w*|where|when|still|yet|haven|hasn|didn|doesn|don|won|can't|cant|cannot|issue|problem|however|except|track\w*|arriv\w*|receiv(?:e|ing)|wait\w*|please|could|would|can you|need|want|how|why|what|offer|combine|discount|lower)\b/;
+
+/**
+ * True for a short closing remark that needs no answer: "Thx", "done thank
+ * you", "Ok will be looking out for". Deliberately narrow — a wrong "yes"
+ * hides a buyer who wanted something, so anything with a question mark or a
+ * word that suggests a request or a problem is never a sign-off.
+ */
+export function isSignOff(body: string | null | undefined): boolean {
+  const t = (body ?? "")
+    .replace(/<[^>]+>/g, " ")
+    .toLowerCase()
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[^a-z0-9'? ]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!t || t.length > 80) return false;
+  const core = t.replace(/^(?:hi|hello|hey)\b ?/, "");
+  if (SIGN_OFF_VETO.test(core)) return false;
+  return SIGN_OFF_START.test(core);
 }
