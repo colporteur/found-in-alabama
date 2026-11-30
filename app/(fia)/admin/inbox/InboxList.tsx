@@ -1,0 +1,109 @@
+"use client";
+
+// The inbox list with tick boxes: select some or all, then move them.
+
+import Link from "next/link";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import type { CaseListRow } from "@/lib/comms/cases";
+
+function ago(v: string | null): string {
+  if (!v) return "";
+  const mins = Math.max(0, Math.round((Date.now() - new Date(v).getTime()) / 60000));
+  if (mins < 60) return `${mins}m`;
+  if (mins < 48 * 60) return `${Math.round(mins / 60)}h`;
+  return `${Math.round(mins / 1440)}d`;
+}
+
+const MOVES: { state: string; label: string }[] = [
+  { state: "resolved", label: "Resolved" },
+  { state: "waiting", label: "Waiting" },
+  { state: "needs_reply", label: "Needs reply" },
+];
+
+export function InboxList({ cases, tab }: { cases: CaseListRow[]; tab: string }) {
+  const router = useRouter();
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const all = cases.length > 0 && picked.size === cases.length;
+
+  function toggle(id: string) {
+    setPicked((p) => {
+      const n = new Set(p);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+  }
+
+  async function move(state: string) {
+    setBusy(true);
+    setNote(null);
+    try {
+      const res = await fetch("/api/admin/inbox", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "set_state", ids: [...picked], state }),
+      });
+      const j = (await res.json()) as { moved?: number; error?: string };
+      setNote(j.error ?? `${j.moved ?? 0} moved`);
+      setPicked(new Set());
+      router.refresh();
+    } catch {
+      setNote("That didn't work — nothing was moved.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div>
+      <div className="flex flex-wrap items-center gap-2 text-sm mb-2 min-h-[2.25rem]">
+        <label className="flex items-center gap-2 px-2 py-1 cursor-pointer">
+          <input type="checkbox" checked={all} onChange={() => setPicked(all ? new Set() : new Set(cases.map((c) => c.id)))} className="h-4 w-4" />
+          Select all
+        </label>
+        {picked.size > 0 && (
+          <>
+            <span className="text-brand-ink/60">{picked.size} selected — move to</span>
+            {MOVES.filter((m) => m.state !== tab).map((m) => (
+              <button key={m.state} type="button" disabled={busy} onClick={() => move(m.state)} className="px-3 py-1 rounded border border-brand-ink/20 hover:border-brand-ink/50 disabled:opacity-50">
+                {m.label}
+              </button>
+            ))}
+          </>
+        )}
+        {note && <span className="text-brand-ink/60">{note}</span>}
+      </div>
+      <ul className="divide-y divide-brand-ink/10 border border-brand-ink/10 rounded bg-white">
+        {cases.map((c) => (
+          <li key={c.id} className="flex items-stretch">
+            <label className="flex items-center pl-3 pr-1 cursor-pointer">
+              <input type="checkbox" checked={picked.has(c.id)} onChange={() => toggle(c.id)} className="h-4 w-4" aria-label={`Select ${c.buyerUsername ?? "conversation"}`} />
+            </label>
+            <Link href={`/admin/inbox/${c.id}`} className="flex flex-1 min-w-0 gap-3 px-2 py-3 hover:bg-brand-ink/5">
+              {c.thumbUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={c.thumbUrl} alt="" loading="lazy" className="h-14 w-14 rounded object-cover shrink-0 bg-brand-ink/5" />
+              ) : (
+                <span className="h-14 w-14 rounded shrink-0 bg-brand-ink/5" />
+              )}
+              <span className="min-w-0 flex-1">
+                <span className="flex items-baseline justify-between gap-3">
+                  <span className="font-medium truncate">
+                    {c.kind === "ebay_notice" ? "eBay" : c.buyerUsername ?? "Buyer"}
+                    <span className="ml-2 text-xs uppercase tracking-wide text-brand-earth">{c.venue}</span>
+                  </span>
+                  <span className="text-xs text-brand-ink/60 shrink-0">{tab === "needs_reply" ? `waiting ${ago(c.lastInboundAt)}` : ago(c.lastMessageAt)}</span>
+                </span>
+                {c.title && <span className="block text-sm truncate">{c.title}</span>}
+                {c.preview && <span className="block text-sm text-brand-ink/60 truncate">{c.preview}</span>}
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}

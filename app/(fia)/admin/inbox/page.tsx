@@ -4,22 +4,18 @@
 // next sync, so this list stays true wherever Todd answers.
 
 import Link from "next/link";
-import { CASE_TABS, commsReady, listCases, type CaseTab } from "@/lib/comms/cases";
+import { CASE_KINDS, CASE_SORTS, CASE_TABS, commsReady, defaultSort, listCases, type CaseKindFilter, type CaseSort, type CaseTab } from "@/lib/comms/cases";
+import { InboxList } from "./InboxList";
 import { ResolveOlder, SyncNow } from "./[id]/CaseControls";
 
 export const dynamic = "force-dynamic";
 
 const TAB_LABEL: Record<CaseTab, string> = { needs_reply: "Needs reply", waiting: "Waiting", resolved: "Resolved" };
 
-function ago(d: Date | null): string {
-  if (!d) return "";
-  const mins = Math.max(0, Math.round((Date.now() - d.getTime()) / 60000));
-  if (mins < 60) return `${mins}m`;
-  if (mins < 48 * 60) return `${Math.round(mins / 60)}h`;
-  return `${Math.round(mins / 1440)}d`;
-}
+const SORT_LABEL: Record<CaseSort, string> = { waiting: "Longest waiting", newest: "Newest first", oldest: "Oldest first", buyer: "Buyer A–Z", item: "Item A–Z" };
+const KIND_LABEL: Record<CaseKindFilter, string> = { all: "Everything", buyers: "Buyer messages", ebay: "eBay notices" };
 
-export default async function InboxPage({ searchParams }: { searchParams: { tab?: string } }) {
+export default async function InboxPage({ searchParams }: { searchParams: { tab?: string; sort?: string; kind?: string; q?: string } }) {
   const ready = await commsReady();
   if (!ready.tables) {
     return (
@@ -30,7 +26,10 @@ export default async function InboxPage({ searchParams }: { searchParams: { tab?
     );
   }
   const tab: CaseTab = (CASE_TABS as readonly string[]).includes(searchParams.tab ?? "") ? (searchParams.tab as CaseTab) : "needs_reply";
-  const { cases, counts } = await listCases(tab);
+  const sort: CaseSort = (CASE_SORTS as readonly string[]).includes(searchParams.sort ?? "") ? (searchParams.sort as CaseSort) : defaultSort(tab);
+  const kind: CaseKindFilter = (CASE_KINDS as readonly string[]).includes(searchParams.kind ?? "") ? (searchParams.kind as CaseKindFilter) : "all";
+  const q = (searchParams.q ?? "").trim();
+  const { cases, counts } = await listCases(tab, { sort, kind, q });
 
   return (
     <div className="max-w-3xl mx-auto px-4 py-6">
@@ -58,6 +57,22 @@ export default async function InboxPage({ searchParams }: { searchParams: { tab?
         ))}
       </nav>
 
+      <form method="get" action="/admin/inbox" className="flex flex-wrap items-center gap-2 mb-3 text-sm">
+        <input type="hidden" name="tab" value={tab} />
+        <input type="search" name="q" defaultValue={q} placeholder="Buyer, item or text" className="border border-brand-ink/20 rounded px-2 py-1.5 flex-1 min-w-[10rem]" />
+        <select name="sort" defaultValue={sort} className="border border-brand-ink/20 rounded px-2 py-1.5 bg-white">
+          {CASE_SORTS.map((x) => (
+            <option key={x} value={x}>{SORT_LABEL[x]}</option>
+          ))}
+        </select>
+        <select name="kind" defaultValue={kind} className="border border-brand-ink/20 rounded px-2 py-1.5 bg-white">
+          {CASE_KINDS.map((x) => (
+            <option key={x} value={x}>{KIND_LABEL[x]}</option>
+          ))}
+        </select>
+        <button type="submit" className="px-3 py-1.5 rounded border border-brand-ink/20 hover:border-brand-ink/50">Apply</button>
+      </form>
+
       {tab === "needs_reply" && cases.length > 0 && (
         <div className="mb-3">
           <ResolveOlder days={7} />
@@ -65,27 +80,9 @@ export default async function InboxPage({ searchParams }: { searchParams: { tab?
       )}
 
       {cases.length === 0 ? (
-        <p className="text-sm text-brand-ink/60 py-8 text-center">{tab === "needs_reply" ? "Nothing is waiting on you." : "Nothing here."}</p>
+        <p className="text-sm text-brand-ink/60 py-8 text-center">{q || kind !== "all" ? "Nothing matches." : tab === "needs_reply" ? "Nothing is waiting on you." : "Nothing here."}</p>
       ) : (
-        <ul className="divide-y divide-brand-ink/10 border border-brand-ink/10 rounded bg-white">
-          {cases.map((c) => (
-            <li key={c.id}>
-              <Link href={`/admin/inbox/${c.id}`} className="block px-3 py-3 hover:bg-brand-ink/5">
-                <div className="flex items-baseline justify-between gap-3">
-                  <span className="font-medium truncate">
-                    {c.kind === "ebay_notice" ? "eBay" : c.buyerUsername ?? "Buyer"}
-                    <span className="ml-2 text-xs uppercase tracking-wide text-brand-earth">{c.venue}</span>
-                  </span>
-                  <span className="text-xs text-brand-ink/60 shrink-0">
-                    {tab === "needs_reply" ? `waiting ${ago(c.lastInboundAt)}` : ago(c.lastMessageAt)}
-                  </span>
-                </div>
-                {c.title && <div className="text-sm truncate">{c.title}</div>}
-                {c.preview && <div className="text-sm text-brand-ink/60 truncate">{c.preview}</div>}
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <InboxList cases={cases} tab={tab} />
       )}
     </div>
   );
