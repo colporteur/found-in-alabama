@@ -2182,6 +2182,8 @@ export const commsCases = pgTable(
     dueAt: timestamp("due_at"),
     snoozeUntil: timestamp("snooze_until"),
     resolvedAt: timestamp("resolved_at"),
+    /** Where to read/answer this on the venue (email-only venues). */
+    openUrl: text("open_url"),
     note: text("note"),
     updatedBy: text("updated_by"),
     createdAt: timestamp("created_at").defaultNow().notNull(),
@@ -2217,5 +2219,29 @@ export const commsMessages = pgTable(
   (t) => ({
     msgUq: uniqueIndex("comms_messages_venue_uq").on(t.caseId, t.venueMessageId),
     caseIdx: index("comms_messages_case_idx").on(t.caseId, t.sentAt),
+  })
+);
+
+// Every marketplace notification email the hub has looked at (COMMS-2):
+// the "already handled" marker, and — for the ones that need no reply —
+// the Activity feed (likes digests, ship reminders, payouts).
+export const commsEmailLog = pgTable(
+  "comms_email_log",
+  {
+    messageId: uuid("message_id")
+      .primaryKey()
+      .references(() => emailMessages.id, { onDelete: "cascade" }),
+    venue: text("venue").notNull(),
+    kind: text("kind").notNull(),
+    attention: boolean("attention").default(false).notNull(),
+    username: text("username"),
+    title: text("title"),
+    amount: numeric("amount", { precision: 10, scale: 2 }),
+    caseId: uuid("case_id").references(() => commsCases.id, { onDelete: "set null" }),
+    at: timestamp("at"),
+    scannedAt: timestamp("scanned_at").defaultNow().notNull(),
+  },
+  (t) => ({
+    feedIdx: index("comms_email_log_feed_idx").on(t.attention, t.at),
   })
 );

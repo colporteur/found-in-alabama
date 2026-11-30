@@ -176,3 +176,31 @@ export function ResolveOlder({ days = 7 }: { days?: number }) {
     </span>
   );
 }
+
+/** For venues with no API: write the reply here, then copy it and jump to the venue. */
+export function CopyAndOpen({ url, venue }: { url: string | null; venue: string }) {
+  const [text, setText] = useState("");
+  const [done, setDone] = useState(false);
+  return (
+    <div>
+      <textarea value={text} onChange={(e) => setText(e.target.value)} rows={4} placeholder={`Write a reply to paste into ${venue}…`} className="w-full border border-brand-ink/20 rounded p-2 text-sm" />
+      <div className="flex flex-wrap items-center justify-end gap-2 mt-1">
+        {done && <span className="text-xs text-brand-ink/60">Copied — paste it in {venue}, then press Handled elsewhere.</span>}
+        <button
+          type="button"
+          onClick={() => {
+            const go = () => {
+              setDone(true);
+              if (url) window.open(url, "_blank", "noopener");
+            };
+            if (text.trim() && navigator.clipboard) navigator.clipboard.writeText(text.trim()).then(go, go);
+            else go();
+          }}
+          className="px-4 py-2 rounded bg-brand-ink text-white text-sm"
+        >
+          {text.trim() ? `Copy and open ${venue}` : `Open ${venue}`}
+        </button>
+      </div>
+    </div>
+  );
+}

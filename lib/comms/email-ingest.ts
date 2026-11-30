@@ -1,0 +1,147 @@
+// Turn forwarded marketplace notification emails into inbox cases (COMMS-2).
+// Reads email_messages (the site inbox the Gmail filter forwards into);
+// writes comms_cases / comms_messages / comms_email_log only. Every email is
+// looked at once: the ones that need Todd open or update a case, the rest
+// go to the Activity feed. Nothing is sent anywhere and no email is changed.
+
+import { and, eq, sql } from "drizzle-orm";
+import { db } from "@/db";
+import { commsCases, commsEmailLog, commsMessages } from "@/db/schema";
+import { htmlToText } from "@/lib/sales/parse";
+import { classifyNotification } from "./classify";
+import { bodyFor, caseKindFor, dueAtFor, openUrlFrom, threadKey } from "./email-core";
+import { previewOf } from "./ebay-core";
+import { recomputeCase } from "./sync";
+
+/** eBay is read through its API, so its mail is left out here. */
+const SENDER_PATTERNS = ["%mercari.com", "%poshmark.com", "%depop.com", "%hippostcard.com", "%whatnot.com"];
+
+/** Older than this when first seen → filed as Resolved. */
+const STALE_MS = 3 * 86400_000;
+
+export type EmailIngestResult = { scanned: number; cases: number; activity: number; skipped: number; expired: number; errors: string[] };
+
+type Row = { id: string; from_address: string | null; subject: string | null; text_body: string | null; html_body: string | null; at: Date | string | null };
+const asDate = (v: Date | string | null): Date => (v == null ? new Date() : v instanceof Date ? v : new Date(`${String(v).replace(" ", "T")}Z`));
+
+export async function ingestCommsEmails(limit = 150): Promise<EmailIngestResult> {
+  const out: EmailIngestResult = { scanned: 0, cases: 0, activity: 0, skipped: 0, expired: 0, errors: [] };
+  const senders = sql.join(SENDER_PATTERNS.map((p) => sql`lower(m.from_address) LIKE ${p}`), sql` OR `);
+  const res = (await db.execute(sql`
+    SELECT m.id, m.from_address, m.subject, m.text_body, m.html_body, COALESCE(m.sent_at, m.received_at) AS at
+    FROM email_messages m
+    WHERE (${senders})
+      AND NOT EXISTS (SELECT 1 FROM comms_email_log l WHERE l.message_id = m.id)
+    ORDER BY m.received_at
+    LIMIT ${limit}
+  `)) as unknown as { rows?: Row[] };
+
+  for (const m of res.rows ?? []) {
+    out.scanned++;
+    try {
+      const text = m.text_body?.trim() ? m.text_body : m.html_body ? htmlToText(m.html_body) : "";
+      const c = classifyNotification({ from: m.from_address, subject: m.subject, text });
+      const at = asDate(m.at);
+      if (!c) {
+        out.skipped++;
+        await db.insert(commsEmailLog).values({ messageId: m.id, venue: "other", kind: "unknown", at }).onConflictDoNothing();
+        continue;
+      }
+      let caseId: string | null = null;
+      const key = threadKey(c, m.id);
+
+      if (c.attention) {
+        const [made] = await db
+          .insert(commsCases)
+          .values({
+            venue: c.venue,
+            kind: caseKindFor(c),
+            venueThreadId: key,
+            buyerUsername: c.username,
+            title: c.title ?? m.subject,
+            refType: c.refType,
+            refId: c.refId,
+            createdAt: at,
+          })
+          .onConflictDoNothing()
+          .returning({ id: commsCases.id });
+        caseId = made?.id ?? (await db.select({ id: commsCases.id }).from(commsCases).where(and(eq(commsCases.venue, c.venue), eq(commsCases.venueThreadId, key))).limit(1))[0]?.id ?? null;
+        if (caseId) {
+          const body = bodyFor(c, { subject: m.subject, text, html: m.html_body });
+          await db
+            .insert(commsMessages)
+            .values({ caseId, source: "email", direction: "in", venueMessageId: `email:${m.id}`, sender: c.username ?? c.venue, subject: m.subject, body, sentAt: at })
+            .onConflictDoNothing();
+          const openUrl = openUrlFrom(c.venue, m.html_body);
+          const due = dueAtFor(c, at);
+          await db
+            .update(commsCases)
+            .set({
+              ...(openUrl ? { openUrl } : {}),
+              ...(due ? { dueAt: due } : {}),
+              ...(c.username ? { buyerUsername: c.username } : {}),
+              ...(c.title ? { title: c.title } : {}),
+              preview: previewOf(body),
+            })
+            .where(eq(commsCases.id, caseId));
+          await recomputeCase(caseId);
+          // Mail from before the hub existed is history, not a to-do.
+          if (Date.now() - at.getTime() > STALE_MS) {
+            await db.update(commsCases).set({ state: "resolved", resolvedAt: new Date(), updatedBy: "older mail" }).where(and(eq(commsCases.id, caseId), eq(commsCases.state, "needs_reply")));
+          }
+          out.cases++;
+        }
+      } else {
+        out.activity++;
+        // A reminder or an ending touches the open offer it belongs to.
+        if (c.kind === "offer_reminder" || c.kind === "offer_ended") {
+          const [existing] = await db.select({ id: commsCases.id }).from(commsCases).where(and(eq(commsCases.venue, c.venue), eq(commsCases.venueThreadId, key))).limit(1);
+          if (existing) {
+            caseId = existing.id;
+            const due = dueAtFor(c, at);
+            if (c.kind === "offer_reminder" && due) await db.update(commsCases).set({ dueAt: due }).where(eq(commsCases.id, existing.id));
+            if (c.kind === "offer_ended") await db.update(commsCases).set({ state: "resolved", resolvedAt: new Date(), updatedBy: "offer ended" }).where(eq(commsCases.id, existing.id));
+          }
+        }
+      }
+
+      await db
+        .insert(commsEmailLog)
+        .values({ messageId: m.id, venue: c.venue, kind: c.kind, attention: c.attention, username: c.username, title: c.title ?? m.subject, amount: c.amount == null ? null : String(c.amount), caseId, at })
+        .onConflictDoNothing();
+    } catch (err) {
+      out.errors.push(`email ${m.id}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  // An offer nobody answered in time is no longer waiting on Todd.
+  const now = new Date();
+  const lapsed = await db
+    .update(commsCases)
+    .set({ state: "resolved", resolvedAt: now, updatedBy: "offer expired", updatedAt: now })
+    .where(and(eq(commsCases.kind, "offer"), eq(commsCases.state, "needs_reply"), sql`${commsCases.dueAt} IS NOT NULL AND ${commsCases.dueAt} < now()`))
+    .returning({ id: commsCases.id });
+  out.expired = lapsed.length;
+  return out;
+}
+
+export type ActivityRow = { id: string; venue: string; kind: string; username: string | null; title: string | null; amount: string | null; at: string | null };
+
+export async function listActivity(limit = 200): Promise<ActivityRow[]> {
+  const res = (await db.execute(sql`
+    SELECT message_id, venue, kind, username, title, amount, at
+    FROM comms_email_log
+    WHERE attention = false AND venue <> 'other' AND kind NOT IN ('marketing', 'sale')
+    ORDER BY at DESC NULLS LAST
+    LIMIT ${limit}
+  `)) as unknown as { rows?: Record<string, unknown>[] };
+  return (res.rows ?? []).map((r) => ({
+    id: String(r.message_id),
+    venue: String(r.venue),
+    kind: String(r.kind),
+    username: (r.username as string) ?? null,
+    title: (r.title as string) ?? null,
+    amount: r.amount == null ? null : String(r.amount),
+    at: r.at == null ? null : r.at instanceof Date ? r.at.toISOString() : `${String(r.at).replace(" ", "T")}Z`,
+  }));
+}

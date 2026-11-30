@@ -6,6 +6,7 @@
 import Link from "next/link";
 import { CASE_KINDS, CASE_SORTS, CASE_TABS, commsReady, defaultSort, listCases, type CaseKindFilter, type CaseSort, type CaseTab } from "@/lib/comms/cases";
 import { InboxList } from "./InboxList";
+import { listActivity } from "@/lib/comms/email-ingest";
 import { ResolveOlder, SyncNow } from "./[id]/CaseControls";
 
 export const dynamic = "force-dynamic";
@@ -13,7 +14,8 @@ export const dynamic = "force-dynamic";
 const TAB_LABEL: Record<CaseTab, string> = { needs_reply: "Needs reply", waiting: "Waiting", resolved: "Resolved" };
 
 const SORT_LABEL: Record<CaseSort, string> = { waiting: "Longest waiting", newest: "Newest first", oldest: "Oldest first", buyer: "Buyer A–Z", item: "Item A–Z" };
-const KIND_LABEL: Record<CaseKindFilter, string> = { all: "Everything", buyers: "Buyer messages", ebay: "eBay notices" };
+const KIND_LABEL: Record<CaseKindFilter, string> = { all: "Everything", buyers: "Buyer messages", offers: "Offers", ebay: "eBay notices" };
+const ACTIVITY_LABEL: Record<string, string> = { offer_reminder: "Offer reminder", offer_ended: "Offer ended", feedback: "Rated", ship_reminder: "Ship reminder", shipment_status: "Shipping update", payout: "Payout", digest: "Likes", case_update: "Case update" };
 
 export default async function InboxPage({ searchParams }: { searchParams: { tab?: string; sort?: string; kind?: string; q?: string } }) {
   const ready = await commsReady();
@@ -22,6 +24,44 @@ export default async function InboxPage({ searchParams }: { searchParams: { tab?
       <div className="max-w-3xl mx-auto px-4 py-8">
         <h1 className="font-marker text-2xl mb-3">Inbox</h1>
         <p className="text-sm">The inbox tables aren&apos;t in this database yet. Run <code>npm run db:migrate</code>, then reload.</p>
+      </div>
+    );
+  }
+  if (searchParams.tab === "activity") {
+    let activity: Awaited<ReturnType<typeof listActivity>> = [];
+    try {
+      activity = await listActivity();
+    } catch {
+      activity = []; // table not migrated yet
+    }
+    return (
+      <div className="max-w-3xl mx-auto px-4 py-6">
+        <h1 className="font-marker text-2xl mb-4">Inbox</h1>
+        <nav className="flex flex-wrap gap-2 mb-4 text-sm">
+          {CASE_TABS.map((t) => (
+            <Link key={t} href={`/admin/inbox?tab=${t}`} className="px-3 py-1.5 rounded-full border border-brand-ink/20 hover:border-brand-ink/50">{TAB_LABEL[t]}</Link>
+          ))}
+          <span className="px-3 py-1.5 rounded-full border bg-brand-ink text-white border-brand-ink">Activity</span>
+        </nav>
+        <p className="text-sm text-brand-ink/60 mb-3">Marketplace notifications that need no reply. Kept for reference.</p>
+        {activity.length === 0 ? (
+          <p className="text-sm text-brand-ink/60 py-8 text-center">Nothing yet.</p>
+        ) : (
+          <ul className="divide-y divide-brand-ink/10 border border-brand-ink/10 rounded bg-white text-sm">
+            {activity.map((a) => (
+              <li key={a.id} className="px-3 py-2 flex items-baseline gap-3">
+                <span className="text-xs uppercase tracking-wide text-brand-earth w-16 shrink-0">{a.venue}</span>
+                <span className="min-w-0 flex-1 truncate">
+                  <span className="font-medium">{ACTIVITY_LABEL[a.kind] ?? a.kind}</span>
+                  {a.amount ? ` $${a.amount}` : ""}
+                  {a.title ? ` — ${a.title}` : ""}
+                  {a.username ? ` (@${a.username})` : ""}
+                </span>
+                <span className="text-xs text-brand-ink/60 shrink-0">{a.at ? new Date(a.at).toLocaleDateString("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric" }) : ""}</span>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
     );
   }
@@ -45,7 +85,7 @@ export default async function InboxPage({ searchParams }: { searchParams: { tab?
         </div>
       )}
 
-      <nav className="flex gap-2 mb-4 text-sm">
+      <nav className="flex flex-wrap gap-2 mb-4 text-sm">
         {CASE_TABS.map((t) => (
           <Link
             key={t}
@@ -55,6 +95,7 @@ export default async function InboxPage({ searchParams }: { searchParams: { tab?
             {TAB_LABEL[t]} <span className="opacity-70">{counts[t] ?? 0}</span>
           </Link>
         ))}
+        <Link href="/admin/inbox?tab=activity" className="px-3 py-1.5 rounded-full border border-brand-ink/20 hover:border-brand-ink/50">Activity</Link>
       </nav>
 
       <form method="get" action="/admin/inbox" className="flex flex-wrap items-center gap-2 mb-3 text-sm">
