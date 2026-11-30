@@ -27,7 +27,7 @@ export default async function CasePage({ params }: { params: { id: string } }) {
   if (!UUID.test(params.id)) notFound();
   const detail = await getCase(params.id);
   if (!detail) notFound();
-  const { c, messages, orders, buyerOrderCount, buyerCaseCount } = detail;
+  const { c, messages, orders, buyerOrderCount, buyerCaseCount, listing } = detail;
   const isBuyerThread = c.venue === "ebay" && c.kind === "message";
 
   return (
@@ -52,6 +52,26 @@ export default async function CasePage({ params }: { params: { id: string } }) {
           )}
         </div>
       </div>
+
+      {listing?.imageUrl && (
+        <section>
+          <a href={`https://www.ebay.com/itm/${encodeURIComponent(listing.itemId)}`} target="_blank" rel="noreferrer" className="block">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={listing.imageUrl} alt={listing.title ?? "Listing photo"} className="w-full max-h-[70vh] object-contain rounded border border-brand-ink/10 bg-white" />
+          </a>
+          {listing.sku && <p className="text-xs text-brand-ink/60 mt-1">Bin {listing.sku}</p>}
+          {listing.images.length > 0 && (
+            <div className="flex gap-2 overflow-x-auto mt-2">
+              {listing.images.map((u) => (
+                <a key={u} href={u} target="_blank" rel="noreferrer" className="shrink-0">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={u} alt="" loading="lazy" className="h-20 w-20 object-cover rounded border border-brand-ink/10" />
+                </a>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
 
       {orders.length > 0 && (
         <section className="space-y-2">

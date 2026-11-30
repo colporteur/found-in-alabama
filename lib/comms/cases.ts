@@ -1,12 +1,14 @@
 // Reads and actions behind /admin/inbox (Phase COMMS-1).
 
-import { and, asc, desc, eq, lt, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, lt, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { commsCases, commsMessages } from "@/db/schema";
 import { sellApi } from "@/lib/ebay/sell-api";
 import { hasGrantedScope, MESSAGE_SCOPE } from "@/lib/ebay/oauth";
 import { replyProblem, type CaseState } from "./ebay-core";
 import { recomputeCase } from "./sync";
+
+const iso = (v: unknown): string | null => (v == null ? null : v instanceof Date ? v.toISOString() : `${String(v).replace(" ", "T")}Z`);
 
 export const CASE_TABS = ["needs_reply", "waiting", "resolved"] as const;
 export type CaseTab = (typeof CASE_TABS)[number];
@@ -29,21 +31,92 @@ export async function commsReady(): Promise<{ tables: boolean; scope: boolean }>
   return { tables, scope };
 }
 
-export async function listCases(tab: CaseTab, limit = 100): Promise<{ cases: CaseRow[]; counts: Record<string, number> }> {
-  const [cases, countRes] = await Promise.all([
-    db
-      .select()
-      .from(commsCases)
-      .where(eq(commsCases.state, tab))
-      // Needs reply: longest-waiting buyer first. Others: newest first.
-      .orderBy(tab === "needs_reply" ? asc(commsCases.lastInboundAt) : desc(commsCases.lastMessageAt))
-      .limit(limit),
+export const CASE_SORTS = ["waiting", "newest", "oldest", "buyer", "item"] as const;
+export type CaseSort = (typeof CASE_SORTS)[number];
+export const CASE_KINDS = ["all", "buyers", "ebay"] as const;
+export type CaseKindFilter = (typeof CASE_KINDS)[number];
+
+export type CaseListRow = {
+  id: string;
+  venue: string;
+  kind: string;
+  state: string;
+  buyerUsername: string | null;
+  title: string | null;
+  preview: string | null;
+  refId: string | null;
+  lastInboundAt: string | null;
+  lastMessageAt: string | null;
+  thumbUrl: string | null;
+};
+
+const ORDER_BY: Record<CaseSort, string> = {
+  waiting: "c.last_inbound_at ASC NULLS LAST",
+  newest: "c.last_message_at DESC NULLS LAST",
+  oldest: "c.last_message_at ASC NULLS LAST",
+  buyer: "lower(c.buyer_username) ASC NULLS LAST, c.last_message_at DESC NULLS LAST",
+  item: "lower(coalesce(l.title, c.title)) ASC NULLS LAST, c.last_message_at DESC NULLS LAST",
+};
+
+export function defaultSort(tab: CaseTab): CaseSort {
+  // Needs reply: longest-waiting buyer first. Others: newest first.
+  return tab === "needs_reply" ? "waiting" : "newest";
+}
+
+export async function listCases(
+  tab: CaseTab,
+  opts: { sort?: CaseSort; kind?: CaseKindFilter; q?: string | null; limit?: number } = {}
+): Promise<{ cases: CaseListRow[]; counts: Record<string, number> }> {
+  const sort = opts.sort ?? defaultSort(tab);
+  const kind = opts.kind ?? "all";
+  const q = (opts.q ?? "").trim().slice(0, 80);
+  const like = `%${q.replace(/[%_\\]/g, (ch) => `\\${ch}`)}%`;
+  const [listRes, countRes] = await Promise.all([
+    db.execute(sql`
+      SELECT c.id, c.venue, c.kind, c.state, c.buyer_username, c.title, c.preview, c.ref_id,
+             c.last_inbound_at, c.last_message_at, l.primary_image_url AS thumb_url
+      FROM comms_cases c
+      LEFT JOIN ebay_listings l ON c.venue = 'ebay' AND l.item_id = c.ref_id
+      WHERE c.state = ${tab}
+        AND (${kind} = 'all' OR (${kind} = 'buyers' AND c.kind = 'message') OR (${kind} = 'ebay' AND c.kind = 'ebay_notice'))
+        AND (${q} = '' OR c.buyer_username ILIKE ${like} OR c.title ILIKE ${like} OR c.preview ILIKE ${like} OR c.ref_id = ${q})
+      ORDER BY ${sql.raw(ORDER_BY[sort])}
+      LIMIT ${opts.limit ?? 200}
+    `),
     db.execute(sql`SELECT state, count(*)::int AS n FROM comms_cases GROUP BY state`),
   ]);
   const counts: Record<string, number> = {};
   for (const r of ((countRes as unknown as { rows?: { state: string; n: number }[] }).rows ?? [])) counts[r.state] = Number(r.n);
+  const cases = ((listRes as unknown as { rows?: Record<string, unknown>[] }).rows ?? []).map((r) => ({
+    id: String(r.id),
+    venue: String(r.venue),
+    kind: String(r.kind),
+    state: String(r.state),
+    buyerUsername: (r.buyer_username as string) ?? null,
+    title: (r.title as string) ?? null,
+    preview: (r.preview as string) ?? null,
+    refId: (r.ref_id as string) ?? null,
+    lastInboundAt: iso(r.last_inbound_at),
+    lastMessageAt: iso(r.last_message_at),
+    thumbUrl: (r.thumb_url as string) ?? null,
+  }));
   return { cases, counts };
 }
+
+/** Move several cases at once. Nothing is sent to the venue. */
+export async function setCasesState(ids: string[], state: CaseState, who: string): Promise<number> {
+  const clean = ids.filter((x) => /^[0-9a-f-]{36}$/i.test(x)).slice(0, 500);
+  if (!clean.length) return 0;
+  const now = new Date();
+  const rows = await db
+    .update(commsCases)
+    .set({ state, resolvedAt: state === "resolved" ? now : null, updatedBy: who, updatedAt: now })
+    .where(inArray(commsCases.id, clean))
+    .returning({ id: commsCases.id });
+  return rows.length;
+}
+
+export type ListingContext = { itemId: string; title: string | null; sku: string | null; imageUrl: string | null; images: string[] };
 
 export type OrderContext = {
   id: string;
@@ -64,14 +137,28 @@ export type CaseDetail = {
   orders: OrderContext[];
   buyerOrderCount: number;
   buyerCaseCount: number;
+  listing: ListingContext | null;
 };
 
-const iso = (v: unknown): string | null => (v == null ? null : v instanceof Date ? v.toISOString() : `${String(v).replace(" ", "T")}Z`);
 
 export async function getCase(id: string): Promise<CaseDetail | null> {
   const [c] = await db.select().from(commsCases).where(eq(commsCases.id, id)).limit(1);
   if (!c) return null;
   const messages = await db.select().from(commsMessages).where(eq(commsMessages.caseId, id)).orderBy(asc(commsMessages.sentAt), asc(commsMessages.createdAt));
+  let listing: ListingContext | null = null;
+  if (c.venue === "ebay" && c.refId) {
+    try {
+      const lr = (await db.execute(sql`SELECT item_id, title, sku, primary_image_url, image_urls FROM ebay_listings WHERE item_id = ${c.refId} LIMIT 1`)) as unknown as { rows?: Record<string, unknown>[] };
+      const r = lr.rows?.[0];
+      if (r) {
+        const all = Array.isArray(r.image_urls) ? (r.image_urls as unknown[]).filter((u): u is string => typeof u === "string" && /^https:\/\//.test(u)) : [];
+        const primary = typeof r.primary_image_url === "string" && /^https:\/\//.test(r.primary_image_url) ? r.primary_image_url : all[0] ?? null;
+        listing = { itemId: String(r.item_id), title: (r.title as string) ?? null, sku: (r.sku as string) ?? null, imageUrl: primary, images: all.filter((u) => u !== primary).slice(0, 11) };
+      }
+    } catch {
+      listing = null;
+    }
+  }
   let orders: OrderContext[] = [];
   let buyerOrderCount = 0;
   let buyerCaseCount = 0;
@@ -111,7 +198,7 @@ export async function getCase(id: string): Promise<CaseDetail | null> {
     `)) as { rows?: { n: number }[] };
     buyerCaseCount = Number(res2.rows?.[0]?.n ?? 0);
   }
-  return { c, messages, orders, buyerOrderCount, buyerCaseCount };
+  return { c, messages, orders, buyerOrderCount, buyerCaseCount, listing };
 }
 
 export async function setCaseState(id: string, state: CaseState, who: string): Promise<boolean> {
