@@ -15,7 +15,7 @@ import {
 
 const BASE = "/commerce/message/v1";
 const PAGE = 50;
-const MAX_PAGES = 6;
+const MAX_PAGES = 10;
 const MAX_THREAD_FETCHES = 40;
 /** How far back the conversation list looks. */
 const LOOKBACK_DAYS = 180;
