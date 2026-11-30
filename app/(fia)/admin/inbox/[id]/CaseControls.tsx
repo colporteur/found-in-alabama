@@ -133,3 +133,46 @@ export function CaseControls({ id, state, canReply, max }: { id: string; state: 
     </div>
   );
 }
+
+/** Two presses on purpose: the first arms it, the second does it. */
+export function ResolveOlder({ days = 7 }: { days?: number }) {
+  const router = useRouter();
+  const [armed, setArmed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  return (
+    <span className="flex flex-wrap items-center gap-2 text-sm">
+      {note && <span className="text-brand-ink/60">{note}</span>}
+      <button
+        type="button"
+        disabled={busy}
+        onClick={async () => {
+          if (!armed) {
+            setArmed(true);
+            setTimeout(() => setArmed(false), 5000);
+            return;
+          }
+          setBusy(true);
+          try {
+            const res = await fetch("/api/admin/inbox", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ action: "resolve_older", days }),
+            });
+            const j = (await res.json()) as { signOffs?: number; aged?: number; error?: string };
+            setNote(j.error ?? `${(j.signOffs ?? 0) + (j.aged ?? 0)} moved to Resolved`);
+            router.refresh();
+          } catch {
+            setNote("That didn't work.");
+          } finally {
+            setBusy(false);
+            setArmed(false);
+          }
+        }}
+        className={`px-3 py-1.5 rounded border ${armed ? "border-red-700 text-red-700" : "border-brand-ink/20 hover:border-brand-ink/50"} disabled:opacity-50`}
+      >
+        {busy ? "Working…" : armed ? "Press again to confirm" : `Resolve sign-offs and anything older than ${days} days`}
+      </button>
+    </span>
+  );
+}

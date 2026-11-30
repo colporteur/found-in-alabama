@@ -1,6 +1,6 @@
 // Reads and actions behind /admin/inbox (Phase COMMS-1).
 
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, lt, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { commsCases, commsMessages } from "@/db/schema";
 import { sellApi } from "@/lib/ebay/sell-api";
@@ -162,4 +162,23 @@ export async function sendReply(id: string, text: string, who: string): Promise<
     .onConflictDoNothing();
   await recomputeCase(id);
   return { ok: true };
+}
+
+/**
+ * Clear a backlog: re-apply the sign-off rule to everything in Needs reply,
+ * then resolve what has waited longer than `days`. Nothing is sent to eBay
+ * and any case can be moved back by hand.
+ */
+export async function resolveOlderThan(days: number, who: string): Promise<{ signOffs: number; aged: number }> {
+  const before = await db.select({ id: commsCases.id }).from(commsCases).where(eq(commsCases.state, "needs_reply"));
+  for (const c of before) await recomputeCase(c.id);
+  const after = await db.select({ id: commsCases.id }).from(commsCases).where(eq(commsCases.state, "needs_reply"));
+  const now = new Date();
+  const cutoff = new Date(now.getTime() - days * 86400_000);
+  const aged = await db
+    .update(commsCases)
+    .set({ state: "resolved", resolvedAt: now, updatedBy: who, updatedAt: now })
+    .where(and(eq(commsCases.state, "needs_reply"), lt(commsCases.lastInboundAt, cutoff)))
+    .returning({ id: commsCases.id });
+  return { signOffs: before.length - after.length, aged: aged.length };
 }
