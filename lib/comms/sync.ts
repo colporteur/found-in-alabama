@@ -6,6 +6,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { commsCases, commsMessages } from "@/db/schema";
 import { sellApi, SellApiError } from "@/lib/ebay/sell-api";
+import { htmlToText } from "@/lib/sales/parse";
 import { hasGrantedScope, MESSAGE_SCOPE } from "@/lib/ebay/oauth";
 import {
   directionOf, isSignOff, nextState, noticeNeedsAttention, otherParty, parseDate, previewOf, sellerUsername,
@@ -27,6 +28,7 @@ export type CommsSyncResult = {
   messagesAdded: number;
   notices: number;
   noticesListed: number;
+  noticeBodies: number;
   skipped: number;
   errors: string[];
 };
@@ -60,10 +62,10 @@ async function listConversations(type: "FROM_MEMBERS" | "FROM_EBAY", pages: numb
   return { conversations: out, total };
 }
 
-async function fetchThread(conversationId: string): Promise<EbayMessage[]> {
+async function fetchThread(conversationId: string, type: "FROM_MEMBERS" | "FROM_EBAY" = "FROM_MEMBERS"): Promise<EbayMessage[]> {
   const out: EbayMessage[] = [];
   for (let offset = 0; offset < 200; offset += PAGE) {
-    const qs = new URLSearchParams({ conversation_type: "FROM_MEMBERS", limit: String(PAGE), offset: String(offset) });
+    const qs = new URLSearchParams({ conversation_type: type, limit: String(PAGE), offset: String(offset) });
     const res = await sellApi<ThreadResponse>(`${BASE}/conversation/${encodeURIComponent(conversationId)}?${qs}`);
     const batch = res.messages ?? [];
     out.push(...batch);
@@ -122,6 +124,56 @@ export async function recomputeCase(caseId: string): Promise<void> {
     .where(eq(commsCases.id, caseId));
 }
 
+/** eBay's notices are HTML emails; keep readable text only. */
+function noticeText(body: string | null | undefined): string | null {
+  if (!body) return null;
+  const t = (/<[a-z][^>]*>/i.test(body) ? htmlToText(body) : body).replace(/\n{3,}/g, "\n\n").trim();
+  return t ? t.slice(0, 20000) : null;
+}
+
+const MAX_NOTICE_FETCHES = 15;
+
+/** Fill in the text of notices stored without one (eBay's list omits it). */
+async function fillNoticeBodies(result: CommsSyncResult): Promise<void> {
+  const res = (await db.execute(sql`
+    SELECT c.id, c.venue_thread_id
+    FROM comms_cases c
+    WHERE c.venue = 'ebay' AND c.kind = 'ebay_notice'
+      AND NOT EXISTS (SELECT 1 FROM comms_messages m WHERE m.case_id = c.id AND coalesce(m.body, '') <> '')
+      AND coalesce(c.note, '') <> 'no-body'
+    ORDER BY (c.state = 'needs_reply') DESC, c.last_message_at DESC NULLS LAST
+    LIMIT ${MAX_NOTICE_FETCHES}
+  `)) as unknown as { rows?: { id: string; venue_thread_id: string }[] };
+  for (const row of res.rows ?? []) {
+    try {
+      const messages = await fetchThread(row.venue_thread_id, "FROM_EBAY");
+      let stored = 0;
+      for (const m of messages) {
+        const body = noticeText(m.messageBody);
+        if (!m.messageId || !body) continue;
+        await db
+          .insert(commsMessages)
+          .values({ caseId: row.id, source: "ebay_api", direction: "in", venueMessageId: m.messageId, sender: "eBay", subject: m.subject ?? null, body, sentAt: parseDate(m.createdDate) })
+          .onConflictDoUpdate({ target: [commsMessages.caseId, commsMessages.venueMessageId], set: { body } });
+        stored++;
+      }
+      if (stored) {
+        // The placeholder row (no text) has served its purpose.
+        await db.execute(sql`DELETE FROM comms_messages WHERE case_id = ${row.id} AND coalesce(body, '') = ''`);
+        const latest = messages.map((m) => noticeText(m.messageBody)).filter(Boolean).pop();
+        await db.update(commsCases).set({ preview: previewOf(latest) }).where(eq(commsCases.id, row.id));
+        result.noticeBodies++;
+      } else {
+        // eBay has no text for this one; don't ask again every run.
+        await db.update(commsCases).set({ note: "no-body" }).where(eq(commsCases.id, row.id));
+      }
+    } catch (err) {
+      result.errors.push(`notice ${row.venue_thread_id}: ${explain(err)}`);
+      break;
+    }
+  }
+}
+
 /** eBay's own error text (codes and messages only — no buyer data) alongside ours. */
 function explain(err: unknown): string {
   const msg = err instanceof Error ? err.message : String(err);
@@ -137,7 +189,7 @@ function explain(err: unknown): string {
 }
 
 export async function syncEbayMessages(): Promise<CommsSyncResult> {
-  const result: CommsSyncResult = { configured: false, listed: 0, total: null, threadsFetched: 0, messagesAdded: 0, notices: 0, noticesListed: 0, skipped: 0, errors: [] };
+  const result: CommsSyncResult = { configured: false, listed: 0, total: null, threadsFetched: 0, messagesAdded: 0, notices: 0, noticesListed: 0, noticeBodies: 0, skipped: 0, errors: [] };
   if (!(await hasGrantedScope(MESSAGE_SCOPE))) return result;
   result.configured = true;
   const seller = sellerUsername();
@@ -230,7 +282,7 @@ export async function syncEbayMessages(): Promise<CommsSyncResult> {
           latestVenueMessageId: m.messageId,
           lastInboundAt: sentAt,
           lastMessageAt: sentAt,
-          preview: previewOf(m.messageBody),
+          preview: previewOf(noticeText(m.messageBody)),
           createdAt: parseDate(conv.createdDate) ?? new Date(),
         })
         .onConflictDoNothing()
@@ -239,11 +291,16 @@ export async function syncEbayMessages(): Promise<CommsSyncResult> {
       result.notices++;
       await db
         .insert(commsMessages)
-        .values({ caseId: row.id, source: "ebay_api", direction: "in", venueMessageId: m.messageId, sender: "eBay", subject: m.subject ?? title, body: m.messageBody ?? null, sentAt })
+        .values({ caseId: row.id, source: "ebay_api", direction: "in", venueMessageId: m.messageId, sender: "eBay", subject: m.subject ?? title, body: noticeText(m.messageBody), sentAt })
         .onConflictDoNothing();
     }
   } catch (err) {
     result.errors.push(`notices: ${explain(err)}`);
+  }
+  try {
+    await fillNoticeBodies(result);
+  } catch (err) {
+    result.errors.push(`notice text: ${explain(err)}`);
   }
   return result;
 }

@@ -2,7 +2,7 @@
 // All usernames and text are invented — this repo is public.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isSignOff, directionOf, otherParty, nextState, noticeNeedsAttention, previewOf, replyProblem, isStandardEnvelope, feedbackWindow } from "./ebay-core";
+import { noticeLink, isSignOff, directionOf, otherParty, nextState, noticeNeedsAttention, previewOf, replyProblem, isStandardEnvelope, feedbackWindow } from "./ebay-core";
 
 const S = "alabamacollects";
 const d = (s: string) => new Date(s);
@@ -67,4 +67,11 @@ test("sign-offs resolve themselves; anything with a request does not", () => {
   const d = (s: string) => new Date(s);
   assert.equal(nextState({ current: "waiting", lastInboundAt: d("2026-11-04"), lastOutboundAt: d("2026-11-03"), resolvedAt: null, inboundIsSignOff: true }), "resolved");
   assert.equal(nextState({ current: "resolved", lastInboundAt: d("2026-11-06"), lastOutboundAt: d("2026-11-03"), resolvedAt: null, inboundIsSignOff: false }), "needs_reply");
+});
+
+test("notice links: returns and not-received requests by number", () => {
+  assert.equal(noticeLink("Return 5330000001: Refund issued")!.url, "https://www.ebay.com/rt/ReturnDetails?returnId=5330000001");
+  assert.equal(noticeLink("You've got a new return request 5330000002")!.url, "https://www.ebay.com/rt/ReturnDetails?returnId=5330000002");
+  assert.equal(noticeLink("Your buyer opened an item not received request: Request 5390000001")!.url, "https://www.ebay.com/ItemNotReceived/5390000001");
+  assert.equal(noticeLink("Your funds are on hold due to a case"), null);
 });
