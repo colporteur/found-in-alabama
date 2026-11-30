@@ -12,6 +12,7 @@ import { classifyNotification } from "./classify";
 import { bodyFor, caseKindFor, dueAtFor, openUrlFrom, threadKey } from "./email-core";
 import { previewOf } from "./ebay-core";
 import { recomputeCase } from "./sync";
+import { isReadVenue } from "./ext-core";
 
 /** eBay is read through its API, so its mail is left out here. */
 const SENDER_PATTERNS = ["%mercari.com", "%poshmark.com", "%depop.com", "%hippostcard.com", "%whatnot.com"];
@@ -51,7 +52,19 @@ export async function ingestCommsEmails(limit = 150): Promise<EmailIngestResult>
       const key = threadKey(c, m.id);
 
       if (c.attention) {
-        const [made] = await db
+        // The extension already follows this buyer's conversation on the venue
+        // (COMMS-4): the email joins that case and asks for a fresh read.
+        let followed: string | null = null;
+        if ((c.kind === "message" || c.kind === "comment") && isReadVenue(c.venue) && c.username) {
+          const hit = (await db.execute(sql`
+            SELECT id FROM comms_cases
+            WHERE venue = ${c.venue} AND venue_thread_id ~ '^(dm|pm)[|]' AND lower(buyer_username) = lower(${c.username})
+            ORDER BY last_message_at DESC NULLS LAST LIMIT 1
+          `)) as unknown as { rows?: { id: string }[] };
+          followed = hit.rows?.[0]?.id ?? null;
+          if (followed) await db.update(commsCases).set({ extSig: null }).where(eq(commsCases.id, followed));
+        }
+        const [made] = followed ? [{ id: followed }] : await db
           .insert(commsCases)
           .values({
             venue: c.venue,
@@ -77,10 +90,10 @@ export async function ingestCommsEmails(limit = 150): Promise<EmailIngestResult>
           await db
             .update(commsCases)
             .set({
-              ...(openUrl ? { openUrl } : {}),
+              ...(openUrl && !followed ? { openUrl } : {}),
               ...(due ? { dueAt: due } : {}),
               ...(c.username ? { buyerUsername: c.username } : {}),
-              ...(c.title ? { title: c.title } : {}),
+              ...(c.title && !followed ? { title: c.title } : {}),
               preview: previewOf(body),
             })
             .where(eq(commsCases.id, caseId));

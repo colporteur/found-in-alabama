@@ -3,11 +3,15 @@
 //   { action: "resolve" | "reopen" | "waiting" }
 //   { action: "quick_draft" }   write a reply into the box (sends nothing)
 //   { action: "clear_draft" }
+//   { action: "queue_reply", text }   approve a reply for the desk extension
+//                                     (venues with no API); sends nothing itself
+//   { action: "cancel_action" | "requeue_action" | "mark_sent", actionId }
 
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { saveDraft, sendReply, setCaseState } from "@/lib/comms/cases";
 import { quickDraft } from "@/lib/comms/quick-draft";
+import { queueReply, settleAction } from "@/lib/comms/actions";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -20,7 +24,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if (!UUID.test(params.id)) return NextResponse.json({ error: "Bad id" }, { status: 400 });
   const who = session.user.email ?? "admin";
-  const body = (await req.json().catch(() => null)) as { action?: string; text?: string } | null;
+  const body = (await req.json().catch(() => null)) as { action?: string; text?: string; actionId?: string } | null;
   switch (body?.action) {
     case "reply": {
       const r = await sendReply(params.id, String(body.text ?? ""), who);
@@ -33,6 +37,18 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     case "clear_draft": {
       const ok = await saveDraft(params.id, null, who);
       return NextResponse.json({ ok }, { status: ok ? 200 : 404 });
+    }
+    case "queue_reply": {
+      const r = await queueReply(params.id, String(body.text ?? ""), who);
+      return NextResponse.json(r, { status: r.ok ? 200 : 400 });
+    }
+    case "cancel_action":
+    case "requeue_action":
+    case "mark_sent": {
+      const aid = String(body.actionId ?? "");
+      if (!UUID.test(aid)) return NextResponse.json({ error: "Bad id" }, { status: 400 });
+      const ok = await settleAction(aid, body.action === "cancel_action" ? "cancelled" : body.action === "requeue_action" ? "queued" : "sent", who);
+      return NextResponse.json({ ok, ...(ok ? {} : { error: "That reply has already moved on; reload the page." }) }, { status: ok ? 200 : 409 });
     }
     case "resolve":
     case "reopen":

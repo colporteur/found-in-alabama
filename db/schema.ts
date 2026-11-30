@@ -2188,6 +2188,9 @@ export const commsCases = pgTable(
     draftAt: timestamp("draft_at"),
     /** Where to read/answer this on the venue (email-only venues). */
     openUrl: text("open_url"),
+    /** Extension reads (COMMS-4): what the venue's list last showed, and when the conversation was last read in full. */
+    extSig: text("ext_sig"),
+    extCheckedAt: timestamp("ext_checked_at"),
     note: text("note"),
     updatedBy: text("updated_by"),
     createdAt: timestamp("created_at").defaultNow().notNull(),
@@ -2207,7 +2210,7 @@ export const commsMessages = pgTable(
     caseId: uuid("case_id")
       .notNull()
       .references(() => commsCases.id, { onDelete: "cascade" }),
-    /** ebay_api | email | portal */
+    /** ebay_api | email | portal | extension */
     source: text("source").notNull(),
     /** in | out */
     direction: text("direction").notNull(),
@@ -2223,6 +2226,35 @@ export const commsMessages = pgTable(
   (t) => ({
     msgUq: uniqueIndex("comms_messages_venue_uq").on(t.caseId, t.venueMessageId),
     caseIdx: index("comms_messages_case_idx").on(t.caseId, t.sentAt),
+  })
+);
+
+// Replies Todd approved for a venue with no API (COMMS-4). Approved anywhere
+// (phone included); carried out by the Chrome extension at his desk.
+export const commsActions = pgTable(
+  "comms_actions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    caseId: uuid("case_id")
+      .notNull()
+      .references(() => commsCases.id, { onDelete: "cascade" }),
+    /** send_reply — offers join in a later phase. */
+    type: text("type").default("send_reply").notNull(),
+    venue: text("venue").notNull(),
+    body: text("body").notNull(),
+    /** queued | sending | sent | failed | cancelled. "sending" is never handed out twice. */
+    status: text("status").default("queued").notNull(),
+    approvedBy: text("approved_by"),
+    approvedAt: timestamp("approved_at").defaultNow().notNull(),
+    startedAt: timestamp("started_at"),
+    finishedAt: timestamp("finished_at"),
+    attempts: integer("attempts").default(0).notNull(),
+    note: text("note"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (t) => ({
+    statusIdx: index("comms_actions_status_idx").on(t.status, t.approvedAt),
+    caseIdx: index("comms_actions_case_idx").on(t.caseId, t.createdAt),
   })
 );
 
