@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 
 export function CopyButton({ text, label = "Copy" }: { text: string; label?: string }) {
@@ -211,10 +211,41 @@ export function ResolveOlder({ days = 7 }: { days?: number }) {
 }
 
 /** For venues with no API: write the reply here, then copy it and jump to the venue. */
-export function CopyAndOpen({ id, url, venue, draft = "", draftBy = null }: { id: string; url: string | null; venue: string; draft?: string; draftBy?: string | null }) {
+export function CopyAndOpen({ id, url, venue, draft = "", draftBy = null, deskLimit = 0 }: { id: string; url: string | null; venue: string; draft?: string; draftBy?: string | null; /** >0 when the desk extension can carry a reply to this venue */ deskLimit?: number }) {
+  const router = useRouter();
   const [text, setText] = useState(draft);
   const q = useQuickDraft(id, setText);
   const [done, setDone] = useState(false);
+  const [queueing, setQueueing] = useState(false);
+  const [queueNote, setQueueNote] = useState<string | null>(null);
+  const [atDesk, setAtDesk] = useState(false);
+  useEffect(() => {
+    // The extension marks the page when it is installed in this browser.
+    const check = () => setAtDesk(!!document.documentElement.dataset.fiaExt);
+    check();
+    const t = setTimeout(check, 1500);
+    return () => clearTimeout(t);
+  }, []);
+  async function approve() {
+    setQueueing(true);
+    setQueueNote(null);
+    try {
+      const res = await fetch(`/api/admin/inbox/${id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "queue_reply", text }) });
+      const j = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+      if (!res.ok || !j.ok) {
+        setQueueNote(j.error ?? "That didn't work; nothing was queued.");
+        return;
+      }
+      // At the desk the extension starts on it straight away.
+      if (atDesk) window.postMessage({ source: "fia-inbox", type: "run" }, window.location.origin);
+      setQueueNote(atDesk ? "Approved — the extension is opening it now." : "Approved. It will be waiting at your desk.");
+      router.refresh();
+    } catch {
+      setQueueNote("Network problem — nothing was queued.");
+    } finally {
+      setQueueing(false);
+    }
+  }
   return (
     <div>
       <DraftNote by={text === draft && draft ? draftBy : null} />
@@ -239,6 +270,75 @@ export function CopyAndOpen({ id, url, venue, draft = "", draftBy = null }: { id
         >
           {text.trim() ? `Copy and open ${venue}` : `Open ${venue}`}
         </button>
+        {deskLimit > 0 && (
+          <button type="button" disabled={queueing || !text.trim() || text.trim().length > deskLimit} onClick={approve} className="px-4 py-2 rounded border border-brand-ink text-sm disabled:opacity-40">
+            {queueing ? "Approving…" : atDesk ? "Approve and send from here" : "Approve — send from my desk"}
+          </button>
+        )}
+      </div>
+      {deskLimit > 0 && text.trim().length > deskLimit && <p className="text-xs text-red-700 mt-1 text-right">{text.trim().length}/{deskLimit} characters — too long for {venue}.</p>}
+      {queueNote && <p className="text-xs text-brand-ink/70 mt-1 text-right">{queueNote}</p>}
+    </div>
+  );
+}
+
+export type DeskAction = { id: string; status: string; body: string; note: string | null; approvedAt: string; startedAt: string | null; finishedAt: string | null };
+
+const ago = (iso: string | null) => {
+  if (!iso) return "";
+  const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+  return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`;
+};
+
+/** Where an approved reply stands, with the choices that fit. */
+export function DeskStatus({ caseId, venue, action, deskSeenAt }: { caseId: string; venue: string; action: DeskAction | null; deskSeenAt: string | null }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  // Asked once more shortly after: a send takes a few seconds.
+  useEffect(() => {
+    if (!action || (action.status !== "queued" && action.status !== "sending")) return;
+    const t = setInterval(() => router.refresh(), 8000);
+    return () => clearInterval(t);
+  }, [action, router]);
+  if (!action || action.status === "cancelled") return null;
+  async function act(name: string) {
+    setBusy(true);
+    setErr(null);
+    try {
+      const res = await fetch(`/api/admin/inbox/${caseId}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: name, actionId: action!.id }) });
+      const j = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+      if (!res.ok || !j.ok) setErr(j.error ?? "That didn't work.");
+      else if (name === "requeue_action" && document.documentElement.dataset.fiaExt) window.postMessage({ source: "fia-inbox", type: "run" }, window.location.origin);
+      router.refresh();
+    } catch {
+      setErr("Network problem.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  const btn = "text-xs px-2 py-1 rounded border border-brand-ink/20 hover:border-brand-ink/50 disabled:opacity-50";
+  const stuck = action.status === "sending" && !!action.startedAt && Date.now() - new Date(action.startedAt).getTime() > 4 * 60000;
+  const deskOn = !!deskSeenAt && Date.now() - new Date(deskSeenAt).getTime() < 5 * 60000;
+  return (
+    <div className={`border rounded p-3 text-sm ${action.status === "failed" || stuck ? "border-red-700/50 bg-red-50" : "border-brand-ink/15 bg-white"}`}>
+      {action.status === "queued" && (
+        <p>
+          <span className="font-medium">Approved {ago(action.approvedAt)}</span> — waiting for your desk.{" "}
+          <span className="text-brand-ink/60">{deskOn ? "The extension is on; it sends from its Inbox panel or when you press Send." : deskSeenAt ? `The extension last checked in ${ago(deskSeenAt)}.` : "The extension hasn't checked in yet."}</span>
+        </p>
+      )}
+      {action.status === "sending" && !stuck && <p className="font-medium">Sending from your desk now…</p>}
+      {stuck && <p><span className="font-medium">Not confirmed.</span> The extension started this {ago(action.startedAt)} and never saw the reply appear. Look at the conversation on {venue} before choosing.</p>}
+      {action.status === "failed" && <p><span className="font-medium">Didn&apos;t send.</span></p>}
+      {action.status === "sent" && <p className="text-brand-ink/70">Sent from your desk {ago(action.finishedAt)}.</p>}
+      {action.note && action.status !== "sent" && <p className="text-xs text-brand-ink/70 mt-1">{action.note}</p>}
+      {action.status !== "sent" && <p className="mt-2 whitespace-pre-wrap break-words text-brand-ink/80 border-l-2 border-brand-ink/20 pl-2">{action.body}</p>}
+      {err && <p className="text-xs text-red-700 mt-1">{err}</p>}
+      <div className="flex flex-wrap gap-2 mt-2">
+        {(stuck || action.status === "failed") && <button type="button" disabled={busy} onClick={() => act("requeue_action")} className={btn}>Try again</button>}
+        {(stuck || action.status === "failed") && <button type="button" disabled={busy} onClick={() => act("mark_sent")} className={btn}>It did go out</button>}
+        {(action.status === "queued" || stuck || action.status === "failed") && <button type="button" disabled={busy} onClick={() => act("cancel_action")} className={btn}>Cancel</button>}
       </div>
     </div>
   );

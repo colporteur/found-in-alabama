@@ -7,7 +7,9 @@ import { notFound } from "next/navigation";
 import { getCase } from "@/lib/comms/cases";
 import { REPLY_MAX, feedbackWindow, isStandardEnvelope, noticeLink } from "@/lib/comms/ebay-core";
 import { trackingUrl } from "@/lib/tes/pirate-ship";
-import { CaseControls, CopyAndOpen, CopyButton } from "./CaseControls";
+import { CaseControls, CopyAndOpen, CopyButton, DeskStatus } from "./CaseControls";
+import { actionsForCase, deskSeen } from "@/lib/comms/actions";
+import { isSendVenue, replyLimit } from "@/lib/comms/ext-core";
 import { venueName } from "@/lib/comms/email-core";
 
 export const dynamic = "force-dynamic";
@@ -30,6 +32,10 @@ export default async function CasePage({ params }: { params: { id: string } }) {
   if (!detail) notFound();
   const { c, messages, orders, buyerOrderCount, buyerCaseCount, listing } = detail;
   const isBuyerThread = c.venue === "ebay" && c.kind === "message";
+  // Venues with no API: an approved reply waits for the desk extension.
+  const canQueue = isSendVenue(c.venue) && (c.kind === "message" || c.kind === "comment") && !!c.openUrl && /^https:\/\//.test(c.openUrl);
+  const [latestAction] = c.venue === "ebay" ? [] : await actionsForCase(c.id);
+  const seen = latestAction ? await deskSeen().catch(() => null) : null;
 
   return (
     <div className="max-w-3xl mx-auto px-4 py-6 space-y-5">
@@ -161,7 +167,15 @@ export default async function CasePage({ params }: { params: { id: string } }) {
         ))}
       </section>
 
-      {c.venue !== "ebay" && <CopyAndOpen id={c.id} draft={c.draftText ?? ""} draftBy={c.draftBy} url={c.openUrl && /^https:\/\//.test(c.openUrl) ? c.openUrl : null} venue={venueName(c.venue)} />}
+      {latestAction && (
+        <DeskStatus
+          caseId={c.id}
+          venue={venueName(c.venue)}
+          deskSeenAt={seen?.at ?? null}
+          action={{ id: latestAction.id, status: latestAction.status, body: latestAction.body, note: latestAction.note, approvedAt: latestAction.approvedAt.toISOString(), startedAt: latestAction.startedAt?.toISOString() ?? null, finishedAt: latestAction.finishedAt?.toISOString() ?? null }}
+        />
+      )}
+      {c.venue !== "ebay" && <CopyAndOpen id={c.id} draft={c.draftText ?? ""} draftBy={c.draftBy} url={c.openUrl && /^https:\/\//.test(c.openUrl) ? c.openUrl : null} venue={venueName(c.venue)} deskLimit={canQueue ? replyLimit(c.venue) : 0} />}
       <CaseControls id={c.id} state={c.state} canReply={isBuyerThread} max={REPLY_MAX} draft={c.draftText ?? ""} draftBy={c.draftBy} />
     </div>
   );

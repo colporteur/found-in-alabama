@@ -6,6 +6,8 @@
 
 import { getCase, listCases, saveDraft, sendReply, setCaseState, CASE_KINDS, CASE_TABS, type CaseTab, type CaseKindFilter } from "@/lib/comms/cases";
 import { replyProblem, isStandardEnvelope } from "@/lib/comms/ebay-core";
+import { queueReply } from "@/lib/comms/actions";
+import { isSendVenue } from "@/lib/comms/ext-core";
 import { SIZE_ESTIMATE, VOICE, WHERE_IS_IT, labelType, shipSummary } from "@/lib/comms/guidance";
 import { htmlToText } from "@/lib/sales/parse";
 import { trackingUrl } from "@/lib/tes/pirate-ship";
@@ -99,6 +101,8 @@ export function inboxTools(who: string): ToolDef[] {
           about: c.title,
           expires: c.dueAt,
           can_send_from_here: c.venue === "ebay" && c.kind === "message",
+          // No API on this venue: inbox_send_reply queues the reply for Todd's desk extension.
+          can_queue_for_desk: isSendVenue(c.venue) && (c.kind === "message" || c.kind === "comment") && !!c.openUrl,
           open_on_venue: c.openUrl,
           conversation: messages.slice(-30).map((m) => ({ from: m.direction === "out" ? "Todd" : "buyer", at: m.sentAt, text: (m.body ?? "").slice(0, 4000) })),
           draft: c.draftText ? { text: c.draftText, by: c.draftBy, at: c.draftAt } : null,
@@ -148,13 +152,22 @@ export function inboxTools(who: string): ToolDef[] {
     },
     {
       name: "inbox_send_reply",
-      title: "Send a reply on eBay",
+      title: "Send a reply to the buyer",
       readOnly: false,
       description:
-        "Send a message to the buyer in this case's own eBay conversation. This reaches a real customer and cannot be unsent. Use it ONLY when Todd, in this conversation, has approved this exact text or has told you to send replies of this kind without showing him first; otherwise use inbox_save_draft. Works for eBay buyer conversations only. Never send anything that promises a refund, return, cancellation or discount unless Todd said so.",
-      inputSchema: { type: "object", required: ["case_id", "text"], properties: { case_id: { type: "string" }, text: { type: "string" } } },
+        "Reply to the buyer in this case's own conversation. On eBay it is sent at once. On Depop, Poshmark, Whatnot and Mercari (no API) it goes into Todd's desk queue: his Chrome extension puts it in that conversation at his PC, so it may not go out until he is there. Either way it reaches a real customer and cannot be unsent. Use it ONLY when Todd, in this conversation, has approved this exact text or has told you to send replies of this kind without showing him first; otherwise use inbox_save_draft. Never send anything that promises a refund, return, cancellation or discount unless Todd said so.",
+      inputSchema: { type: "object", required: ["case_id", "text"], properties: { case_id: { type: "string" }, text: { type: "string", description: "eBay allows 2,000 characters, Poshmark 470, the others 1,000." } } },
       run: async (a) => {
-        const r = await sendReply(caseId(a), argStr(a, "text", 2000) ?? "", `claude (${who})`);
+        const id = caseId(a);
+        const text = argStr(a, "text", 2000) ?? "";
+        const d = await getCase(id);
+        if (!d) throw new Error("No such case.");
+        if (d.c.venue !== "ebay") {
+          const q = await queueReply(id, text, `claude (${who})`);
+          if (!q.ok) throw new Error(q.error);
+          return { sent: false, queued_for_desk: true, note: "Waiting for Todd's Chrome extension at his PC. The case page shows when it has gone out." };
+        }
+        const r = await sendReply(id, text, `claude (${who})`);
         if (!r.ok) throw new Error(r.error);
         return { sent: true };
       },

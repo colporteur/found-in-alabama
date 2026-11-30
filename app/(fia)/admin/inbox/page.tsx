@@ -8,6 +8,7 @@ import { CASE_KINDS, CASE_SORTS, CASE_TABS, commsReady, defaultSort, listCases, 
 import { InboxList } from "./InboxList";
 import { listActivity } from "@/lib/comms/email-ingest";
 import { ResolveOlder, SyncNow } from "./[id]/CaseControls";
+import { deskCounts } from "@/lib/comms/actions";
 
 export const dynamic = "force-dynamic";
 
@@ -70,6 +71,7 @@ export default async function InboxPage({ searchParams }: { searchParams: { tab?
   const kind: CaseKindFilter = (CASE_KINDS as readonly string[]).includes(searchParams.kind ?? "") ? (searchParams.kind as CaseKindFilter) : "all";
   const q = (searchParams.q ?? "").trim();
   const { cases, counts } = await listCases(tab, { sort, kind, q });
+  const desk = await deskCounts();
 
   return (
     <div className="max-w-3xl mx-auto px-4 py-6">
@@ -82,6 +84,18 @@ export default async function InboxPage({ searchParams }: { searchParams: { tab?
         <div className="mb-4 border border-brand-yellow bg-brand-yellow/10 rounded p-3 text-sm">
           eBay hasn&apos;t granted messaging to this app yet, so nothing is syncing.{" "}
           <Link href="/admin/ebay/sales/connect" className="underline font-medium">Reconnect eBay</Link> once and messages start arriving within ten minutes.
+        </div>
+      )}
+
+      {(desk.queued > 0 || desk.attention > 0) && (
+        <div className={`mb-4 border rounded p-3 text-sm ${desk.attention ? "border-red-700/50 bg-red-50" : "border-brand-ink/15 bg-white"}`}>
+          {desk.queued > 0 && <span>{desk.queued} approved repl{desk.queued === 1 ? "y is" : "ies are"} waiting for your desk. Open the extension&apos;s Inbox panel to send. </span>}
+          {desk.attention > 0 && (
+            <span className="text-red-700">
+              {desk.attention} didn&apos;t send or couldn&apos;t be confirmed.{" "}
+              {desk.attentionCaseId && <Link href={`/admin/inbox/${desk.attentionCaseId}`} className="underline font-medium">Open {desk.attention === 1 ? "it" : "the first"}</Link>}
+            </span>
+          )}
         </div>
       )}
 
