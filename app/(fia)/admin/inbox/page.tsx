@@ -110,6 +110,7 @@ export default async function InboxPage({ searchParams }: { searchParams: { tab?
           </Link>
         ))}
         <Link href="/admin/inbox?tab=activity" className="px-3 py-1.5 rounded-full border border-brand-ink/20 hover:border-brand-ink/50">Activity</Link>
+        <Link href="/admin/inbox/offers" className="px-3 py-1.5 rounded-full border border-brand-ink/20 hover:border-brand-ink/50">Offer rule</Link>
       </nav>
 
       <form method="get" action="/admin/inbox" className="flex flex-wrap items-center gap-2 mb-3 text-sm">

@@ -2258,6 +2258,46 @@ export const commsActions = pgTable(
   })
 );
 
+// Every buyer offer the rule has looked at (COMMS-5), once: what was offered,
+// the prices it was judged against, what the rule said and what was done.
+// The audit trail for automatic acceptances, and what stops a second answer.
+export const commsOffers = pgTable(
+  "comms_offers",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    venue: text("venue").notNull(),
+    venueOfferId: text("venue_offer_id").notNull(),
+    /** eBay item id. */
+    itemRef: text("item_ref"),
+    title: text("title"),
+    buyer: text("buyer"),
+    /** Per item. */
+    amount: numeric("amount", { precision: 10, scale: 2 }).notNull(),
+    quantity: integer("quantity").default(1).notNull(),
+    asking: numeric("asking", { precision: 10, scale: 2 }),
+    original: numeric("original", { precision: 10, scale: 2 }),
+    listedAt: timestamp("listed_at"),
+    floor: numeric("floor", { precision: 10, scale: 2 }),
+    /** accept | leave — what the rule said. */
+    verdict: text("verdict").notNull(),
+    reason: text("reason"),
+    /** open | accepting | accepted | declined | failed | gone */
+    status: text("status").default("open").notNull(),
+    actedBy: text("acted_by"),
+    actedAt: timestamp("acted_at"),
+    error: text("error"),
+    expiresAt: timestamp("expires_at"),
+    caseId: uuid("case_id").references(() => commsCases.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (t) => ({
+    offerIdx: uniqueIndex("comms_offers_venue_offer_idx").on(t.venue, t.venueOfferId),
+    statusIdx: index("comms_offers_status_idx").on(t.status, t.createdAt),
+    caseIdx: index("comms_offers_case_idx").on(t.caseId),
+  })
+);
+
 // Every marketplace notification email the hub has looked at (COMMS-2):
 // the "already handled" marker, and — for the ones that need no reply —
 // the Activity feed (likes digests, ship reminders, payouts).
