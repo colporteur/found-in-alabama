@@ -7,7 +7,8 @@ import { notFound } from "next/navigation";
 import { getCase } from "@/lib/comms/cases";
 import { REPLY_MAX, feedbackWindow, isStandardEnvelope, noticeLink } from "@/lib/comms/ebay-core";
 import { trackingUrl } from "@/lib/tes/pirate-ship";
-import { CaseControls, CopyButton } from "./CaseControls";
+import { CaseControls, CopyAndOpen, CopyButton } from "./CaseControls";
+import { venueName } from "@/lib/comms/email-core";
 
 export const dynamic = "force-dynamic";
 
@@ -35,7 +36,7 @@ export default async function CasePage({ params }: { params: { id: string } }) {
       <div>
         <Link href={`/admin/inbox?tab=${c.state}`} className="text-sm text-brand-ink/60 hover:underline">← Inbox</Link>
         <h1 className="text-lg font-semibold mt-1">
-          {c.kind === "ebay_notice" ? "eBay" : c.buyerUsername ?? "Buyer"}
+          {c.kind === "ebay_notice" ? "eBay" : c.buyerUsername ?? venueName(c.venue)}
           <span className="ml-2 text-xs uppercase tracking-wide text-brand-earth">{c.venue}</span>
           <span className="ml-2 text-xs px-2 py-0.5 rounded-full border border-brand-ink/20 font-normal">{STATE_LABEL[c.state] ?? c.state}</span>
         </h1>
@@ -47,7 +48,12 @@ export default async function CasePage({ params }: { params: { id: string } }) {
           {c.kind === "ebay_notice" && noticeLink(c.title) && (
             <a href={noticeLink(c.title)!.url} target="_blank" rel="noreferrer" className="underline font-medium">{noticeLink(c.title)!.label}</a>
           )}
-          <a href="https://www.ebay.com/cnt/ViewMessage?group_type=CORE" target="_blank" rel="noreferrer" className="underline">eBay inbox</a>
+          {c.venue === "ebay" ? (
+            <a href="https://www.ebay.com/cnt/ViewMessage?group_type=CORE" target="_blank" rel="noreferrer" className="underline">eBay inbox</a>
+          ) : (
+            c.openUrl && /^https:\/\//.test(c.openUrl) && <a href={c.openUrl} target="_blank" rel="noreferrer" className="underline font-medium">Open on {venueName(c.venue)}</a>
+          )}
+          {c.dueAt && c.state === "needs_reply" && <span className="text-red-700">Expires {when(c.dueAt)}</span>}
           {c.buyerUsername && (
             <span className="text-brand-ink/60">
               {buyerOrderCount} order{buyerOrderCount === 1 ? "" : "s"} · {buyerCaseCount} other conversation{buyerCaseCount === 1 ? "" : "s"}
@@ -155,6 +161,7 @@ export default async function CasePage({ params }: { params: { id: string } }) {
         ))}
       </section>
 
+      {c.venue !== "ebay" && <CopyAndOpen url={c.openUrl && /^https:\/\//.test(c.openUrl) ? c.openUrl : null} venue={venueName(c.venue)} />}
       <CaseControls id={c.id} state={c.state} canReply={isBuyerThread} max={REPLY_MAX} />
     </div>
   );

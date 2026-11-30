@@ -15,6 +15,12 @@ function ago(v: string | null): string {
   return `${Math.round(mins / 1440)}d`;
 }
 
+function left(v: string): string {
+  const mins = Math.round((new Date(v).getTime() - Date.now()) / 60000);
+  if (mins <= 0) return "expiring";
+  return mins < 60 ? `${mins}m left` : `${Math.round(mins / 60)}h left`;
+}
+
 const MOVES: { state: string; label: string }[] = [
   { state: "resolved", label: "Resolved" },
   { state: "waiting", label: "Waiting" },
@@ -92,10 +98,13 @@ export function InboxList({ cases, tab }: { cases: CaseListRow[]; tab: string })
               <span className="min-w-0 flex-1">
                 <span className="flex items-baseline justify-between gap-3">
                   <span className="font-medium truncate">
-                    {c.kind === "ebay_notice" ? "eBay" : c.buyerUsername ?? "Buyer"}
+                    {c.kind === "ebay_notice" ? "eBay" : c.buyerUsername ?? (c.kind === "offer" ? "Offer" : c.kind === "message" || c.kind === "comment" ? "Buyer" : "Notice")}
+                    {c.kind === "offer" && <span className="ml-2 text-xs px-1.5 py-0.5 rounded bg-brand-yellow/40">offer</span>}
                     <span className="ml-2 text-xs uppercase tracking-wide text-brand-earth">{c.venue}</span>
                   </span>
-                  <span className="text-xs text-brand-ink/60 shrink-0">{tab === "needs_reply" ? `waiting ${ago(c.lastInboundAt)}` : ago(c.lastMessageAt)}</span>
+                  <span className={`text-xs shrink-0 ${tab === "needs_reply" && c.dueAt ? "text-red-700 font-medium" : "text-brand-ink/60"}`}>
+                    {tab === "needs_reply" ? (c.dueAt ? left(c.dueAt) : `waiting ${ago(c.lastInboundAt)}`) : ago(c.lastMessageAt)}
+                  </span>
                 </span>
                 {c.title && <span className="block text-sm truncate">{c.title}</span>}
                 {c.preview && <span className="block text-sm text-brand-ink/60 truncate">{c.preview}</span>}

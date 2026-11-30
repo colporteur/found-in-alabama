@@ -33,7 +33,7 @@ export async function commsReady(): Promise<{ tables: boolean; scope: boolean }>
 
 export const CASE_SORTS = ["waiting", "newest", "oldest", "buyer", "item"] as const;
 export type CaseSort = (typeof CASE_SORTS)[number];
-export const CASE_KINDS = ["all", "buyers", "ebay"] as const;
+export const CASE_KINDS = ["all", "buyers", "offers", "ebay"] as const;
 export type CaseKindFilter = (typeof CASE_KINDS)[number];
 
 export type CaseListRow = {
@@ -47,11 +47,13 @@ export type CaseListRow = {
   refId: string | null;
   lastInboundAt: string | null;
   lastMessageAt: string | null;
+  dueAt: string | null;
   thumbUrl: string | null;
 };
 
 const ORDER_BY: Record<CaseSort, string> = {
-  waiting: "c.last_inbound_at ASC NULLS LAST",
+  // Offers about to lapse first, then the longest-waiting buyer.
+  waiting: "c.due_at ASC NULLS LAST, c.last_inbound_at ASC NULLS LAST",
   newest: "c.last_message_at DESC NULLS LAST",
   oldest: "c.last_message_at ASC NULLS LAST",
   buyer: "lower(c.buyer_username) ASC NULLS LAST, c.last_message_at DESC NULLS LAST",
@@ -74,11 +76,11 @@ export async function listCases(
   const [listRes, countRes] = await Promise.all([
     db.execute(sql`
       SELECT c.id, c.venue, c.kind, c.state, c.buyer_username, c.title, c.preview, c.ref_id,
-             c.last_inbound_at, c.last_message_at, l.primary_image_url AS thumb_url
+             c.last_inbound_at, c.last_message_at, c.due_at, l.primary_image_url AS thumb_url
       FROM comms_cases c
       LEFT JOIN ebay_listings l ON c.venue = 'ebay' AND l.item_id = c.ref_id
       WHERE c.state = ${tab}
-        AND (${kind} = 'all' OR (${kind} = 'buyers' AND c.kind = 'message') OR (${kind} = 'ebay' AND c.kind = 'ebay_notice'))
+        AND (${kind} = 'all' OR (${kind} = 'buyers' AND c.kind IN ('message', 'comment')) OR (${kind} = 'offers' AND c.kind = 'offer') OR (${kind} = 'ebay' AND c.kind = 'ebay_notice'))
         AND (${q} = '' OR c.buyer_username ILIKE ${like} OR c.title ILIKE ${like} OR c.preview ILIKE ${like} OR c.ref_id = ${q})
       ORDER BY ${sql.raw(ORDER_BY[sort])}
       LIMIT ${opts.limit ?? 200}
@@ -98,6 +100,7 @@ export async function listCases(
     refId: (r.ref_id as string) ?? null,
     lastInboundAt: iso(r.last_inbound_at),
     lastMessageAt: iso(r.last_message_at),
+    dueAt: iso(r.due_at),
     thumbUrl: (r.thumb_url as string) ?? null,
   }));
   return { cases, counts };

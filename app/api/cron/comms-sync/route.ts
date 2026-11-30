@@ -6,6 +6,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { syncEbayMessages } from "@/lib/comms/sync";
+import { ingestCommsEmails } from "@/lib/comms/email-ingest";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -25,9 +26,19 @@ export async function GET(req: NextRequest) {
   }
   try {
     const result = await syncEbayMessages();
+    // Notification emails from the other marketplaces (COMMS-2). Kept apart
+    // so a problem on one side never blocks the other.
+    let email: Awaited<ReturnType<typeof ingestCommsEmails>> | { errors: string[] };
+    try {
+      email = await ingestCommsEmails();
+    } catch (err) {
+      email = { errors: [`email: ${err instanceof Error ? err.message : String(err)}`] };
+    }
+    const errors = [...result.errors, ...email.errors];
+    const added = result.messagesAdded + ("cases" in email ? email.cases : 0);
     // Counts only — never message text or usernames in the logs.
-    console.log(`[comms-sync] ${JSON.stringify({ ...result, errors: result.errors.length })}`);
-    return NextResponse.json(result, { status: result.errors.length ? 207 : 200 });
+    console.log(`[comms-sync] ${JSON.stringify({ ...result, errors: result.errors.length, email: { ...email, errors: email.errors.length } })}`);
+    return NextResponse.json({ ...result, messagesAdded: added, errors, email }, { status: errors.length ? 207 : 200 });
   } catch (err) {
     return NextResponse.json({ error: err instanceof Error ? err.message : "Inbox sync failed" }, { status: 500 });
   }
