@@ -37,6 +37,7 @@ const adminNav = [
   { href: "/admin/shipping", label: "Envelopes" },
   { href: "/admin/search", label: "Search" },
   { href: "/admin/bolo", label: "BOLO" },
+  { href: "/admin/inbox", label: "Inbox" },
   { href: "/admin/mail", label: "Mail" },
 ];
 

@@ -1,0 +1,135 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+
+export function CopyButton({ text, label = "Copy" }: { text: string; label?: string }) {
+  const [done, setDone] = useState(false);
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        navigator.clipboard?.writeText(text).then(() => {
+          setDone(true);
+          setTimeout(() => setDone(false), 1500);
+        });
+      }}
+      className="text-xs px-2 py-1 rounded border border-brand-ink/20 hover:border-brand-ink/50"
+    >
+      {done ? "Copied" : label}
+    </button>
+  );
+}
+
+export function SyncNow() {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  return (
+    <span className="flex items-center gap-2 text-sm">
+      {note && <span className="text-brand-ink/60">{note}</span>}
+      <button
+        type="button"
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          setNote(null);
+          try {
+            const res = await fetch("/api/cron/comms-sync");
+            const j = (await res.json()) as { messagesAdded?: number; errors?: string[]; error?: string };
+            setNote(j.error ?? (j.errors?.length ? `${j.errors.length} error(s)` : `${j.messagesAdded ?? 0} new`));
+            router.refresh();
+          } catch {
+            setNote("Sync failed");
+          } finally {
+            setBusy(false);
+          }
+        }}
+        className="px-3 py-1.5 rounded border border-brand-ink/20 hover:border-brand-ink/50 disabled:opacity-50"
+      >
+        {busy ? "Checking…" : "Check now"}
+      </button>
+    </span>
+  );
+}
+
+export function CaseControls({ id, state, canReply, max }: { id: string; state: string; canReply: boolean; max: number }) {
+  const router = useRouter();
+  const [text, setText] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  const [busy, setBusy] = useState(false);
+
+  async function act(action: string, payload: Record<string, unknown> = {}) {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/admin/inbox/${id}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action, ...payload }),
+      });
+      const j = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+      if (!res.ok || j.ok === false) {
+        setError(j.error ?? "That didn't work.");
+        return false;
+      }
+      start(() => router.refresh());
+      return true;
+    } catch {
+      setError("Network problem — nothing was sent.");
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const working = busy || pending;
+  return (
+    <div className="space-y-3">
+      {canReply && (
+        <div>
+          <textarea
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            rows={5}
+            maxLength={max}
+            placeholder="Write a reply…"
+            className="w-full border border-brand-ink/20 rounded p-2 text-sm"
+          />
+          <div className="flex items-center justify-between gap-2 mt-1">
+            <span className="text-xs text-brand-ink/50">{text.length}/{max}</span>
+            <button
+              type="button"
+              disabled={working || !text.trim()}
+              onClick={async () => {
+                if (await act("reply", { text })) setText("");
+              }}
+              className="px-4 py-2 rounded bg-brand-ink text-white text-sm disabled:opacity-40"
+            >
+              {working ? "Sending…" : "Send on eBay"}
+            </button>
+          </div>
+        </div>
+      )}
+      {error && <p className="text-sm text-red-700">{error}</p>}
+      <div className="flex flex-wrap gap-2 text-sm">
+        {state !== "resolved" && (
+          <button type="button" disabled={working} onClick={() => act("resolve")} className="px-3 py-1.5 rounded border border-brand-ink/20 hover:border-brand-ink/50">
+            Mark resolved
+          </button>
+        )}
+        {state === "needs_reply" && (
+          <button type="button" disabled={working} onClick={() => act("waiting")} className="px-3 py-1.5 rounded border border-brand-ink/20 hover:border-brand-ink/50">
+            Handled elsewhere
+          </button>
+        )}
+        {state !== "needs_reply" && (
+          <button type="button" disabled={working} onClick={() => act("reopen")} className="px-3 py-1.5 rounded border border-brand-ink/20 hover:border-brand-ink/50">
+            Move to Needs reply
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}

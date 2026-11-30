@@ -1,0 +1,229 @@
+// Pull eBay conversations into comms_cases / comms_messages (Phase COMMS-1).
+// Read-only against eBay. A buyer thread is re-fetched only when its newest
+// message id changed, so a quiet run costs one or two list calls.
+
+import { and, eq, sql } from "drizzle-orm";
+import { db } from "@/db";
+import { commsCases, commsMessages } from "@/db/schema";
+import { sellApi, SellApiError } from "@/lib/ebay/sell-api";
+import { hasGrantedScope, MESSAGE_SCOPE } from "@/lib/ebay/oauth";
+import {
+  directionOf, nextState, noticeNeedsAttention, otherParty, parseDate, previewOf, sellerUsername,
+  type CaseState, type EbayConversation, type EbayMessage,
+} from "./ebay-core";
+
+const BASE = "/commerce/message/v1";
+const PAGE = 50;
+const MAX_PAGES = 6;
+const MAX_THREAD_FETCHES = 40;
+/** How far back the conversation list looks. */
+const LOOKBACK_DAYS = 180;
+
+export type CommsSyncResult = {
+  configured: boolean;
+  listed: number;
+  total: number | null;
+  threadsFetched: number;
+  messagesAdded: number;
+  notices: number;
+  skipped: number;
+  errors: string[];
+};
+
+type ListResponse = { conversations?: EbayConversation[]; total?: number; next?: string };
+type ThreadResponse = { messages?: EbayMessage[]; total?: number };
+
+async function listConversations(type: "FROM_MEMBERS" | "FROM_EBAY", pages: number) {
+  const out: EbayConversation[] = [];
+  let total: number | null = null;
+  let useStart = true;
+  const start = new Date(Date.now() - LOOKBACK_DAYS * 86400_000).toISOString();
+  for (let p = 0; p < pages; p++) {
+    const qs = new URLSearchParams({ conversation_type: type, limit: String(PAGE), offset: String(p * PAGE) });
+    if (type === "FROM_MEMBERS" && useStart) qs.set("start_time", start);
+    let res: ListResponse;
+    try {
+      res = await sellApi<ListResponse>(`${BASE}/conversation?${qs}`);
+    } catch (err) {
+      // The date filter is optional; if eBay rejects its format, list without it.
+      if (!(useStart && type === "FROM_MEMBERS" && err instanceof SellApiError && err.status === 400)) throw err;
+      useStart = false;
+      qs.delete("start_time");
+      res = await sellApi<ListResponse>(`${BASE}/conversation?${qs}`);
+    }
+    const batch = res.conversations ?? [];
+    out.push(...batch);
+    total = res.total ?? total;
+    if (batch.length < PAGE || (total != null && out.length >= total)) break;
+  }
+  return { conversations: out, total };
+}
+
+async function fetchThread(conversationId: string): Promise<EbayMessage[]> {
+  const out: EbayMessage[] = [];
+  for (let offset = 0; offset < 200; offset += PAGE) {
+    const qs = new URLSearchParams({ conversation_type: "FROM_MEMBERS", limit: String(PAGE), offset: String(offset) });
+    const res = await sellApi<ThreadResponse>(`${BASE}/conversation/${encodeURIComponent(conversationId)}?${qs}`);
+    const batch = res.messages ?? [];
+    out.push(...batch);
+    if (batch.length < PAGE) break;
+  }
+  return out;
+}
+
+/** Store a thread's messages and move the case to the state they imply. */
+export async function applyThread(caseId: string, messages: EbayMessage[], seller: string): Promise<number> {
+  let added = 0;
+  for (const m of messages) {
+    if (!m.messageId) continue;
+    const rows = await db
+      .insert(commsMessages)
+      .values({
+        caseId,
+        source: "ebay_api",
+        direction: directionOf(m, seller),
+        venueMessageId: m.messageId,
+        sender: m.senderUsername ?? null,
+        subject: m.subject ?? null,
+        body: m.messageBody ?? null,
+        media: (m.messageMedia ?? []).map((x) => ({ name: x.mediaName, type: x.mediaType, url: x.mediaUrl })),
+        sentAt: parseDate(m.createdDate),
+      })
+      .onConflictDoNothing()
+      .returning({ id: commsMessages.id });
+    added += rows.length;
+  }
+  await recomputeCase(caseId);
+  return added;
+}
+
+/** Re-derive the case's timestamps, preview and state from its stored messages. */
+export async function recomputeCase(caseId: string): Promise<void> {
+  const [c] = await db.select().from(commsCases).where(eq(commsCases.id, caseId)).limit(1);
+  if (!c) return;
+  const res = (await db.execute(sql`
+    SELECT max(sent_at) FILTER (WHERE direction = 'in') AS last_in,
+           max(sent_at) FILTER (WHERE direction = 'out') AS last_out,
+           (SELECT body FROM comms_messages WHERE case_id = ${caseId} ORDER BY sent_at DESC NULLS LAST LIMIT 1) AS latest_body
+    FROM comms_messages WHERE case_id = ${caseId}
+  `)) as { rows?: { last_in: Date | string | null; last_out: Date | string | null; latest_body: string | null }[] };
+  const r = res.rows?.[0];
+  if (!r) return;
+  const asDate = (v: Date | string | null) => (v == null ? null : v instanceof Date ? v : new Date(`${String(v).replace(" ", "T")}Z`));
+  const lastIn = asDate(r.last_in);
+  const lastOut = asDate(r.last_out);
+  const state = nextState({ current: c.state as CaseState, lastInboundAt: lastIn, lastOutboundAt: lastOut, resolvedAt: c.resolvedAt });
+  const lastMessageAt = [lastIn, lastOut].filter((x): x is Date => !!x).sort((a, b) => b.getTime() - a.getTime())[0] ?? c.lastMessageAt;
+  await db
+    .update(commsCases)
+    .set({ lastInboundAt: lastIn, lastOutboundAt: lastOut, lastMessageAt, preview: previewOf(r.latest_body) ?? c.preview, state, updatedAt: new Date() })
+    .where(eq(commsCases.id, caseId));
+}
+
+export async function syncEbayMessages(): Promise<CommsSyncResult> {
+  const result: CommsSyncResult = { configured: false, listed: 0, total: null, threadsFetched: 0, messagesAdded: 0, notices: 0, skipped: 0, errors: [] };
+  if (!(await hasGrantedScope(MESSAGE_SCOPE))) return result;
+  result.configured = true;
+  const seller = sellerUsername();
+
+  // ── Buyer conversations ──
+  try {
+    const { conversations, total } = await listConversations("FROM_MEMBERS", MAX_PAGES);
+    result.listed = conversations.length;
+    result.total = total;
+    for (const conv of conversations) {
+      const threadId = conv.conversationId;
+      if (!threadId) continue;
+      const latestId = conv.latestMessage?.messageId ?? null;
+      const [existing] = await db
+        .select({ id: commsCases.id, latest: commsCases.latestVenueMessageId })
+        .from(commsCases)
+        .where(and(eq(commsCases.venue, "ebay"), eq(commsCases.venueThreadId, threadId)))
+        .limit(1);
+      if (existing && existing.latest === latestId) continue;
+      if (result.threadsFetched >= MAX_THREAD_FETCHES) {
+        result.skipped++;
+        continue;
+      }
+      try {
+        let caseId = existing?.id;
+        if (!caseId) {
+          const [row] = await db
+            .insert(commsCases)
+            .values({
+              venue: "ebay",
+              kind: "message",
+              venueThreadId: threadId,
+              buyerUsername: otherParty(conv.latestMessage, seller),
+              title: conv.conversationTitle ?? null,
+              refType: conv.referenceId ? (conv.referenceType ?? "LISTING").toLowerCase() : null,
+              refId: conv.referenceId ?? null,
+              createdAt: parseDate(conv.createdDate) ?? new Date(),
+            })
+            .onConflictDoNothing()
+            .returning({ id: commsCases.id });
+          caseId = row?.id;
+          if (!caseId) continue;
+        }
+        const messages = await fetchThread(threadId);
+        result.threadsFetched++;
+        result.messagesAdded += await applyThread(caseId, messages, seller);
+        const buyer = messages.map((m) => otherParty(m, seller)).find(Boolean) ?? otherParty(conv.latestMessage, seller);
+        // Only after the thread is stored: a failed fetch is retried next run.
+        await db
+          .update(commsCases)
+          .set({
+            latestVenueMessageId: latestId,
+            unread: conv.unreadCount ?? 0,
+            title: conv.conversationTitle ?? undefined,
+            ...(buyer ? { buyerUsername: buyer } : {}),
+            ...(conv.referenceId ? { refId: conv.referenceId, refType: (conv.referenceType ?? "LISTING").toLowerCase() } : {}),
+          })
+          .where(eq(commsCases.id, caseId));
+      } catch (err) {
+        result.errors.push(`thread ${threadId}: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+  } catch (err) {
+    result.errors.push(`members: ${err instanceof Error ? err.message : String(err)}`);
+  }
+
+  // ── eBay's own notices: newest message only, no per-thread fetch ──
+  try {
+    const { conversations } = await listConversations("FROM_EBAY", 2);
+    for (const conv of conversations) {
+      const threadId = conv.conversationId;
+      const m = conv.latestMessage;
+      if (!threadId || !m?.messageId) continue;
+      const title = conv.conversationTitle ?? m.subject ?? null;
+      const sentAt = parseDate(m.createdDate) ?? parseDate(conv.createdDate);
+      const [row] = await db
+        .insert(commsCases)
+        .values({
+          venue: "ebay",
+          kind: "ebay_notice",
+          state: noticeNeedsAttention(title) ? "needs_reply" : "resolved",
+          venueThreadId: threadId,
+          title,
+          refType: conv.referenceId ? (conv.referenceType ?? "LISTING").toLowerCase() : null,
+          refId: conv.referenceId ?? null,
+          latestVenueMessageId: m.messageId,
+          lastInboundAt: sentAt,
+          lastMessageAt: sentAt,
+          preview: previewOf(m.messageBody),
+          createdAt: parseDate(conv.createdDate) ?? new Date(),
+        })
+        .onConflictDoNothing()
+        .returning({ id: commsCases.id });
+      if (!row) continue;
+      result.notices++;
+      await db
+        .insert(commsMessages)
+        .values({ caseId: row.id, source: "ebay_api", direction: "in", venueMessageId: m.messageId, sender: "eBay", subject: m.subject ?? title, body: m.messageBody ?? null, sentAt })
+        .onConflictDoNothing();
+    }
+  } catch (err) {
+    result.errors.push(`notices: ${err instanceof Error ? err.message : String(err)}`);
+  }
+  return result;
+}

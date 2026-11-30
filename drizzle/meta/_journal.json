@@ -414,6 +414,13 @@
       "when": 1795480000000,
       "tag": "0057_preview_mode",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1796004000000,
+      "tag": "0058_comms_hub",
+      "breakpoints": true
     }
   ]
 }

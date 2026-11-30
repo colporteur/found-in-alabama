@@ -35,7 +35,12 @@ export const REQUIRED_SCOPES = [
   // Media API photo uploads for listings FIA publishes (lib/ebay/media.ts).
   // Until a re-connect grants it, publishing passes photo links directly.
   "https://api.ebay.com/oauth/api_scope/sell.inventory",
+  // Message API for the customer inbox (lib/comms). Until a re-connect
+  // grants it the inbox shows a "reconnect eBay" notice and syncs nothing.
+  "https://api.ebay.com/oauth/api_scope/commerce.message",
 ];
+
+export const MESSAGE_SCOPE = "https://api.ebay.com/oauth/api_scope/commerce.message";
 
 export const INVENTORY_SCOPE = "https://api.ebay.com/oauth/api_scope/sell.inventory";
 
