@@ -241,11 +241,28 @@ export async function getValidAccessToken(
     // last consent fails the refresh (and every Sell API call with it).
     scope: row.scope?.trim() || REQUIRED_SCOPES.join(" "),
   });
-  const tokens = await postToken(body);
+  let tokens: TokenResponse;
+  let keptScope: string | null = null;
+  try {
+    tokens = await postToken(body);
+  } catch (err) {
+    // The stored scope list is what we ASKED for at connect time. If eBay
+    // didn't actually grant the messaging scope, refreshing with it fails
+    // and would take every eBay call down with it. Drop that one scope,
+    // remember the smaller list, and carry on; the inbox then shows its
+    // "reconnect eBay" notice instead.
+    const scopes = (row.scope ?? "").split(/\s+/).filter(Boolean);
+    if (!/invalid_scope/i.test(String(err)) || !scopes.includes(MESSAGE_SCOPE)) throw err;
+    keptScope = scopes.filter((s) => s !== MESSAGE_SCOPE).join(" ");
+    body.set("scope", keptScope);
+    tokens = await postToken(body);
+    console.warn("[ebay-oauth] refresh rejected the messaging scope; continuing without it.");
+  }
 
   await db
     .update(ebayOAuthTokens)
     .set({
+      ...(keptScope != null ? { scope: keptScope } : {}),
       accessToken: tokens.access_token,
       accessTokenExpiresAt: new Date(now + tokens.expires_in * 1000),
       updatedAt: new Date(),
