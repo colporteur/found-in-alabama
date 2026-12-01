@@ -136,17 +136,17 @@ export default async function TesHomePage() {
               Sitting on a collection?
             </h2>
             <p className="text-tes-ink/75 leading-relaxed">
-              We buy ephemera — postcards, photographs, letters, documents,
-              scrapbooks, whole boxes and whole estates. One piece or a
-              thousand, anywhere in the U.S.
+              We buy ephemera in bulk — postcards, photographs, letters,
+              documents, scrapbooks, whole boxes and albums — at wholesale
+              prices, by mail from anywhere in the U.S.
             </p>
           </div>
-          <a
-            href="sms:+12566841253"
+          <Link
+            href={`${prefix}/we-buy`}
             className="inline-block mt-5 md:mt-0 shrink-0 px-6 py-3 rounded-md bg-tes-ink text-tes-cream font-medium hover:bg-tes-ink/85 transition-colors"
           >
-            Text us: 256-684-1253 →
-          </a>
+            Show us what you have →
+          </Link>
         </div>
       </section>
     </>

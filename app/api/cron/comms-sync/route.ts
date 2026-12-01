@@ -13,6 +13,7 @@ import { syncEbayTracking } from "@/lib/fulfillment/labels";
 import { syncProblems } from "@/lib/comms/problems";
 import { syncShipNotes } from "@/lib/comms/ship-notes";
 import { ingestSiteMail } from "@/lib/comms/site-mail";
+import { finishStaleOffers } from "@/lib/buying/offers";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -75,11 +76,18 @@ export async function GET(req: NextRequest) {
     } catch (err) {
       notes = { errors: [`notes: ${err instanceof Error ? err.message.slice(0, 200) : String(err)}`] };
     }
-    const errors = [...result.errors, ...email.errors, ...offers.errors, ...tracking.errors, ...problems.errors, ...notes.errors, ...siteMail.errors];
+    // We buy submissions whose browser never pressed the last step (WE-BUY-1).
+    let buying: Awaited<ReturnType<typeof finishStaleOffers>> | { errors: string[] };
+    try {
+      buying = await finishStaleOffers();
+    } catch (err) {
+      buying = { errors: [`buying: ${err instanceof Error ? err.message.slice(0, 200) : String(err)}`] };
+    }
+    const errors = [...buying.errors, ...result.errors, ...email.errors, ...offers.errors, ...tracking.errors, ...problems.errors, ...notes.errors, ...siteMail.errors];
     const added = result.messagesAdded + ("cases" in email ? email.cases : 0);
     // Counts only — never message text or usernames in the logs.
-    console.log(`[comms-sync] ${JSON.stringify({ ...result, errors: result.errors.length, email: { ...email, errors: email.errors.length }, offers: { ...offers, errors: offers.errors.length }, tracking: { ...tracking, errors: tracking.errors.length }, problems: { ...problems, errors: problems.errors.length }, notes: { ...notes, errors: notes.errors.length }, siteMail: { ...siteMail, errors: siteMail.errors.length } })}`);
-    return NextResponse.json({ ...result, messagesAdded: added, errors, email, offers, tracking, problems, notes, siteMail }, { status: errors.length ? 207 : 200 });
+    console.log(`[comms-sync] ${JSON.stringify({ ...result, errors: result.errors.length, email: { ...email, errors: email.errors.length }, offers: { ...offers, errors: offers.errors.length }, tracking: { ...tracking, errors: tracking.errors.length }, problems: { ...problems, errors: problems.errors.length }, notes: { ...notes, errors: notes.errors.length }, siteMail: { ...siteMail, errors: siteMail.errors.length }, buying: { ...buying, errors: buying.errors.length } })}`);
+    return NextResponse.json({ ...result, messagesAdded: added, errors, email, offers, tracking, problems, notes, siteMail, buying }, { status: errors.length ? 207 : 200 });
   } catch (err) {
     return NextResponse.json({ error: err instanceof Error ? err.message : "Inbox sync failed" }, { status: 500 });
   }

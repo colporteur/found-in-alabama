@@ -30,12 +30,12 @@ export const metadata: Metadata = {
     template: "%s · Found in Alabama",
   },
   description:
-    "Found in Alabama is a reseller of estate finds, vintage, books, ephemera, and small antiques. We buy estates and inventory across central Alabama.",
+    "Found in Alabama is a reseller of estate finds, vintage, books, ephemera, and small antiques. We buy collections near Lineville, Alabama.",
   metadataBase: new URL("https://foundinalabama.com"),
   openGraph: {
     title: "Found in Alabama",
     description:
-      "Estate finds, vintage, books, and small antiques. We buy across Alabama.",
+      "Estate finds, vintage, books, and small antiques. We buy collections near Lineville, Alabama.",
     url: "https://foundinalabama.com",
     siteName: "Found in Alabama",
     locale: "en_US",

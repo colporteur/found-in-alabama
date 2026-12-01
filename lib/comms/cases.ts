@@ -8,6 +8,7 @@ import { sellApi } from "@/lib/ebay/sell-api";
 import { hasGrantedScope, MESSAGE_SCOPE } from "@/lib/ebay/oauth";
 import { replyProblem, type CaseState } from "./ebay-core";
 import { recomputeCase } from "./sync";
+import { buyingReady } from "@/lib/buying/offers";
 
 const iso = (v: unknown): string | null => (v == null ? null : v instanceof Date ? v.toISOString() : `${String(v).replace(" ", "T")}Z`);
 
@@ -34,7 +35,8 @@ export async function commsReady(): Promise<{ tables: boolean; scope: boolean }>
 
 export const CASE_SORTS = ["waiting", "newest", "oldest", "buyer", "item"] as const;
 export type CaseSort = (typeof CASE_SORTS)[number];
-export const CASE_KINDS = ["all", "buyers", "offers", "ebay"] as const;
+/** "buying" = people offering to sell to Todd through the We buy forms (WE-BUY-1). */
+export const CASE_KINDS = ["all", "buyers", "offers", "ebay", "buying"] as const;
 export type CaseKindFilter = (typeof CASE_KINDS)[number];
 
 export type CaseListRow = {
@@ -69,25 +71,31 @@ export function defaultSort(tab: CaseTab): CaseSort {
 export async function listCases(
   tab: CaseTab,
   opts: { sort?: CaseSort; kind?: CaseKindFilter; q?: string | null; limit?: number } = {}
-): Promise<{ cases: CaseListRow[]; counts: Record<string, number> }> {
+): Promise<{ cases: CaseListRow[]; counts: Record<string, number>; /** We buy submissions waiting on Todd */ buyingWaiting: number }> {
   const sort = opts.sort ?? defaultSort(tab);
   const kind = opts.kind ?? "all";
   const q = (opts.q ?? "").trim().slice(0, 80);
   const like = `%${q.replace(/[%_\\]/g, (ch) => `\\${ch}`)}%`;
-  const [listRes, countRes] = await Promise.all([
+  // A submission's first photo stands in for the listing photo. Left out
+  // until migration 0067 has run, so the inbox never depends on it.
+  const buyThumb = (await buyingReady()) ? sql`(SELECT b.photos->0->>'url' FROM buy_offers b WHERE b.case_id = c.id LIMIT 1)` : sql`NULL`;
+  const [listRes, countRes, buyRes] = await Promise.all([
     db.execute(sql`
       SELECT c.id, c.venue, c.kind, c.state, c.buyer_username, c.title, c.preview, c.ref_id,
-             c.last_inbound_at, c.last_message_at, c.due_at, l.primary_image_url AS thumb_url
+             c.last_inbound_at, c.last_message_at, c.due_at,
+             CASE WHEN c.kind = 'buy_offer' THEN ${buyThumb} ELSE l.primary_image_url END AS thumb_url
       FROM comms_cases c
       LEFT JOIN ebay_listings l ON c.venue = 'ebay' AND l.item_id = c.ref_id
       WHERE c.state = ${tab}
-        AND (${kind} = 'all' OR (${kind} = 'buyers' AND c.kind IN ('message', 'comment')) OR (${kind} = 'offers' AND c.kind = 'offer') OR (${kind} = 'ebay' AND c.kind = 'ebay_notice'))
+        AND (${kind} = 'all' OR (${kind} = 'buyers' AND c.kind IN ('message', 'comment')) OR (${kind} = 'offers' AND c.kind = 'offer') OR (${kind} = 'ebay' AND c.kind = 'ebay_notice') OR (${kind} = 'buying' AND c.kind = 'buy_offer'))
         AND (${q} = '' OR c.buyer_username ILIKE ${like} OR c.title ILIKE ${like} OR c.preview ILIKE ${like} OR c.ref_id = ${q})
       ORDER BY ${sql.raw(ORDER_BY[sort])}
       LIMIT ${opts.limit ?? 200}
     `),
     db.execute(sql`SELECT state, count(*)::int AS n FROM comms_cases GROUP BY state`),
+    db.execute(sql`SELECT count(*)::int AS n FROM comms_cases WHERE kind = 'buy_offer' AND state = 'needs_reply'`),
   ]);
+  const buyingWaiting = Number(((buyRes as unknown as { rows?: { n: number }[] }).rows ?? [])[0]?.n ?? 0);
   const counts: Record<string, number> = {};
   for (const r of ((countRes as unknown as { rows?: { state: string; n: number }[] }).rows ?? [])) counts[r.state] = Number(r.n);
   const cases = ((listRes as unknown as { rows?: Record<string, unknown>[] }).rows ?? []).map((r) => ({
@@ -104,7 +112,7 @@ export async function listCases(
     dueAt: iso(r.due_at),
     thumbUrl: (r.thumb_url as string) ?? null,
   }));
-  return { cases, counts };
+  return { cases, counts, buyingWaiting };
 }
 
 /** Move several cases at once. Nothing is sent to the venue. */

@@ -74,15 +74,4 @@ export const contact = {
   phone: "256-684-1253",
   phoneTel: "+12566841253",
   smsHref: "sms:+12566841253",
-  serviceArea: [
-    "Anniston / Oxford",
-    "Huntsville",
-    "Lineville / Wedowee",
-    "Gadsden",
-    "Birmingham",
-    "Pell City",
-    "Auburn / Opelika",
-    "Carrollton, GA",
-    "Alexander City / Sylacauga / Talladega",
-  ],
 };

@@ -17,6 +17,9 @@ import { ProblemControls, RefundBox } from "../report/ProblemControls";
 import { actionsForCase, deskSeen } from "@/lib/comms/actions";
 import { isSendVenue, replyLimit } from "@/lib/comms/ext-core";
 import { venueName } from "@/lib/comms/email-core";
+import { offerForCase as buyOfferForCase } from "@/lib/buying/offers";
+import { BUY_ADDRESS, BUY_BRAND, HANDOVER_LABEL, PAY_LABEL, askingText, whereText } from "@/lib/buying/core";
+import { BuyReply } from "./BuyReply";
 
 export const dynamic = "force-dynamic";
 
@@ -52,6 +55,8 @@ export default async function CasePage({ params }: { params: { id: string } }) {
   const canMark = c.kind === "message" || c.kind === "comment";
   const problem = canMark ? await problemFor(c.id, orders.map((o) => o.id)) : null;
   const problemOrder = orders.find((o) => o.matchesListing) ?? orders[0] ?? null;
+  // Someone offering to sell to Todd through a We buy form (WE-BUY-1).
+  const buy = c.kind === "buy_offer" ? await buyOfferForCase(c.id) : null;
   // Refunds Todd has noted (COMMS-6f); they are sent on the marketplace, not from here.
   const refunds = await refundsForOrders(orders.map((o) => o.id));
 
@@ -85,6 +90,41 @@ export default async function CasePage({ params }: { params: { id: string } }) {
           )}
         </div>
       </div>
+
+      {buy && (
+        <section className="border border-brand-ink/15 rounded bg-white p-3 text-sm space-y-3">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="text-xs uppercase tracking-wider text-brand-earth">Selling to you · {BUY_BRAND[buy.site].name}</h2>
+            <span className="text-brand-ink/60">Sent {when(buy.submittedAt)}</span>
+          </div>
+          <p className="text-lg font-semibold">{askingText(buy)}</p>
+          <dl className="grid grid-cols-[auto,1fr] gap-x-4 gap-y-1">
+            <dt className="text-brand-ink/60">Seller</dt>
+            <dd>{buy.name} · <a href={`mailto:${buy.email}`} className="underline break-all">{buy.email}</a></dd>
+            {whereText(buy) && (<><dt className="text-brand-ink/60">Location</dt><dd>{whereText(buy)}</dd></>)}
+            {buy.handover && (<><dt className="text-brand-ink/60">Handover</dt><dd>{HANDOVER_LABEL[buy.handover]}</dd></>)}
+            {buy.estWeightLb && (<><dt className="text-brand-ink/60">Est. weight</dt><dd>{Number(buy.estWeightLb)} lb</dd></>)}
+            {buy.site === "tes" && buy.askingPrice && (<><dt className="text-brand-ink/60">Shipping</dt><dd>{buy.shippingIncluded ? "Included in their price: they ship at their cost" : "Not included: you would send a label"}</dd></>)}
+            <dt className="text-brand-ink/60">Pay by</dt>
+            <dd>{buy.payPref ? PAY_LABEL[buy.payPref] : "No preference"}</dd>
+            <dt className="text-brand-ink/60">Ownership</dt>
+            <dd>Confirmed the items are theirs to sell</dd>
+          </dl>
+          {buy.photos.length > 0 ? (
+            <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+              {buy.photos.map((p, i) => (
+                <a key={p.url} href={p.url} target="_blank" rel="noreferrer">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={p.url} alt={`Photo ${i + 1}`} loading="lazy" className="h-32 w-full object-cover rounded border border-brand-ink/10" />
+                </a>
+              ))}
+            </div>
+          ) : (
+            <p className="text-brand-ink/60">No photos came through with this one.</p>
+          )}
+          <p className="text-xs text-brand-ink/60">Their asking price is not an agreement. Nothing is offered or accepted until you reply.</p>
+        </section>
+      )}
 
       {listing?.imageUrl && (
         <section>
@@ -203,7 +243,7 @@ export default async function CasePage({ params }: { params: { id: string } }) {
                   )}
                 </div>
               )}
-              <div className="mt-1 text-[11px] opacity-60">{m.direction === "out" ? "You" : m.sender ?? "Buyer"} · {when(m.sentAt)}</div>
+              <div className="mt-1 text-[11px] opacity-60">{m.direction === "out" ? "You" : m.sender ?? (c.kind === "buy_offer" ? "Seller" : "Buyer")} · {when(m.sentAt)}</div>
             </div>
           </div>
         ))}
@@ -224,7 +264,8 @@ export default async function CasePage({ params }: { params: { id: string } }) {
           action={{ id: latestAction.id, status: latestAction.status, body: latestAction.body, note: latestAction.note, approvedAt: latestAction.approvedAt.toISOString(), startedAt: latestAction.startedAt?.toISOString() ?? null, finishedAt: latestAction.finishedAt?.toISOString() ?? null }}
         />
       )}
-      {c.venue !== "ebay" && <CopyAndOpen id={c.id} draft={c.draftText ?? ""} draftBy={c.draftBy} url={isSiteMail ? mailHref : c.openUrl && /^https:\/\//.test(c.openUrl) ? c.openUrl : null} venue={isSiteMail ? "your email" : venueName(c.venue)} deskLimit={canQueue ? replyLimit(c.venue) : 0} />}
+      {buy && <BuyReply id={c.id} to={buy.email} from={BUY_ADDRESS[buy.site]} draft={c.draftText ?? ""} draftBy={c.draftBy} />}
+      {c.venue !== "ebay" && !buy && <CopyAndOpen id={c.id} draft={c.draftText ?? ""} draftBy={c.draftBy} url={isSiteMail ? mailHref : c.openUrl && /^https:\/\//.test(c.openUrl) ? c.openUrl : null} venue={isSiteMail ? "your email" : venueName(c.venue)} deskLimit={canQueue ? replyLimit(c.venue) : 0} />}
       <CaseControls id={c.id} state={c.state} canReply={isBuyerThread} max={REPLY_MAX} draft={c.draftText ?? ""} draftBy={c.draftBy} />
     </div>
   );

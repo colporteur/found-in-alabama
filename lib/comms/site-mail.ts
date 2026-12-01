@@ -12,6 +12,7 @@ import { commsCases, commsEmailLog, commsMessages } from "@/db/schema";
 import { htmlToText } from "@/lib/sales/parse";
 import { previewOf } from "./ebay-core";
 import { recomputeCase } from "./sync";
+import { buyCaseForSender } from "@/lib/buying/offers";
 import { HANDLED_ELSEWHERE, headersOf, mailBody, mailThreadKey, replyLink, senderKind, siteVenue } from "./site-mail-core";
 
 /** Older than this when first seen → filed as Resolved. */
@@ -64,18 +65,28 @@ export async function ingestSiteMail(limit = 60): Promise<SiteMailResult> {
       const answerTo = (m.reply_to ?? "").includes("@") ? m.reply_to!.trim().toLowerCase() : from;
       const key = mailThreadKey(m.to_address, from);
       const body = mailBody(m.text_body?.trim() ? m.text_body : m.html_body ? htmlToText(m.html_body) : "") || "(no text in this email)";
-      const [made] = await db
-        .insert(commsCases)
-        .values({ venue, kind: "message", venueThreadId: key, buyerUsername: from, title: m.subject, createdAt: at })
-        .onConflictDoNothing()
-        .returning({ id: commsCases.id });
-      const caseId = made?.id ?? (await db.select({ id: commsCases.id }).from(commsCases).where(and(eq(commsCases.venue, venue), eq(commsCases.venueThreadId, key))).limit(1))[0]?.id ?? null;
+      // Mail written straight to a buying@ address is filed with the We buy
+      // submissions (kind buy_offer) so it shows under the same filter.
+      // A seller answering about something they offered through the We buy
+      // form (WE-BUY-1) joins that submission's thread, whichever of the
+      // shop's addresses they wrote to. Its title stays the submission's.
+      const buyCaseId = await buyCaseForSender(venue, from).catch(() => null);
+      let caseId: string | null = buyCaseId;
+      if (!caseId) {
+        const [made] = await db
+          .insert(commsCases)
+          .values({ venue, kind: /^buying@/i.test(m.to_address.trim()) ? "buy_offer" : "message", venueThreadId: key, buyerUsername: from, title: m.subject, createdAt: at })
+          .onConflictDoNothing()
+          .returning({ id: commsCases.id });
+        caseId = made?.id ?? (await db.select({ id: commsCases.id }).from(commsCases).where(and(eq(commsCases.venue, venue), eq(commsCases.venueThreadId, key))).limit(1))[0]?.id ?? null;
+      }
       if (!caseId) throw new Error("could not open a case");
       await db
         .insert(commsMessages)
         .values({ caseId, source: "email", direction: "in", venueMessageId: `email:${m.id}`, sender: m.from_name?.trim() || from, subject: m.subject, body, sentAt: at })
         .onConflictDoNothing();
-      await db.update(commsCases).set({ title: m.subject ?? undefined, openUrl: replyLink(answerTo, m.subject), preview: previewOf(body) }).where(eq(commsCases.id, caseId));
+      if (buyCaseId) await db.update(commsCases).set({ preview: previewOf(body) }).where(eq(commsCases.id, caseId));
+      else await db.update(commsCases).set({ title: m.subject ?? undefined, openUrl: replyLink(answerTo, m.subject), preview: previewOf(body) }).where(eq(commsCases.id, caseId));
       await recomputeCase(caseId);
       // Mail from before this existed is history, not a to-do.
       if (Date.now() - at.getTime() > STALE_MS) {

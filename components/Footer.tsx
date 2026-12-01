@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { BUSINESS, FIA_EMAIL } from "@/lib/business";
-import { marketplaces, socials, comingSoonSocials, contact } from "@/lib/links";
+import { marketplaces, socials, comingSoonSocials } from "@/lib/links";
 import NewsletterSignup from "./NewsletterSignup";
 
 export default function Footer() {
@@ -20,8 +20,11 @@ export default function Footer() {
               central Alabama.
             </p>
             <p className="text-sm font-medium text-brand-paper/90">
-              Pickups in & near Anniston, Birmingham, Huntsville, Auburn,
-              Gadsden, and surrounding areas.
+              We buy collections within about an hour of Lineville.{" "}
+              <Link href="/we-buy" className="underline hover:text-brand-yellow">
+                Show us what you have
+              </Link>
+              .
             </p>
           </div>
 
@@ -86,12 +89,12 @@ export default function Footer() {
         </div>
 
         <div className="mt-8 pt-6 border-t border-brand-paper/20 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-          <a
-            href={contact.smsHref}
+          <Link
+            href="/we-buy"
             className="inline-flex items-center gap-2 text-brand-yellow font-medium hover:text-brand-yellow-light transition-colors"
           >
-            Text us: {contact.phone} →
-          </a>
+            Something to sell? Show us what you have →
+          </Link>
           <div className="text-xs text-brand-paper/50 md:text-right space-y-1">
             <nav aria-label="Store policies" className="flex flex-wrap md:justify-end gap-x-3 gap-y-1">
               {[

@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { contact } from "@/lib/links";
 
 export const metadata: Metadata = {
   title: "About",
@@ -85,12 +84,13 @@ export default function AboutPage() {
               Want to talk?
             </h2>
             <p className="text-brand-ink/80">
-              Text is fastest. We answer most messages the same day.
+              Selling something? Use the We buy form. For anything else,
+              the contact page has every way to reach us.
             </p>
           </div>
-          <a href={contact.smsHref} className="btn-primary">
-            Text {contact.phone} →
-          </a>
+          <Link href="/contact" className="btn-primary">
+            Contact us →
+          </Link>
         </div>
       </section>
     </>
