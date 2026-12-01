@@ -261,7 +261,9 @@ export function CopyAndOpen({ id, url, venue, draft = "", draftBy = null, deskLi
           onClick={() => {
             const go = () => {
               setDone(true);
-              if (url) window.open(url, "_blank", "noopener");
+              // A mail link opens the mail app; a blank tab would only be left behind.
+              if (url?.startsWith("mailto:")) window.location.href = url;
+              else if (url) window.open(url, "_blank", "noopener");
             };
             if (text.trim() && navigator.clipboard) navigator.clipboard.writeText(text.trim()).then(go, go);
             else go();
