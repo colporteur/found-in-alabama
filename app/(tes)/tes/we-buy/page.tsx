@@ -109,7 +109,7 @@ export default async function TesWeBuyPage() {
           Please don&apos;t ship anything until we&apos;ve agreed on a price.
         </p>
 
-        <h2 className={h2}>Not buying right now</h2>
+        <h2 className={h2}>What I&apos;m not looking for</h2>
         <p>
           Books, license plates, signs and other heavy or bulky items, and
           sports or trading cards. In Alabama with more than paper? See{" "}
