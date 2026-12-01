@@ -61,3 +61,11 @@ test("settings are cleaned", () => {
   assert.deepEqual(cleanOfferSettings({ mode: "watch", nearAskingPct: "12.5", agedDays: 45, agedOffOriginalPct: 99, agedBelowSalePct: -1 }), { mode: "watch", nearAskingPct: 12.5, agedDays: 45, agedOffOriginalPct: 20, agedBelowSalePct: 5 });
   assert.equal(cleanOfferSettings({ mode: "yolo" }).mode, "live");
 });
+
+test("a marketplace's own percent-off button meets the same percent in the rule", () => {
+  // Whatnot's "-20%" on $37.87 offers $30.29; 20% off is $30.296.
+  const r = decideOffer({ amount: 30.29, asking: 37.87, original: 37.87, listedAt: new Date("2026-01-01T00:00:00Z") }, S, new Date("2026-12-01T00:00:00Z"));
+  assert.deepEqual([r.verdict, r.floor], ["accept", 30.29]);
+  assert.equal(decideOffer({ amount: 30.28, asking: 37.87, original: 37.87, listedAt: new Date("2026-01-01T00:00:00Z") }, S, new Date("2026-12-01T00:00:00Z")).verdict, "leave");
+});
+

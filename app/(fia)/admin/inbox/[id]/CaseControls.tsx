@@ -349,14 +349,19 @@ export function DeskStatus({ caseId, venue, action, deskSeenAt }: { caseId: stri
 
 export type OfferView = { id: string; amount: string; asking: string | null; original: string | null; floor: string | null; verdict: string; reason: string | null; status: string; error: string | null; expiresAt: string | null; actedBy: string | null };
 
-/** An eBay Best Offer: what the rule made of it, and Todd's own Accept / Decline. */
-export function OfferPanel({ caseId, offer }: { caseId: string; offer: OfferView }) {
+/**
+ * An offer and what the rule made of it. eBay Best Offers get Todd's own
+ * Accept / Decline; with `answerOn` (Whatnot, Mercari) the offer is answered
+ * on that marketplace's own page and this only links there.
+ */
+export function OfferPanel({ caseId, offer, answerOn = null }: { caseId: string; offer: OfferView; answerOn?: { name: string; url: string | null } | null }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState<"offer_accept" | "offer_decline" | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const money = (v: string | null) => (v == null ? "—" : `$${Number(v).toFixed(2)}`);
-  const open = offer.status === "open" || offer.status === "failed";
+  const stillOpen = offer.status === "open" || offer.status === "failed";
+  const open = stillOpen && !answerOn;
   async function act(action: "offer_accept" | "offer_decline") {
     setBusy(true);
     setErr(null);
@@ -383,7 +388,12 @@ export function OfferPanel({ caseId, offer }: { caseId: string; offer: OfferView
       {offer.reason && <p className="text-brand-ink/70 mt-1">{offer.reason}</p>}
       {offer.status === "accepted" && <p className="mt-1 text-green-800">Accepted{offer.actedBy ? ` by ${offer.actedBy}` : ""}.</p>}
       {offer.status === "declined" && <p className="mt-1">Declined{offer.actedBy ? ` by ${offer.actedBy}` : ""}.</p>}
-      {offer.status === "gone" && <p className="mt-1 text-brand-ink/60">This offer is no longer open on eBay.</p>}
+      {offer.status === "gone" && <p className="mt-1 text-brand-ink/60">This offer is no longer open on {answerOn?.name ?? "eBay"}.</p>}
+      {stillOpen && answerOn && (
+        <p className="mt-2">
+          {answerOn.url ? <a href={answerOn.url} target="_blank" rel="noreferrer" className={`${"px-3 py-1.5 rounded border text-sm"} border-brand-ink bg-brand-ink text-white inline-block`}>Answer it on {answerOn.name}</a> : `Answer it on ${answerOn.name}.`}
+        </p>
+      )}
       {offer.status === "failed" && offer.error && <p className="mt-1 text-red-700">{offer.error}</p>}
       {err && <p className="mt-1 text-red-700">{err}</p>}
       {open && !confirm && (
