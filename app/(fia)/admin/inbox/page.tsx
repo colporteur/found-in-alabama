@@ -130,7 +130,7 @@ export default async function InboxPage({ searchParams }: { searchParams: { tab?
         <Link href="/admin/inbox?tab=needs_reply&kind=buying" className={`px-3 py-1.5 rounded-full border ${kind === "buying" ? "bg-brand-ink text-white border-brand-ink" : buyingWaiting > 0 ? "border-brand-yellow bg-brand-yellow/30 hover:border-brand-ink/50" : "border-brand-ink/20 hover:border-brand-ink/50"}`}>
           Selling to me <span className="opacity-70">{buyingWaiting}</span>
         </Link>
-        <Link href="/admin/inbox/buying" className="px-3 py-1.5 rounded-full border border-brand-ink/20 hover:border-brand-ink/50">Buying switch</Link>
+        <Link href="/admin/inbox/buying" className="px-3 py-1.5 rounded-full border border-brand-ink/20 hover:border-brand-ink/50">Buying board</Link>
         <Link href="/admin/inbox/offers" className="px-3 py-1.5 rounded-full border border-brand-ink/20 hover:border-brand-ink/50">Offer rule</Link>
         <Link href="/admin/inbox/claims" className="px-3 py-1.5 rounded-full border border-brand-ink/20 hover:border-brand-ink/50">Claims</Link>
         <Link href="/admin/inbox/notes" className="px-3 py-1.5 rounded-full border border-brand-ink/20 hover:border-brand-ink/50">Envelope note</Link>

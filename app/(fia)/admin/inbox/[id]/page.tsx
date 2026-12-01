@@ -20,6 +20,8 @@ import { venueName } from "@/lib/comms/email-core";
 import { offerForCase as buyOfferForCase } from "@/lib/buying/offers";
 import { BUY_ADDRESS, BUY_BRAND, HANDOVER_LABEL, PAY_LABEL, askingText, whereText } from "@/lib/buying/core";
 import { BuyReply } from "./BuyReply";
+import { dealForCase } from "@/lib/buying/deal";
+import { DealPanel } from "../buying/DealPanel";
 
 export const dynamic = "force-dynamic";
 
@@ -57,6 +59,8 @@ export default async function CasePage({ params }: { params: { id: string } }) {
   const problemOrder = orders.find((o) => o.matchesListing) ?? orders[0] ?? null;
   // Someone offering to sell to Todd through a We buy form (WE-BUY-1).
   const buy = c.kind === "buy_offer" ? await buyOfferForCase(c.id) : null;
+  // What has been offered, agreed, shipped and paid on it (WE-BUY-2).
+  const deal = buy ? await dealForCase(c.id) : null;
   // Refunds Todd has noted (COMMS-6f); they are sent on the marketplace, not from here.
   const refunds = await refundsForOrders(orders.map((o) => o.id));
 
@@ -262,6 +266,13 @@ export default async function CasePage({ params }: { params: { id: string } }) {
           venue={venueName(c.venue)}
           deskSeenAt={seen?.at ?? null}
           action={{ id: latestAction.id, status: latestAction.status, body: latestAction.body, note: latestAction.note, approvedAt: latestAction.approvedAt.toISOString(), startedAt: latestAction.startedAt?.toISOString() ?? null, finishedAt: latestAction.finishedAt?.toISOString() ?? null }}
+        />
+      )}
+      {deal && (
+        <DealPanel
+          key={[deal.stage, deal.offerAmount, deal.agreedAmount, deal.shippingPayer, deal.shippingCost, deal.trackingNumber, deal.carrier, deal.meetAt, deal.movingDay, deal.receivedDay, deal.note, deal.payments.length].join("|")}
+          deal={deal}
+          trackUrl={deal.trackingNumber ? trackingUrl(deal.trackingNumber, deal.carrier) : null}
         />
       )}
       {buy && <BuyReply id={c.id} to={buy.email} from={BUY_ADDRESS[buy.site]} draft={c.draftText ?? ""} draftBy={c.draftBy} />}
