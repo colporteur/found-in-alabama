@@ -11,6 +11,9 @@ import { CaseControls, CopyAndOpen, CopyButton, DeskStatus, OfferPanel } from ".
 import { offerForCase } from "@/lib/comms/ebay-offers";
 import { claimsForOrders } from "@/lib/comms/claims";
 import { StartClaim } from "../claims/ClaimControls";
+import { problemFor } from "@/lib/comms/problems";
+import { KIND_LABEL } from "@/lib/comms/problems-core";
+import { ProblemControls } from "../report/ProblemControls";
 import { actionsForCase, deskSeen } from "@/lib/comms/actions";
 import { isSendVenue, replyLimit } from "@/lib/comms/ext-core";
 import { venueName } from "@/lib/comms/email-core";
@@ -41,6 +44,10 @@ export default async function CasePage({ params }: { params: { id: string } }) {
   const seen = latestAction ? await deskSeen().catch(() => null) : null;
   const offer = c.kind === "offer" && c.venue === "ebay" ? await offerForCase(c.id) : null;
   const claims = await claimsForOrders(orders.map((o) => o.id));
+  // What went wrong, for the problem report (COMMS-6c). Buyer conversations only.
+  const canMark = c.kind === "message" || c.kind === "comment";
+  const problem = canMark ? await problemFor(c.id, orders.map((o) => o.id)) : null;
+  const problemOrder = orders.find((o) => o.matchesListing) ?? orders[0] ?? null;
 
   return (
     <div className="max-w-3xl mx-auto px-4 py-6 space-y-5">
@@ -156,6 +163,15 @@ export default async function CasePage({ params }: { params: { id: string } }) {
             );
           })}
         </section>
+      )}
+
+      {canMark && (
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="text-brand-ink/60">
+            {problem ? (problem.dismissed ? "Problem report: marked not a problem." : `Problem report: ${KIND_LABEL[problem.kind].toLowerCase()}${problem.source === "message" && !problem.kindBy ? " (read from the messages)" : ""}.`) : "Problem report:"}
+          </span>
+          <ProblemControls id={problem?.id ?? null} kind={problem?.kind ?? null} dismissed={problem?.dismissed} caseId={c.id} orderId={problemOrder?.id ?? null} />
+        </div>
       )}
 
       <section className="space-y-2">
