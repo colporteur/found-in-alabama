@@ -484,6 +484,13 @@
       "when": 1796140000000,
       "tag": "0067_buy_offers",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1796150000000,
+      "tag": "0068_buy_deals",
+      "breakpoints": true
     }
   ]
 }
