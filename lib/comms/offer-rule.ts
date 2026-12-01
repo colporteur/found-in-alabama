@@ -71,7 +71,10 @@ export type OfferDecision = {
   reason: string;
 };
 
-const cents = (n: number) => Math.round(n * 100) / 100;
+// The floor is cut to the cent, not rounded up: a marketplace's own "20% off"
+// button offers $30.29 on a $37.87 listing (20% off is $30.296), and that
+// offer is what a 20% rule means to accept.
+const cents = (n: number) => Math.floor(n * 100 + 1e-6) / 100;
 export const usd = (n: number) => `$${n.toFixed(2)}`;
 
 export function decideOffer(f: OfferFacts, s: OfferSettings, now = new Date()): OfferDecision {

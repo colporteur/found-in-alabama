@@ -45,7 +45,8 @@ export default async function CasePage({ params }: { params: { id: string } }) {
   const canQueue = isSendVenue(c.venue) && (c.kind === "message" || c.kind === "comment") && !!c.openUrl && /^https:\/\//.test(c.openUrl);
   const [latestAction] = c.venue === "ebay" ? [] : await actionsForCase(c.id);
   const seen = latestAction ? await deskSeen().catch(() => null) : null;
-  const offer = c.kind === "offer" && c.venue === "ebay" ? await offerForCase(c.id) : null;
+  // eBay offers are answered here; Whatnot and Mercari ones (COMMS-5b) on their own pages.
+  const offer = c.kind === "offer" ? await offerForCase(c.id) : null;
   const claims = await claimsForOrders(orders.map((o) => o.id));
   // What went wrong, for the problem report (COMMS-6c). Buyer conversations only.
   const canMark = c.kind === "message" || c.kind === "comment";
@@ -204,6 +205,7 @@ export default async function CasePage({ params }: { params: { id: string } }) {
       {offer && (
         <OfferPanel
           caseId={c.id}
+          answerOn={c.venue === "ebay" ? null : { name: venueName(c.venue), url: c.openUrl && /^https:\/\//.test(c.openUrl) ? c.openUrl : null }}
           offer={{ id: offer.id, amount: offer.amount, asking: offer.asking, original: offer.original, floor: offer.floor, verdict: offer.verdict, reason: offer.reason, status: offer.status, error: offer.error, expiresAt: offer.expiresAt?.toISOString() ?? null, actedBy: offer.actedBy }}
         />
       )}

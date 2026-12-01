@@ -6,6 +6,7 @@
 //   POST { type: "list", venue, items }           a venue's conversation list
 //        → { open: [{ key, user, url }] }         the ones to read in full
 //   POST { type: "thread", venue, thread, listItem }   one conversation
+//   POST { type: "offers", venue, offers }        the offers a venue's page lists now
 //   POST { type: "claim", id }                    take one queued reply
 //   POST { type: "result", id, outcome, note, retry, venue?, thread? }
 //
@@ -17,6 +18,8 @@ import { listingCaller } from "@/lib/listings/auth";
 import { claimAction, deskCounts, deskQueue, finishAction, markDeskSeen, type DeskOutcome } from "@/lib/comms/actions";
 import { cleanListItems, cleanThread, isReadVenue } from "@/lib/comms/ext-core";
 import { ingestList, ingestThread } from "@/lib/comms/ext-ingest";
+import { cleanVenueOffers, isOfferVenue } from "@/lib/comms/venue-offers-core";
+import { ingestVenueOffers } from "@/lib/comms/venue-offers";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -55,6 +58,13 @@ export async function POST(req: NextRequest) {
         if (!t) return NextResponse.json({ error: "Bad thread" }, { status: 400 });
         const li = body.listItem as { preview?: unknown; timeText?: unknown } | null | undefined;
         const r = await ingestThread(body.venue, t, li && typeof li.preview === "string" ? { preview: li.preview.slice(0, 4000), timeText: String(li.timeText ?? "").replace(/\s+/g, " ").trim().slice(0, 40) } : null);
+        return NextResponse.json({ ok: true, ...r });
+      }
+      case "offers": {
+        // The offers a venue's own page lists right now (COMMS-5b). Read only.
+        if (!isOfferVenue(body.venue)) return NextResponse.json({ error: "Unknown venue" }, { status: 400 });
+        if (!Array.isArray(body.offers)) return NextResponse.json({ error: "Bad offers" }, { status: 400 });
+        const r = await ingestVenueOffers(body.venue, cleanVenueOffers(body.venue, body.offers));
         return NextResponse.json({ ok: true, ...r });
       }
       case "claim": {
