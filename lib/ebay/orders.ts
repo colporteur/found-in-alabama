@@ -136,3 +136,34 @@ export async function fetchEbayOrdersSince(sinceIso: string): Promise<EbayOrder[
   }
   return out;
 }
+
+
+// ─── Shipping fulfillments: the tracking eBay holds for an order ─────────────
+
+export type EbayShipment = { trackingNumber: string | null; carrier: string | null; shippedAt: string | null };
+
+/** Every shipment on an order, as GET …/order/{id}/shipping_fulfillment returns them. */
+export function parseEbayShipments(json: unknown): EbayShipment[] {
+  const list = obj(json).fulfillments;
+  if (!Array.isArray(list)) return [];
+  return list.map((f) => {
+    const o = obj(f);
+    const tracking = str(o.shipmentTrackingNumber);
+    return { trackingNumber: tracking ? tracking.replace(/\s+/g, "") : null, carrier: str(o.shippingCarrierCode), shippedAt: str(o.shippedDate) };
+  });
+}
+
+/** The shipment to show for an order: the newest one that has a tracking number, else the newest. */
+export function pickShipment(list: EbayShipment[]): EbayShipment | null {
+  if (!list.length) return null;
+  const byDate = [...list].sort((a, b) => (b.shippedAt ?? "").localeCompare(a.shippedAt ?? ""));
+  return byDate.find((s) => s.trackingNumber) ?? byDate[0];
+}
+
+/** Read-only. Null when eBay order access hasn't been granted. */
+export async function fetchEbayShipments(orderId: string): Promise<EbayShipment[] | null> {
+  if (!/^[0-9][0-9-]{6,30}$/.test(orderId)) return [];
+  if (!(await hasGrantedScope(FULFILLMENT_SCOPE))) return null;
+  const res: J = await sellApi<J>(`/sell/fulfillment/v1/order/${encodeURIComponent(orderId)}/shipping_fulfillment`);
+  return parseEbayShipments(res);
+}

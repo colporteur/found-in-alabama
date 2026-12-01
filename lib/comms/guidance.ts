@@ -27,6 +27,8 @@ export type ShipFacts = {
   trackingNumber: string | null;
   carrier: string | null;
   status: string;
+  /** "pirate_ship" when the label is known to have been bought there. */
+  labelVia?: string | null;
 };
 
 /** How the package went, in words a reply can use. */
@@ -34,6 +36,7 @@ export function labelType(o: ShipFacts): string {
   if (o.status === "cancelled") return "cancelled order";
   if (!o.shippedAt) return "not shipped yet";
   if (isStandardEnvelope(o.trackingNumber)) return "eBay Standard Envelope (letter mail, limited tracking)";
+  if (o.labelVia === "pirate_ship") return `${o.carrier ?? "USPS"} with tracking (Pirate Ship label${o.trackingNumber ? "" : "; tracking not on file yet"})`;
   if (!o.trackingNumber) return "mail without tracking (likely stamped)";
   return `${o.carrier ?? "USPS"} with tracking`;
 }

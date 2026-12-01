@@ -1,5 +1,6 @@
 // Reads and actions behind /admin/inbox (Phase COMMS-1).
 
+import { labelVias } from "@/lib/fulfillment/labels";
 import { and, asc, eq, inArray, lt, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { commsCases, commsMessages } from "@/db/schema";
@@ -129,6 +130,8 @@ export type OrderContext = {
   shippedAt: string | null;
   trackingNumber: string | null;
   carrier: string | null;
+  /** "pirate_ship" when the Label Combiner handed this order to Pirate Ship; null = not known. */
+  labelVia: string | null;
   orderTotal: string | null;
   matchesListing: boolean;
   lines: { title: string | null; ebayItemId: string | null; binSku: string | null; price: string | null }[];
@@ -189,12 +192,17 @@ export async function getCase(id: string): Promise<CaseDetail | null> {
         shippedAt: iso(r.shipped_at),
         trackingNumber: (r.tracking_number as string) ?? null,
         carrier: (r.carrier as string) ?? null,
+        labelVia: null,
         orderTotal: r.order_total == null ? null : String(r.order_total),
         matchesListing: !!r.matches,
         lines: (r.lines as OrderContext["lines"]) ?? [],
       }));
     } catch {
       orders = []; // ship tables not migrated on this database
+    }
+    if (c.venue === "ebay" && orders.length) {
+      const vias = await labelVias(orders.map((o) => o.venueOrderId ?? ""));
+      orders = orders.map((o) => ({ ...o, labelVia: (o.venueOrderId && vias.get(o.venueOrderId)) || null }));
     }
     const res2 = (await db.execute(sql`
       SELECT count(*)::int AS n FROM comms_cases WHERE venue = ${c.venue} AND lower(buyer_username) = lower(${c.buyerUsername}) AND id <> ${id}

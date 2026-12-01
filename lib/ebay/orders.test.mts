@@ -61,3 +61,20 @@ test("no tax arrays → tax unknown (null)", () => {
   const [o] = parseEbayOrders({ orders: [{ ...SAMPLE.orders[0], lineItems: lines }] });
   assert.equal(o.tax, null);
 });
+
+import { parseEbayShipments, pickShipment } from "./orders";
+
+test("shipments: tracking, carrier and ship date; the one with tracking wins", () => {
+  const list = parseEbayShipments({
+    fulfillments: [
+      { fulfillmentId: "a", shippedDate: "2026-11-20T15:00:00.000Z", shippingCarrierCode: "USPS", lineItems: [] },
+      { fulfillmentId: "b", shipmentTrackingNumber: "9400 1000 0000 0000 0000 00", shippedDate: "2026-11-19T15:00:00.000Z", shippingCarrierCode: "USPS" },
+    ],
+    total: 2,
+  });
+  assert.equal(list.length, 2);
+  assert.deepEqual(pickShipment(list), { trackingNumber: "9400100000000000000000", carrier: "USPS", shippedAt: "2026-11-19T15:00:00.000Z" });
+  assert.equal(pickShipment(parseEbayShipments({ fulfillments: [{ shippedDate: "2026-11-20T15:00:00.000Z" }] }))!.trackingNumber, null);
+  assert.equal(pickShipment(parseEbayShipments({})), null);
+  assert.equal(pickShipment(parseEbayShipments(null)), null);
+});
