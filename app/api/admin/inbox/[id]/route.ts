@@ -1,5 +1,6 @@
 // POST /api/admin/inbox/[id] — actions on one inbox case (signed-in admin only).
 //   { action: "reply", text }   send into that case's eBay conversation
+//   { action: "buy_reply", text }   email the seller of a We buy submission
 //   { action: "resolve" | "reopen" | "waiting" }
 //   { action: "quick_draft" }   write a reply into the box (sends nothing)
 //   { action: "clear_draft" }
@@ -15,6 +16,7 @@ import { saveDraft, sendReply, setCaseState } from "@/lib/comms/cases";
 import { quickDraft } from "@/lib/comms/quick-draft";
 import { queueReply, settleAction } from "@/lib/comms/actions";
 import { answerOffer, offerForCase } from "@/lib/comms/ebay-offers";
+import { sendBuyReply } from "@/lib/buying/offers";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -31,6 +33,10 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   switch (body?.action) {
     case "reply": {
       const r = await sendReply(params.id, String(body.text ?? ""), who);
+      return NextResponse.json(r, { status: r.ok ? 200 : 400 });
+    }
+    case "buy_reply": {
+      const r = await sendBuyReply(params.id, String(body.text ?? ""), who);
       return NextResponse.json(r, { status: r.ok ? 200 : 400 });
     }
     case "quick_draft": {

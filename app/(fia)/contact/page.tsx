@@ -4,7 +4,7 @@ import { contact } from "@/lib/links";
 export const metadata: Metadata = {
   title: "Contact",
   description:
-    "Text or call 256-684-1253 to reach Found in Alabama. Estate inquiries, picker appointments, and inventory buyout offers welcome.",
+    "Text or call 256-684-1253 to reach Found in Alabama. Selling a collection? Use the We buy form.",
 };
 
 export default function ContactPage() {
@@ -65,9 +65,13 @@ export default function ContactPage() {
                 ·
               </span>
               <span>
-                <span className="font-medium">Estate &amp; collection buyouts:</span>{" "}
-                send photos, your general location, and any timing constraints.
-                We'll respond with next steps the same day.
+                <span className="font-medium">Selling a collection:</span>{" "}
+                please use the{" "}
+                <a href="/we-buy" className="underline decoration-brand-yellow decoration-2 underline-offset-4">
+                  We buy form
+                </a>{" "}
+                rather than a text. It takes your photos, a description and
+                your asking price, and keeps everything in one place.
               </span>
             </li>
             <li className="flex gap-4">
@@ -109,18 +113,14 @@ export default function ContactPage() {
           Where we work
         </p>
         <h2 className="font-marker text-3xl md:text-4xl mb-6">
-          Pickups across central Alabama.
+          Within about an hour of Lineville.
         </h2>
-        <ul className="grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-3 max-w-3xl">
-          {contact.serviceArea.map((city) => (
-            <li
-              key={city}
-              className="font-medium border-l-2 border-brand-yellow pl-3 py-1"
-            >
-              {city}
-            </li>
-          ))}
-        </ul>
+        <p className="max-w-prose text-brand-ink/85 leading-relaxed">
+          For significant collections I can drive up to an hour from Lineville,
+          Alabama, at a time we agree on. I&apos;m sometimes in Huntsville,
+          Birmingham and Tuscaloosa and can meet there, with much more limited
+          availability.
+        </p>
       </section>
     </>
   );

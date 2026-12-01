@@ -79,7 +79,7 @@ function wrapHtml(bodyHtml: string, unsubscribeHref: string, preheader: string):
         Got something to sell?
       </p>
       <p style="margin:0; font-size:14px; line-height:1.5;">
-        We&rsquo;re always on the lookout for new inventory — estates, collections, one-off boxes you’re ready to move. Text photos to <a href="sms:+12566841253" style="color:#1c1a17; text-decoration:underline;">256-684-1253</a> and we’ll take a look.
+        We&rsquo;re always on the lookout for new inventory — collections, downsizes, boxes you’re ready to move. <a href="https://www.foundinalabama.com/we-buy" style="color:#1c1a17; text-decoration:underline;">Send photos and a description</a> and we’ll take a look.
       </p>
     </div>
   </td></tr>

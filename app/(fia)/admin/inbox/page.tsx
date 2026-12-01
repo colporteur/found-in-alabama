@@ -17,7 +17,7 @@ export const dynamic = "force-dynamic";
 const TAB_LABEL: Record<CaseTab, string> = { needs_reply: "Needs reply", waiting: "Waiting", resolved: "Resolved" };
 
 const SORT_LABEL: Record<CaseSort, string> = { waiting: "Longest waiting", newest: "Newest first", oldest: "Oldest first", buyer: "Buyer A–Z", item: "Item A–Z" };
-const KIND_LABEL: Record<CaseKindFilter, string> = { all: "Everything", buyers: "Buyer messages", offers: "Offers", ebay: "eBay notices" };
+const KIND_LABEL: Record<CaseKindFilter, string> = { all: "Everything", buyers: "Buyer messages", offers: "Offers", ebay: "eBay notices", buying: "Selling to me" };
 const ACTIVITY_LABEL: Record<string, string> = { offer_reminder: "Offer reminder", offer_ended: "Offer ended", feedback: "Rated", ship_reminder: "Ship reminder", shipment_status: "Shipping update", payout: "Payout", digest: "Likes", case_update: "Case update" };
 
 export default async function InboxPage({ searchParams }: { searchParams: { tab?: string; sort?: string; kind?: string; q?: string } }) {
@@ -72,7 +72,7 @@ export default async function InboxPage({ searchParams }: { searchParams: { tab?
   const sort: CaseSort = (CASE_SORTS as readonly string[]).includes(searchParams.sort ?? "") ? (searchParams.sort as CaseSort) : defaultSort(tab);
   const kind: CaseKindFilter = (CASE_KINDS as readonly string[]).includes(searchParams.kind ?? "") ? (searchParams.kind as CaseKindFilter) : "all";
   const q = (searchParams.q ?? "").trim();
-  const { cases, counts } = await listCases(tab, { sort, kind, q });
+  const { cases, counts, buyingWaiting } = await listCases(tab, { sort, kind, q });
   const desk = await deskCounts();
   const claim = await claimCounts();
   const notes = await noteCounts();
@@ -120,13 +120,17 @@ export default async function InboxPage({ searchParams }: { searchParams: { tab?
         {CASE_TABS.map((t) => (
           <Link
             key={t}
-            href={`/admin/inbox?tab=${t}`}
+            href={`/admin/inbox?tab=${t}${kind === "buying" ? "&kind=buying" : ""}`}
             className={`px-3 py-1.5 rounded-full border ${t === tab ? "bg-brand-ink text-white border-brand-ink" : "border-brand-ink/20 hover:border-brand-ink/50"}`}
           >
             {TAB_LABEL[t]} <span className="opacity-70">{counts[t] ?? 0}</span>
           </Link>
         ))}
         <Link href="/admin/inbox?tab=activity" className="px-3 py-1.5 rounded-full border border-brand-ink/20 hover:border-brand-ink/50">Activity</Link>
+        <Link href="/admin/inbox?tab=needs_reply&kind=buying" className={`px-3 py-1.5 rounded-full border ${kind === "buying" ? "bg-brand-ink text-white border-brand-ink" : buyingWaiting > 0 ? "border-brand-yellow bg-brand-yellow/30 hover:border-brand-ink/50" : "border-brand-ink/20 hover:border-brand-ink/50"}`}>
+          Selling to me <span className="opacity-70">{buyingWaiting}</span>
+        </Link>
+        <Link href="/admin/inbox/buying" className="px-3 py-1.5 rounded-full border border-brand-ink/20 hover:border-brand-ink/50">Buying switch</Link>
         <Link href="/admin/inbox/offers" className="px-3 py-1.5 rounded-full border border-brand-ink/20 hover:border-brand-ink/50">Offer rule</Link>
         <Link href="/admin/inbox/claims" className="px-3 py-1.5 rounded-full border border-brand-ink/20 hover:border-brand-ink/50">Claims</Link>
         <Link href="/admin/inbox/notes" className="px-3 py-1.5 rounded-full border border-brand-ink/20 hover:border-brand-ink/50">Envelope note</Link>

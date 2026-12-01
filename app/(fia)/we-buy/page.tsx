@@ -1,18 +1,29 @@
+// "We buy" on Found in Alabama (WE-BUY-1): what Todd buys, what he pays,
+// how far he travels, and the form that sends a submission to the inbox.
+// The form is hidden when the buying switch is off (/admin/inbox/buying).
+
 import type { Metadata } from "next";
-import { contact } from "@/lib/links";
+import { FIA_EMAIL } from "@/lib/business";
+import { BUY_ADDRESS } from "@/lib/buying/core";
+import { buyingOpen } from "@/lib/buying/offers";
+import { SellForm } from "@/components/buying/SellForm";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "We buy estates and collections",
+  title: "We buy collections",
   description:
-    "We pay cash for estates, libraries, collections, and inventory buyouts across central Alabama. Books, ephemera, vintage, small antiques, and a long list besides.",
+    "Found in Alabama buys Alabama-related items, collectibles, books and more near Lineville, Alabama. Send photos and a description with the form.",
 };
 
 const categories = [
-  "Books",
+  "Alabama Items",
+  "Alabama Interest",
+  "Auburn Items",
+  "Collectibles",
+  "Books (local sellers)",
   "DVDs / CDs / Vinyl",
   "Video Games",
-  "Collectibles",
-  "Paper / Ephemera",
   "Vintage Photos",
   "Electronics",
   "Sports Equipment",
@@ -20,32 +31,25 @@ const categories = [
   "Pins / Pinbacks",
   "Political Items",
   "Military Items",
-  "Magazines",
-  "Postcards",
   "Vintage Toys",
-  "Sheet Music",
-  "Trading Cards",
   "Railroad Items",
   "Barware",
   "NOS Items",
   "Scout Items",
   "Fraternal Items",
-  "Alabama Items",
-  "Auburn Items",
   "Bottles",
   "Patches",
-  "Alabama Interest",
-  "Maps",
-  "Vintage Ads",
   "Jewelry",
   "Religious Items",
   "Artwork",
-  "Comics",
   "License Plates",
   "Small Antiques",
 ];
 
-export default function WeBuyPage() {
+const link = "underline decoration-brand-yellow decoration-2 underline-offset-4";
+
+export default async function WeBuyPage() {
+  const open = await buyingOpen("fia");
   return (
     <>
       <section className="container-content py-16">
@@ -53,27 +57,27 @@ export default function WeBuyPage() {
           We buy
         </p>
         <h1 className="font-marker text-4xl md:text-6xl leading-tight mb-6">
-          Get cash for the things
+          Sell me the things
           <br />
           <span className="marker-highlight">tucked in your attic.</span>
         </h1>
         <p className="text-lg text-brand-ink/80 max-w-prose leading-relaxed">
-          Estates, libraries, collections, downsizes, inventory buyouts — if you
-          have a quantity of the kind of things listed below, we'd like to take
-          a look. Text photos and a rough description and we'll get back to you
-          fast.
+          I buy Alabama-related things, collectibles, books and more:
+          collections, downsizes and what&apos;s left after an estate sale.
+          Send photos and a description with the form below and I&apos;ll
+          write back.
         </p>
-        <div className="mt-8 flex flex-wrap gap-3">
-          <a href={contact.smsHref} className="btn-primary">
-            Text {contact.phone} →
-          </a>
-          <a
-            href={`tel:${contact.phoneTel}`}
-            className="btn-secondary"
-          >
-            Or call
-          </a>
-        </div>
+        {open ? (
+          <div className="mt-8 flex flex-wrap gap-3">
+            <a href="#sell" className="btn-primary">
+              Show me what you have →
+            </a>
+          </div>
+        ) : (
+          <p className="mt-8 max-w-prose border-2 border-brand-ink rounded-lg p-5 font-medium">
+            I&apos;m not buying at the moment. Please check back soon.
+          </p>
+        )}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src="/photos/estate-haul.jpg"
@@ -85,13 +89,13 @@ export default function WeBuyPage() {
       <section className="bg-white border-y border-brand-ink/10">
         <div className="container-content py-16">
           <p className="text-xs uppercase tracking-wider text-brand-earth mb-3">
-            What we look for
+            What I look for
           </p>
           <h2 className="font-marker text-3xl md:text-4xl mb-2">
-            Get cash for:
+            Things I buy:
           </h2>
           <p className="text-brand-ink/70 mb-8">
-            And much more. If you're not sure, ask.
+            And more. If you&apos;re not sure, send it anyway.
           </p>
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-x-6 gap-y-2">
             {categories.map((cat) => (
@@ -103,90 +107,119 @@ export default function WeBuyPage() {
               </p>
             ))}
           </div>
+          <p className="mt-8 max-w-prose text-brand-ink/85 leading-relaxed">
+            <span className="font-medium">Postcards, photographs, letters, advertising and other old paper?</span>{" "}
+            That goes through my paper shop, which buys by mail from anywhere:{" "}
+            <a href="https://theephemeralstate.com/we-buy" className={link}>
+              sell paper collections at The Ephemeral State
+            </a>
+            .
+          </p>
         </div>
       </section>
 
       <section className="container-content py-16">
         <p className="text-xs uppercase tracking-wider text-brand-earth mb-3">
-          How it works
+          What I pay
         </p>
-        <h2 className="font-marker text-3xl md:text-4xl mb-12">
-          Three steps, no pressure.
+        <h2 className="font-marker text-3xl md:text-4xl mb-6">
+          Second-day estate sale prices.
         </h2>
-        <div className="grid gap-8 md:grid-cols-3">
-          <div>
-            <p className="font-marker text-3xl text-brand-yellow-dark mb-3">01</p>
-            <h3 className="font-medium text-lg mb-2">Text us photos</h3>
-            <p className="text-brand-ink/80 text-sm leading-relaxed">
-              Send a few snapshots of what you have to{" "}
-              <a
-                href={contact.smsHref}
-                className="underline decoration-brand-yellow decoration-2 underline-offset-4"
-              >
-                {contact.phone}
-              </a>{" "}
-              along with rough quantity and your general location.
-            </p>
-          </div>
-          <div>
-            <p className="font-marker text-3xl text-brand-yellow-dark mb-3">02</p>
-            <h3 className="font-medium text-lg mb-2">We come look</h3>
-            <p className="text-brand-ink/80 text-sm leading-relaxed">
-              For larger lots, we drive out to you. We work fast and respect
-              the home — many of our buys are time-sensitive estates.
-            </p>
-          </div>
-          <div>
-            <p className="font-marker text-3xl text-brand-yellow-dark mb-3">03</p>
-            <h3 className="font-medium text-lg mb-2">Cash on the spot</h3>
-            <p className="text-brand-ink/80 text-sm leading-relaxed">
-              Fair offers, paid up front, and we haul it out. No commission
-              splits, no waiting on auction sales.
-            </p>
-          </div>
-        </div>
+        <p className="max-w-prose text-brand-ink/85 leading-relaxed">
+          I&apos;m a reseller, so I pay about what things bring on the second
+          day of an estate sale, when everything left is marked down. Selling
+          piece by piece yourself will bring more. Selling to me means one
+          buyer, one visit, and it&apos;s done.
+        </p>
       </section>
 
       <section className="bg-white border-y border-brand-ink/10">
         <div className="container-content py-16">
           <p className="text-xs uppercase tracking-wider text-brand-earth mb-3">
-            Service area
+            How it works
           </p>
-          <h2 className="font-marker text-3xl md:text-4xl mb-8">
-            Pickups in &amp; near:
+          <h2 className="font-marker text-3xl md:text-4xl mb-12">
+            Three steps, no pressure.
           </h2>
-          <ul className="grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-3">
-            {contact.serviceArea.map((city) => (
-              <li key={city} className="font-medium border-l-2 border-brand-yellow pl-3 py-1">
-                {city}
-              </li>
-            ))}
-          </ul>
-          <p className="text-sm text-brand-ink/70 mt-8 max-w-prose leading-relaxed">
-            Outside this list? Text us anyway. For sizable lots we travel
-            further, and we sometimes coordinate routes when buying near other
-            stops.
+          <div className="grid gap-8 md:grid-cols-3">
+            <div>
+              <p className="font-marker text-3xl text-brand-yellow-dark mb-3">01</p>
+              <h3 className="font-medium text-lg mb-2">Send photos</h3>
+              <p className="text-brand-ink/80 text-sm leading-relaxed">
+                Use the form below: a few photos, a rough description, your
+                town, and your asking price if you have one.
+              </p>
+            </div>
+            <div>
+              <p className="font-marker text-3xl text-brand-yellow-dark mb-3">02</p>
+              <h3 className="font-medium text-lg mb-2">I write back</h3>
+              <p className="text-brand-ink/80 text-sm leading-relaxed">
+                With an offer, a question, or a polite pass. If we agree, we
+                set a time that works for both of us.
+              </p>
+            </div>
+            <div>
+              <p className="font-marker text-3xl text-brand-yellow-dark mb-3">03</p>
+              <h3 className="font-medium text-lg mb-2">Paid at pickup</h3>
+              <p className="text-brand-ink/80 text-sm leading-relaxed">
+                By PayPal, Venmo or check, your choice, and I haul it out. No
+                commission splits, no waiting on auction sales.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="container-content py-16">
+        <p className="text-xs uppercase tracking-wider text-brand-earth mb-3">
+          Where I travel
+        </p>
+        <h2 className="font-marker text-3xl md:text-4xl mb-6">
+          Within about an hour of Lineville.
+        </h2>
+        <div className="max-w-prose space-y-4 text-brand-ink/85 leading-relaxed">
+          <p>
+            For significant collections and hauls I can drive up to an hour
+            from Lineville, Alabama, at a time we agree on.
+          </p>
+          <p>
+            I&apos;m sometimes in Huntsville, Birmingham and Tuscaloosa and can
+            meet there, but those trips are occasional and my time on them is
+            much more limited.
+          </p>
+          <p>
+            Farther away? Smaller things can be shipped. If I&apos;m covering
+            shipping I send a prepaid label, pay one third when tracking shows
+            the package moving, and pay the rest once it arrives and I&apos;ve
+            looked it over, within two business days of delivery.
           </p>
         </div>
       </section>
 
-      <section className="bg-brand-yellow">
-        <div className="container-content py-14 flex flex-col md:flex-row md:items-center md:justify-between gap-6">
-          <div>
+      {open && (
+        <section id="sell" className="bg-brand-yellow scroll-mt-24">
+          <div className="container-content py-14">
             <h2 className="font-marker text-3xl md:text-4xl mb-2">
-              Ready when you are.
+              Show me what you have.
             </h2>
-            <p className="text-brand-ink/80">
-              No obligation. Text first — it's the fastest way to reach us.
+            <p className="text-brand-ink/80 mb-8">
+              No obligation on either side.
             </p>
+            <div className="max-w-3xl">
+              <SellForm site="fia" contactEmail={BUY_ADDRESS.fia} />
+            </div>
           </div>
-          <a
-            href={contact.smsHref}
-            className="inline-flex items-center justify-center px-7 py-4 bg-brand-ink text-brand-paper font-medium rounded-md hover:bg-brand-ink/90 transition-colors text-lg"
-          >
-            Text {contact.phone} →
+        </section>
+      )}
+
+      <section className="container-content py-10">
+        <p className="text-brand-ink/75">
+          Questions that aren&apos;t about selling? Email{" "}
+          <a href={`mailto:${FIA_EMAIL}`} className={link}>
+            {FIA_EMAIL}
           </a>
-        </div>
+          .
+        </p>
       </section>
     </>
   );

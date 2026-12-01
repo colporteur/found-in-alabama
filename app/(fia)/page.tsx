@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { marketplaces, contact } from "@/lib/links";
+import { marketplaces } from "@/lib/links";
 import StorefrontItemCard from "@/components/StorefrontItemCard";
 import PromoVideo from "@/components/PromoVideo";
 import { getHomeShelves } from "@/lib/fia/home";
@@ -35,7 +35,7 @@ export default async function HomePage() {
                 Shop the inventory →
               </Link>
               <Link href="/we-buy" className="btn-secondary">
-                We buy estates &amp; collections
+                We buy collections
               </Link>
             </div>
           </div>
@@ -206,18 +206,19 @@ export default async function HomePage() {
         <div className="container-content py-14 flex flex-col md:flex-row md:items-center md:justify-between gap-6">
           <div>
             <h2 className="font-marker text-3xl md:text-4xl mb-2">
-              Got an estate or collection?
+              Got a collection to sell?
             </h2>
             <p className="text-brand-ink/80">
-              Text us. We answer fast and we travel statewide.
+              Send photos and a description. For significant collections I
+              travel within about an hour of Lineville.
             </p>
           </div>
-          <a
-            href={contact.smsHref}
+          <Link
+            href="/we-buy#sell"
             className="inline-flex items-center justify-center px-7 py-4 bg-brand-ink text-brand-paper font-medium rounded-md hover:bg-brand-ink/90 transition-colors text-lg"
           >
-            Text {contact.phone} →
-          </a>
+            Show us what you have →
+          </Link>
         </div>
       </section>
     </>

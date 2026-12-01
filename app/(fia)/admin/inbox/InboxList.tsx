@@ -98,7 +98,8 @@ export function InboxList({ cases, tab }: { cases: CaseListRow[]; tab: string })
               <span className="min-w-0 flex-1">
                 <span className="flex items-baseline justify-between gap-3">
                   <span className="font-medium truncate">
-                    {c.kind === "ebay_notice" ? "eBay" : c.buyerUsername ?? (c.kind === "offer" ? "Offer" : c.kind === "message" || c.kind === "comment" ? "Buyer" : "Notice")}
+                    {c.kind === "ebay_notice" ? "eBay" : c.buyerUsername ?? (c.kind === "offer" ? "Offer" : c.kind === "buy_offer" ? "Seller" : c.kind === "message" || c.kind === "comment" ? "Buyer" : "Notice")}
+                    {c.kind === "buy_offer" && <span className="ml-2 text-xs px-1.5 py-0.5 rounded bg-brand-ink text-white">selling to you</span>}
                     {c.kind === "offer" && <span className="ml-2 text-xs px-1.5 py-0.5 rounded bg-brand-yellow/40">offer</span>}
                     <span className="ml-2 text-xs uppercase tracking-wide text-brand-earth">{c.venue}</span>
                   </span>

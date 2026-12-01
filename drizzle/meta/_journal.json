@@ -477,6 +477,13 @@
       "when": 1796130000000,
       "tag": "0066_comms_ship_notes",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1796140000000,
+      "tag": "0067_buy_offers",
+      "breakpoints": true
     }
   ]
 }
