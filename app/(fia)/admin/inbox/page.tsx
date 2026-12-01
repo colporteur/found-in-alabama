@@ -9,6 +9,7 @@ import { InboxList } from "./InboxList";
 import { listActivity } from "@/lib/comms/email-ingest";
 import { ResolveOlder, SyncNow } from "./[id]/CaseControls";
 import { deskCounts } from "@/lib/comms/actions";
+import { claimCounts } from "@/lib/comms/claims";
 
 export const dynamic = "force-dynamic";
 
@@ -72,6 +73,7 @@ export default async function InboxPage({ searchParams }: { searchParams: { tab?
   const q = (searchParams.q ?? "").trim();
   const { cases, counts } = await listCases(tab, { sort, kind, q });
   const desk = await deskCounts();
+  const claim = await claimCounts();
 
   return (
     <div className="max-w-3xl mx-auto px-4 py-6">
@@ -87,6 +89,12 @@ export default async function InboxPage({ searchParams }: { searchParams: { tab?
         </div>
       )}
 
+      {claim.fileNow > 0 && (
+        <div className={`mb-4 border rounded p-3 text-sm ${claim.closing ? "border-red-700/50 bg-red-50" : "border-brand-ink/15 bg-white"}`}>
+          {claim.fileNow} shipping claim{claim.fileNow === 1 ? "" : "s"} can be filed now{claim.closing ? `; ${claim.closing} close${claim.closing === 1 ? "s" : ""} within 10 days` : ""}.{" "}
+          <Link href="/admin/inbox/claims" className="underline font-medium">Open claims</Link>
+        </div>
+      )}
       {(desk.queued > 0 || desk.attention > 0) && (
         <div className={`mb-4 border rounded p-3 text-sm ${desk.attention ? "border-red-700/50 bg-red-50" : "border-brand-ink/15 bg-white"}`}>
           {desk.queued > 0 && <span>{desk.queued} approved repl{desk.queued === 1 ? "y is" : "ies are"} waiting for your desk. Open the extension&apos;s Inbox panel to send. </span>}
@@ -111,6 +119,7 @@ export default async function InboxPage({ searchParams }: { searchParams: { tab?
         ))}
         <Link href="/admin/inbox?tab=activity" className="px-3 py-1.5 rounded-full border border-brand-ink/20 hover:border-brand-ink/50">Activity</Link>
         <Link href="/admin/inbox/offers" className="px-3 py-1.5 rounded-full border border-brand-ink/20 hover:border-brand-ink/50">Offer rule</Link>
+        <Link href="/admin/inbox/claims" className="px-3 py-1.5 rounded-full border border-brand-ink/20 hover:border-brand-ink/50">Claims</Link>
       </nav>
 
       <form method="get" action="/admin/inbox" className="flex flex-wrap items-center gap-2 mb-3 text-sm">

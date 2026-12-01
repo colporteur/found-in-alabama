@@ -9,6 +9,8 @@ import { REPLY_MAX, feedbackWindow, isStandardEnvelope, noticeLink } from "@/lib
 import { trackingUrl } from "@/lib/tes/pirate-ship";
 import { CaseControls, CopyAndOpen, CopyButton, DeskStatus, OfferPanel } from "./CaseControls";
 import { offerForCase } from "@/lib/comms/ebay-offers";
+import { claimsForOrders } from "@/lib/comms/claims";
+import { StartClaim } from "../claims/ClaimControls";
 import { actionsForCase, deskSeen } from "@/lib/comms/actions";
 import { isSendVenue, replyLimit } from "@/lib/comms/ext-core";
 import { venueName } from "@/lib/comms/email-core";
@@ -38,6 +40,7 @@ export default async function CasePage({ params }: { params: { id: string } }) {
   const [latestAction] = c.venue === "ebay" ? [] : await actionsForCase(c.id);
   const seen = latestAction ? await deskSeen().catch(() => null) : null;
   const offer = c.kind === "offer" && c.venue === "ebay" ? await offerForCase(c.id) : null;
+  const claims = await claimsForOrders(orders.map((o) => o.id));
 
   return (
     <div className="max-w-3xl mx-auto px-4 py-6 space-y-5">
@@ -132,6 +135,15 @@ export default async function CasePage({ params }: { params: { id: string } }) {
                   </div>
                 ) : (
                   <div className="mt-2 text-brand-ink/60">No tracking number on file.{o.labelVia === "pirate_ship" ? " The label was bought on Pirate Ship; its tracking hasn't reached eBay yet." : ""}</div>
+                )}
+                {o.shippedAt && o.status !== "cancelled" && (
+                  <div className="mt-2 text-xs">
+                    {claims.get(o.id) ? (
+                      <Link href="/admin/inbox/claims" className="underline">Shipping claim: {claims.get(o.id)!.status === "waiting" ? "not filed yet" : claims.get(o.id)!.status}</Link>
+                    ) : (
+                      <StartClaim orderId={o.id} caseId={c.id} />
+                    )}
+                  </div>
                 )}
                 {fb && (
                   <div className="mt-2 text-brand-ink/70">
