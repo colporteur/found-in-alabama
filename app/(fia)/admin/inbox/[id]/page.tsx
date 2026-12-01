@@ -22,6 +22,8 @@ import { BUY_ADDRESS, BUY_BRAND, HANDOVER_LABEL, PAY_LABEL, SHIP_SERVICE_LABEL, 
 import { BuyReply } from "./BuyReply";
 import { dealForCase } from "@/lib/buying/deal";
 import { DealPanel } from "../buying/DealPanel";
+import { estimateForOffer } from "@/lib/buying/estimate";
+import { RECOMMENDATION_LABEL } from "@/lib/buying/estimate-core";
 
 export const dynamic = "force-dynamic";
 
@@ -61,6 +63,8 @@ export default async function CasePage({ params }: { params: { id: string } }) {
   const buy = c.kind === "buy_offer" ? await buyOfferForCase(c.id) : null;
   // What has been offered, agreed, shipped and paid on it (WE-BUY-2).
   const deal = buy ? await dealForCase(c.id) : null;
+  // Claude's resale estimate, saved through the connector (WE-BUY-4). For Todd only.
+  const est = buy ? await estimateForOffer(buy.id).catch(() => null) : null;
   // Refunds Todd has noted (COMMS-6f); they are sent on the marketplace, not from here.
   const refunds = await refundsForOrders(orders.map((o) => o.id));
 
@@ -268,6 +272,64 @@ export default async function CasePage({ params }: { params: { id: string } }) {
           deskSeenAt={seen?.at ?? null}
           action={{ id: latestAction.id, status: latestAction.status, body: latestAction.body, note: latestAction.note, approvedAt: latestAction.approvedAt.toISOString(), startedAt: latestAction.startedAt?.toISOString() ?? null, finishedAt: latestAction.finishedAt?.toISOString() ?? null }}
         />
+      )}
+      {buy && (
+        <section className="border border-brand-ink/15 rounded bg-white p-3 text-sm space-y-2">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="text-xs uppercase tracking-wider text-brand-earth">Resale estimate · for you only</h2>
+            {est && <span className="text-brand-ink/60">{when(est.latest.createdAt)}{est.earlier > 0 ? ` · ${est.earlier} earlier` : ""}</span>}
+          </div>
+          {est ? (
+            (() => {
+              const e = est.latest;
+              const allIn = e.buyPrice == null ? null : e.buyPrice + e.shippingAssumed;
+              const mid = (e.resaleLow + e.resaleHigh) / 2;
+              return (
+                <>
+                  <p className="text-lg font-semibold">
+                    {RECOMMENDATION_LABEL[e.recommendation]}
+                    {e.recommendation === "counter" && e.buyPrice != null ? ` at $${e.buyPrice.toFixed(2)}` : ""}
+                    {e.recommendation === "accept" && e.buyPrice != null ? ` ($${e.buyPrice.toFixed(2)})` : ""}
+                  </p>
+                  <dl className="grid grid-cols-[auto,1fr] gap-x-4 gap-y-1">
+                    <dt className="text-brand-ink/60">Would resell for</dt>
+                    <dd>${e.resaleLow.toFixed(0)} to ${e.resaleHigh.toFixed(0)} · {e.confidence} confidence</dd>
+                    {allIn != null && (
+                      <>
+                        <dt className="text-brand-ink/60">You&apos;d pay</dt>
+                        <dd>
+                          ${allIn.toFixed(2)} all-in{e.shippingAssumed > 0 ? ` ($${e.buyPrice!.toFixed(2)} + about $${e.shippingAssumed.toFixed(2)} postage)` : ""}, {Math.round((allIn / mid) * 100)}% of the middle of that range
+                        </dd>
+                      </>
+                    )}
+                    <dt className="text-brand-ink/60">Your range</dt>
+                    <dd>{e.minPct}% to {e.maxPct}%: ${((e.resaleLow * e.minPct) / 100).toFixed(0)} to ${((e.resaleHigh * e.maxPct) / 100).toFixed(0)} all-in</dd>
+                  </dl>
+                  <p className="whitespace-pre-wrap break-words text-brand-ink/85">{e.summary}</p>
+                  {e.breakdown.length > 0 && (
+                    <table className="w-full text-left">
+                      <thead className="text-brand-ink/60">
+                        <tr><th className="font-normal py-1 pr-2">What</th><th className="font-normal py-1 pr-2">Count</th><th className="font-normal py-1">Resale</th></tr>
+                      </thead>
+                      <tbody className="divide-y divide-brand-ink/10 border-t border-brand-ink/10">
+                        {e.breakdown.map((b, i) => (
+                          <tr key={i}>
+                            <td className="py-1 pr-2">{b.what}{b.note && <span className="block text-brand-ink/60">{b.note}</span>}</td>
+                            <td className="py-1 pr-2 align-top">{b.count ?? ""}</td>
+                            <td className="py-1 align-top whitespace-nowrap">${b.low.toFixed(0)}–${b.high.toFixed(0)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                  <p className="text-xs text-brand-ink/60">Written by {e.createdBy ?? "Claude"} from the photos. A guide, not an offer: the seller never sees it, and you decide what to offer.</p>
+                </>
+              );
+            })()
+          ) : (
+            <p className="text-brand-ink/60">None yet. In Claude, with the FIA connector on, ask: &ldquo;Estimate the We buy submission from {buy.name}.&rdquo;</p>
+          )}
+        </section>
       )}
       {deal && (
         <DealPanel

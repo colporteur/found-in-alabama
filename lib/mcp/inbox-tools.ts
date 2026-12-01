@@ -162,6 +162,8 @@ export function inboxTools(who: string): ToolDef[] {
         const text = argStr(a, "text", 2000) ?? "";
         const d = await getCase(id);
         if (!d) throw new Error("No such case.");
+        // People selling to Todd (WE-BUY): he answers those himself, from the submission's page.
+        if (d.c.kind === "buy_offer") throw new Error("This is someone offering to sell to Todd. Only he sends replies to sellers, from the submission's page. Use inbox_save_draft to leave him a draft, with no price in it unless he gave you the figure.");
         if (d.c.venue !== "ebay") {
           const q = await queueReply(id, text, `claude (${who})`);
           if (!q.ok) throw new Error(q.error);
