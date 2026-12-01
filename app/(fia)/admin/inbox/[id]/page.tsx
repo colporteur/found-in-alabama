@@ -128,9 +128,10 @@ export default async function CasePage({ params }: { params: { id: string } }) {
                     <CopyButton text={o.trackingNumber} label="Copy number" />
                     <CopyButton text={track!} label="Copy link" />
                     {ese && <span className="text-xs px-2 py-0.5 rounded-full bg-brand-yellow/30">Standard Envelope — scans are sparse until delivery</span>}
+                    {o.labelVia === "pirate_ship" && <span className="text-xs px-2 py-0.5 rounded-full border border-brand-ink/20">Pirate Ship label</span>}
                   </div>
                 ) : (
-                  <div className="mt-2 text-brand-ink/60">No tracking number on file.</div>
+                  <div className="mt-2 text-brand-ink/60">No tracking number on file.{o.labelVia === "pirate_ship" ? " The label was bought on Pirate Ship; its tracking hasn't reached eBay yet." : ""}</div>
                 )}
                 {fb && (
                   <div className="mt-2 text-brand-ink/70">
