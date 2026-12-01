@@ -10,6 +10,7 @@ import { listActivity } from "@/lib/comms/email-ingest";
 import { ResolveOlder, SyncNow } from "./[id]/CaseControls";
 import { deskCounts } from "@/lib/comms/actions";
 import { claimCounts } from "@/lib/comms/claims";
+import { noteCounts } from "@/lib/comms/ship-notes";
 
 export const dynamic = "force-dynamic";
 
@@ -74,6 +75,7 @@ export default async function InboxPage({ searchParams }: { searchParams: { tab?
   const { cases, counts } = await listCases(tab, { sort, kind, q });
   const desk = await deskCounts();
   const claim = await claimCounts();
+  const notes = await noteCounts();
 
   return (
     <div className="max-w-3xl mx-auto px-4 py-6">
@@ -93,6 +95,13 @@ export default async function InboxPage({ searchParams }: { searchParams: { tab?
         <div className={`mb-4 border rounded p-3 text-sm ${claim.closing ? "border-red-700/50 bg-red-50" : "border-brand-ink/15 bg-white"}`}>
           {claim.fileNow} shipping claim{claim.fileNow === 1 ? "" : "s"} can be filed now{claim.closing ? `; ${claim.closing} close${claim.closing === 1 ? "s" : ""} within 10 days` : ""}.{" "}
           <Link href="/admin/inbox/claims" className="underline font-medium">Open claims</Link>
+        </div>
+      )}
+      {(notes.ready > 0 || notes.attention > 0) && (
+        <div className={`mb-4 border rounded p-3 text-sm ${notes.attention ? "border-red-700/50 bg-red-50" : "border-brand-ink/15 bg-white"}`}>
+          {notes.ready > 0 && <span>{notes.ready} Standard Envelope note{notes.ready === 1 ? " is" : "s are"} ready to send. </span>}
+          {notes.attention > 0 && <span className="text-red-700">{notes.attention} didn&apos;t send or couldn&apos;t be confirmed. </span>}
+          <Link href="/admin/inbox/notes" className="underline font-medium">Open notes</Link>
         </div>
       )}
       {(desk.queued > 0 || desk.attention > 0) && (
@@ -120,6 +129,7 @@ export default async function InboxPage({ searchParams }: { searchParams: { tab?
         <Link href="/admin/inbox?tab=activity" className="px-3 py-1.5 rounded-full border border-brand-ink/20 hover:border-brand-ink/50">Activity</Link>
         <Link href="/admin/inbox/offers" className="px-3 py-1.5 rounded-full border border-brand-ink/20 hover:border-brand-ink/50">Offer rule</Link>
         <Link href="/admin/inbox/claims" className="px-3 py-1.5 rounded-full border border-brand-ink/20 hover:border-brand-ink/50">Claims</Link>
+        <Link href="/admin/inbox/notes" className="px-3 py-1.5 rounded-full border border-brand-ink/20 hover:border-brand-ink/50">Envelope note</Link>
         <Link href="/admin/inbox/report" className="px-3 py-1.5 rounded-full border border-brand-ink/20 hover:border-brand-ink/50">Problem report</Link>
       </nav>
 
