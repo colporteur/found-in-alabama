@@ -4,7 +4,9 @@
 import { tidy, type Classified, type CommsVenue } from "./classify";
 
 const VENUE_NAME: Record<CommsVenue, string> = { ebay: "eBay", mercari: "Mercari", poshmark: "Poshmark", depop: "Depop", whatnot: "Whatnot", hip: "HipPostcard" };
-export const venueName = (v: string): string => VENUE_NAME[v as CommsVenue] ?? v;
+/** Mail written to the shops' own addresses (COMMS-6e). */
+const SITE_NAME: Record<string, string> = { fia: "Found in Alabama mail", tes: "Ephemeral State mail" };
+export const venueName = (v: string): string => VENUE_NAME[v as CommsVenue] ?? SITE_NAME[v] ?? v;
 
 const norm = (s: string | null | undefined) => tidy(s).toLowerCase().replace(/\.\.\.$|…$/, "").trim();
 

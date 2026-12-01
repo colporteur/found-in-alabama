@@ -38,6 +38,9 @@ export default async function CasePage({ params }: { params: { id: string } }) {
   if (!detail) notFound();
   const { c, messages, orders, buyerOrderCount, buyerCaseCount, listing } = detail;
   const isBuyerThread = c.venue === "ebay" && c.kind === "message";
+  // Mail to the shops' own addresses (COMMS-6e): answered from Todd's mail app.
+  const isSiteMail = c.venue === "fia" || c.venue === "tes";
+  const mailHref = isSiteMail && c.openUrl && /^mailto:[^\s<>"']+$/.test(c.openUrl) ? c.openUrl : null;
   // Venues with no API: an approved reply waits for the desk extension.
   const canQueue = isSendVenue(c.venue) && (c.kind === "message" || c.kind === "comment") && !!c.openUrl && /^https:\/\//.test(c.openUrl);
   const [latestAction] = c.venue === "ebay" ? [] : await actionsForCase(c.id);
@@ -69,7 +72,7 @@ export default async function CasePage({ params }: { params: { id: string } }) {
           {c.venue === "ebay" ? (
             <a href="https://www.ebay.com/cnt/ViewMessage?group_type=CORE" target="_blank" rel="noreferrer" className="underline">eBay inbox</a>
           ) : (
-            c.openUrl && /^https:\/\//.test(c.openUrl) && <a href={c.openUrl} target="_blank" rel="noreferrer" className="underline font-medium">Open on {venueName(c.venue)}</a>
+            (isSiteMail ? mailHref && <a href={mailHref} className="underline font-medium">Reply by email</a> : c.openUrl && /^https:\/\//.test(c.openUrl) && <a href={c.openUrl} target="_blank" rel="noreferrer" className="underline font-medium">Open on {venueName(c.venue)}</a>)
           )}
           {c.dueAt && c.state === "needs_reply" && <span className="text-red-700">Expires {when(c.dueAt)}</span>}
           {c.buyerUsername && (
@@ -212,7 +215,7 @@ export default async function CasePage({ params }: { params: { id: string } }) {
           action={{ id: latestAction.id, status: latestAction.status, body: latestAction.body, note: latestAction.note, approvedAt: latestAction.approvedAt.toISOString(), startedAt: latestAction.startedAt?.toISOString() ?? null, finishedAt: latestAction.finishedAt?.toISOString() ?? null }}
         />
       )}
-      {c.venue !== "ebay" && <CopyAndOpen id={c.id} draft={c.draftText ?? ""} draftBy={c.draftBy} url={c.openUrl && /^https:\/\//.test(c.openUrl) ? c.openUrl : null} venue={venueName(c.venue)} deskLimit={canQueue ? replyLimit(c.venue) : 0} />}
+      {c.venue !== "ebay" && <CopyAndOpen id={c.id} draft={c.draftText ?? ""} draftBy={c.draftBy} url={isSiteMail ? mailHref : c.openUrl && /^https:\/\//.test(c.openUrl) ? c.openUrl : null} venue={isSiteMail ? "your email" : venueName(c.venue)} deskLimit={canQueue ? replyLimit(c.venue) : 0} />}
       <CaseControls id={c.id} state={c.state} canReply={isBuyerThread} max={REPLY_MAX} draft={c.draftText ?? ""} draftBy={c.draftBy} />
     </div>
   );
