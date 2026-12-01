@@ -9,6 +9,8 @@ import { BUY_ADDRESS, BUY_BRAND } from "@/lib/buying/core";
 import { dealReady, listDeals, type Deal } from "@/lib/buying/deal";
 import { CLOSED_STAGES, OPEN_STAGES, STAGE_LABEL, centralDay, nextStep, overdue, owed, type Stage } from "@/lib/buying/deal-core";
 import { BuySwitch } from "./BuySwitch";
+import { BuyRangeForm } from "./BuyRangeForm";
+import { getBuyRange } from "@/lib/buying/estimate";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Buying" };
@@ -70,7 +72,7 @@ export default async function BuyingPage() {
     );
   }
   const boardReady = await dealReady();
-  const [settings, deals] = await Promise.all([getBuySettings(), listDeals()]);
+  const [settings, deals, range] = await Promise.all([getBuySettings(), listDeals(), getBuyRange()]);
   const today = centralDay();
   const by = (s: Stage) => deals.filter((d) => d.stage === s);
   const open = deals.filter((d) => OPEN_STAGES.includes(d.stage));
@@ -146,6 +148,11 @@ export default async function BuyingPage() {
           )}
         </>
       )}
+
+      <section className="space-y-2">
+        <h2 className="text-xs uppercase tracking-wider text-brand-earth">What you pay</h2>
+        <BuyRangeForm initial={range} />
+      </section>
 
       <section className="space-y-2">
         <h2 className="text-xs uppercase tracking-wider text-brand-earth">Buying switch</h2>

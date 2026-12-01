@@ -5,12 +5,14 @@
 //                                                      shipping, tracking, dates, a note, or a stage
 //   { action: "payment", id, amount, method, paidOn, note }   record a payment Todd made
 //   { action: "remove_payment", id, paymentId }
+//   { action: "range", minPct, maxPct }               the share of resale value Todd pays (WE-BUY-4)
 // Recording is bookkeeping: nothing here sends money, an offer or a message.
 
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { saveBuySettings } from "@/lib/buying/offers";
 import { addPayment, dealReady, removePayment, updateDeal } from "@/lib/buying/deal";
+import { saveBuyRange } from "@/lib/buying/estimate";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -23,6 +25,7 @@ export async function POST(req: NextRequest) {
   const who = session.user.email ?? "admin";
   const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
   try {
+    if (body?.action === "range") return NextResponse.json({ ok: true, range: await saveBuyRange(body) });
     if (body && typeof body.action === "string") {
       if (!(await dealReady())) return NextResponse.json({ ok: false, error: "Run npm run db:migrate first (migration 0068)." }, { status: 503 });
       const id = String(body.id ?? "");
