@@ -214,7 +214,7 @@ export default async function WeBuyPage() {
 
       <section className="container-content py-10">
         <p className="text-brand-ink/75">
-          Questions that aren&apos;t about selling? Email{" "}
+          Questions? Email{" "}
           <a href={`mailto:${FIA_EMAIL}`} className={link}>
             {FIA_EMAIL}
           </a>

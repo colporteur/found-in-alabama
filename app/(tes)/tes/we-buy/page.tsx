@@ -130,7 +130,7 @@ export default async function TesWeBuyPage() {
       )}
 
       <p className="max-w-prose mt-10 text-tes-ink/75">
-        Questions that aren&apos;t about selling? Email{" "}
+        Questions? Email{" "}
         <a href={`mailto:${TES_EMAIL}`} className={link}>
           {TES_EMAIL}
         </a>
