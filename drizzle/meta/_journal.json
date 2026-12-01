@@ -491,6 +491,13 @@
       "when": 1796150000000,
       "tag": "0068_buy_deals",
       "breakpoints": true
+    },
+    {
+      "idx": 70,
+      "version": "7",
+      "when": 1796160000000,
+      "tag": "0069_buy_ship_estimate",
+      "breakpoints": true
     }
   ]
 }

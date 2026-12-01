@@ -33,6 +33,41 @@ export const HANDOVER_LABEL: Record<Handover, string> = {
   ship: "Ship it",
 };
 
+/** How a seller would mail a lot to Todd (The Ephemeral State form's shipping estimate, WE-BUY-3). */
+export const SHIP_SERVICES = ["ground", "media"] as const;
+export type BuyShipService = (typeof SHIP_SERVICES)[number];
+export const SHIP_SERVICE_LABEL: Record<BuyShipService, string> = { ground: "USPS Ground Advantage", media: "USPS Media Mail" };
+/** The Postal Service's own page on what Media Mail may contain. */
+export const MEDIA_MAIL_RULES_URL = "https://faq.usps.com/s/article/What-is-Media-Mail-Book-Rate";
+export type ShipRateRow = { maxOz: number; price: number };
+export type ShipRates = Record<BuyShipService, ShipRateRow[]>;
+
+/**
+ * Roughly what a package of this weight costs to mail, from Todd's own rate
+ * tables (the ones the shop charges buyers by, /admin/fia-shop). An
+ * estimate: Ground Advantage really varies with distance and box size, and
+ * the tables are one mid-distance price per weight. null when there is no
+ * usable weight or the package is heavier than the tables go.
+ */
+export function shipEstimate(weightLb: string | number | null | undefined, service: BuyShipService | null | undefined, rates: ShipRates | null | undefined): string | null {
+  const lb = Number(weightLb);
+  if (!service || !rates || !Number.isFinite(lb) || lb <= 0) return null;
+  const table = [...(rates[service] ?? [])].filter((r) => Number.isFinite(r.maxOz) && Number.isFinite(r.price) && r.maxOz > 0 && r.price >= 0).sort((a, b) => a.maxOz - b.maxOz);
+  // Media Mail is charged by the whole pound; any fraction counts as the next one.
+  const oz = (service === "media" ? Math.ceil(lb - 1e-9) : lb) * 16;
+  const i = table.findIndex((r) => r.maxOz >= oz - 1e-9);
+  if (i < 0) return null;
+  const row = table[i];
+  const prev = i > 0 ? table[i - 1] : null;
+  // Media Mail rises evenly by the pound, so where the table skips pounds
+  // (10 lb, then 15, 20, 30) the pounds in between are worked out pro rata
+  // rather than charged at the next row up.
+  if (service === "media" && prev && row.maxOz - prev.maxOz > 16) {
+    return (prev.price + ((row.price - prev.price) * (oz - prev.maxOz)) / (row.maxOz - prev.maxOz)).toFixed(2);
+  }
+  return row.price.toFixed(2);
+}
+
 export const MAX_PHOTOS = 12;
 export const MAX_DESCRIPTION = 4000;
 /** One photo, after the browser has shrunk it. Vercel refuses bodies over 4.5 MB. */
@@ -68,6 +103,10 @@ export type BuySubmission = {
   /** TES: does their price include shipping to Todd? null = not asked / not answered. */
   shippingIncluded: boolean | null;
   estWeightLb: string | null;
+  /** TES: the mail service they picked for the shipping estimate, when they gave a weight. */
+  shipService: BuyShipService | null;
+  /** Dollars, set by the server from the rate tables; null when it couldn't be worked out. */
+  shipEstimate: string | null;
   /** FIA only. */
   handover: Handover | null;
   payPref: PayPref | null;
@@ -113,19 +152,21 @@ export function cleanSubmission(raw: unknown): CleanResult {
   let shippingIncluded: boolean | null = null;
   let estWeightLb: string | null = null;
   let handover: Handover | null = null;
+  let shipService: BuyShipService | null = null;
   if (site === "tes") {
     shippingIncluded = askingPrice ? r.shippingIncluded === true : null;
     const w = String(r.estWeightLb ?? "").trim();
     if (w) {
       if (!/^\d{1,4}(\.\d)?$/.test(w) || Number(w) <= 0) return bad("estWeightLb", "Please enter the weight in pounds, like 12.");
       estWeightLb = Number(w).toFixed(1);
+      shipService = (SHIP_SERVICES as readonly string[]).includes(String(r.shipService)) ? (r.shipService as BuyShipService) : null;
     }
   } else {
     handover = (HANDOVERS as readonly string[]).includes(String(r.handover)) ? (r.handover as Handover) : null;
     if (!handover) return bad("handover", "Please choose how you'd like to hand things over.");
     if (!city && !zip) return bad("city", "Please tell me your town or ZIP code so I know how far away you are.");
   }
-  return { ok: true, value: { site, name, email, city, state, zip: zip || null, description, askingPrice, wantsOffer: !askingPrice || wantsOffer, shippingIncluded, estWeightLb, handover, payPref } };
+  return { ok: true, value: { site, name, email, city, state, zip: zip || null, description, askingPrice, wantsOffer: !askingPrice || wantsOffer, shippingIncluded, estWeightLb, shipService, shipEstimate: null, handover, payPref } };
 }
 
 /** Bots fill hidden fields and submit at once; people do neither. */
@@ -162,6 +203,7 @@ export function summaryText(s: BuySubmission, photoCount: number): string {
   const rows: string[] = [s.description, ""];
   rows.push(askingText(s));
   if (s.estWeightLb) rows.push(`Estimated weight: ${Number(s.estWeightLb)} lb`);
+  if (s.shipService) rows.push(`Shipping estimate: ${s.shipEstimate ? `about $${s.shipEstimate}` : "couldn't be worked out"} by ${SHIP_SERVICE_LABEL[s.shipService]}`);
   if (s.handover) rows.push(`Handover: ${HANDOVER_LABEL[s.handover]}`);
   const where = whereText(s);
   if (where) rows.push(`Location: ${where}`);

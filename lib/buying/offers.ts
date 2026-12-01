@@ -19,8 +19,9 @@ import { putObject, publicUrl, r2Config } from "@/lib/storage/r2";
 import { previewOf } from "@/lib/comms/ebay-core";
 import { recomputeCase } from "@/lib/comms/sync";
 import { replyLink } from "@/lib/comms/site-mail-core";
-import { BUY_ADDRESS, BUY_BRAND, MAX_PHOTOS, alertMail, buyThreadKey, caseTitle, cleanBuySettings, confirmMail, isBuySite, replyProblem, summaryText, type BuySettings, type BuySite, type BuySubmission, type Handover, type PayPref } from "./core";
+import { BUY_ADDRESS, BUY_BRAND, MAX_PHOTOS, SHIP_SERVICES, alertMail, buyThreadKey, caseTitle, cleanBuySettings, confirmMail, isBuySite, replyProblem, shipEstimate, summaryText, type BuySettings, type BuyShipService, type BuySite, type BuySubmission, type ShipRates, type Handover, type PayPref } from "./core";
 import { sendMail } from "./mail";
+import { getFiaShipSettings } from "@/lib/fia/settings";
 
 type R = Record<string, unknown>;
 const rows = async (q: ReturnType<typeof sql>) => ((await db.execute(q)) as unknown as { rows?: R[] }).rows ?? [];
@@ -78,6 +79,12 @@ export function ipHash(ip: string | null | undefined): string | null {
   return createHash("sha256").update(`${buySecret() ?? ""}|${v}`).digest("hex").slice(0, 32);
 }
 
+/** The rate tables the estimate reads: the shop's own, editable at /admin/fia-shop. */
+export async function buyShipRates(): Promise<ShipRates> {
+  const s = await getFiaShipSettings();
+  return { ground: s.groundTable, media: s.mediaTable };
+}
+
 export type StartResult = { ok: true; id: string } | { ok: false; status: number; error: string };
 
 export async function startOffer(s: BuySubmission, ip: string | null): Promise<StartResult> {
@@ -94,6 +101,16 @@ export async function startOffer(s: BuySubmission, ip: string | null): Promise<S
     VALUES (${s.site}, ${s.name}, ${s.email}, ${s.city}, ${s.state}, ${s.zip}, ${s.description}, ${s.askingPrice}, ${s.wantsOffer}, ${s.shippingIncluded}, ${s.estWeightLb}, ${s.handover}, ${s.payPref}, now(), ${ip})
     RETURNING id`);
   if (!row) return { ok: false, status: 500, error: "That didn't save. Please try again." };
+  // The shipping estimate (WE-BUY-3) is worked out here, never taken from the
+  // browser. Skipped quietly until migration 0069 has run.
+  if (s.shipService) {
+    try {
+      const est = shipEstimate(s.estWeightLb, s.shipService, await buyShipRates());
+      await db.execute(sql`UPDATE buy_offers SET ship_service = ${s.shipService}, ship_estimate = ${est} WHERE id = ${String(row.id)}::uuid`);
+    } catch {
+      // columns not there yet
+    }
+  }
   return { ok: true, id: String(row.id) };
 }
 
@@ -164,6 +181,8 @@ function toOffer(r: R): BuyOffer {
     wantsOffer: !!r.wants_offer,
     shippingIncluded: r.shipping_included == null ? null : !!r.shipping_included,
     estWeightLb: r.est_weight_lb == null ? null : Number(r.est_weight_lb).toFixed(1),
+    shipService: (SHIP_SERVICES as readonly string[]).includes(String(r.ship_service)) ? (r.ship_service as BuyShipService) : null,
+    shipEstimate: r.ship_estimate == null ? null : Number(r.ship_estimate).toFixed(2),
     handover: (str(r.handover) as Handover | null) ?? null,
     payPref: (str(r.pay_pref) as PayPref | null) ?? null,
     photos,
