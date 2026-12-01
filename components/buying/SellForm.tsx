@@ -6,7 +6,7 @@
 // picture fits through Vercel's 4.5 MB request limit.
 
 import { useEffect, useRef, useState } from "react";
-import { HANDOVERS, HANDOVER_LABEL, MAX_DESCRIPTION, MAX_PHOTOS, MAX_PHOTO_BYTES, PAY_LABEL, PAY_PREFS, type BuySite } from "@/lib/buying/core";
+import { HANDOVERS, HANDOVER_LABEL, MAX_DESCRIPTION, MAX_PHOTOS, MAX_PHOTO_BYTES, MEDIA_MAIL_RULES_URL, PAY_LABEL, PAY_PREFS, SHIP_SERVICES, SHIP_SERVICE_LABEL, shipEstimate, type BuyShipService, type BuySite, type ShipRates } from "@/lib/buying/core";
 
 type Theme = { label: string; input: string; hint: string; button: string; box: string; error: string; link: string };
 const THEMES: Record<BuySite, Theme> = {
@@ -51,11 +51,15 @@ async function shrink(file: File): Promise<Blob> {
   throw new Error(`“${file.name}” couldn't be read. JPEG or PNG photos work best.`);
 }
 
-export function SellForm({ site, contactEmail }: { site: BuySite; contactEmail: string }) {
+export function SellForm({ site, contactEmail, rates = null }: { site: BuySite; contactEmail: string; /** Rate tables for the shipping estimate (The Ephemeral State). */ rates?: ShipRates | null }) {
   const t = THEMES[site];
   const [photos, setPhotos] = useState<Picked[]>([]);
   const [wantsOffer, setWantsOffer] = useState(false);
   const [price, setPrice] = useState("");
+  const [weight, setWeight] = useState("");
+  const [service, setService] = useState<BuyShipService>("ground");
+  const weightOk = /^\d{1,4}(\.\d)?$/.test(weight.trim()) && Number(weight) > 0;
+  const estimate = rates && weightOk ? shipEstimate(weight.trim(), service, rates) : null;
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<{ field: string | null; text: string } | null>(null);
   const [sent, setSent] = useState<{ photos: number; missed: number } | null>(null);
@@ -108,6 +112,7 @@ export function SellForm({ site, contactEmail }: { site: BuySite; contactEmail: 
       wantsOffer,
       shippingIncluded: f.get("shippingIncluded") === "on",
       estWeightLb: val("estWeightLb"),
+      shipService: site === "tes" && rates && val("estWeightLb") ? service : "",
       handover: val("handover"),
       payPref: val("payPref"),
       owns: f.get("owns") === "on",
@@ -249,10 +254,37 @@ export function SellForm({ site, contactEmail }: { site: BuySite; contactEmail: 
           <div>
             <label htmlFor="sell-weight" className={t.label}>Estimated weight (optional)</label>
             <div className="flex items-center gap-2">
-              <input id="sell-weight" name="estWeightLb" type="text" inputMode="decimal" maxLength={6} className={t.input} placeholder="a bathroom scale is close enough" />
+              <input id="sell-weight" name="estWeightLb" type="text" inputMode="decimal" maxLength={6} value={weight} onChange={(e) => setWeight(e.target.value)} className={t.input} placeholder="a bathroom scale is close enough" />
               <span>lb</span>
             </div>
             {err("estWeightLb")}
+            {rates && (
+              <fieldset className="mt-3">
+                <legend className={t.label}>Shipping estimate (optional)</legend>
+                <div className="space-y-1">
+                  {SHIP_SERVICES.map((sv) => (
+                    <label key={sv} className="flex items-start gap-2 text-sm cursor-pointer">
+                      <input type="radio" name="shipServiceChoice" value={sv} checked={service === sv} onChange={() => setService(sv)} className="h-4 w-4 mt-0.5" />
+                      <span>{SHIP_SERVICE_LABEL[sv]}</span>
+                    </label>
+                  ))}
+                </div>
+                <p className={t.hint}>
+                  Media Mail is cheaper, but the Postal Service only allows it for things like books, sheet music and recordings. Postcards, photographs, letters and anything with advertising don&apos;t qualify.{" "}
+                  <a href={MEDIA_MAIL_RULES_URL} target="_blank" rel="noopener noreferrer" className={t.link}>What USPS allows by Media Mail</a>
+                </p>
+                <p className="mt-2 text-sm font-medium" role="status" aria-live="polite">
+                  {!weight.trim()
+                    ? "Enter a weight to see an estimate."
+                    : !weightOk
+                      ? "Enter the weight in pounds, like 12."
+                      : estimate
+                        ? `About $${estimate} by ${SHIP_SERVICE_LABEL[service]}.`
+                        : "That's heavier than my rate table goes. I'll work out shipping with you."}
+                </p>
+                {estimate && <p className={t.hint}>An estimate from my own rate table. Real postage depends on distance and box size.</p>}
+              </fieldset>
+            )}
             {!wantsOffer && (
               <>
                 <label className="flex items-start gap-2 mt-3 text-sm cursor-pointer">

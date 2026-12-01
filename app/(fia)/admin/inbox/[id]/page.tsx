@@ -18,7 +18,7 @@ import { actionsForCase, deskSeen } from "@/lib/comms/actions";
 import { isSendVenue, replyLimit } from "@/lib/comms/ext-core";
 import { venueName } from "@/lib/comms/email-core";
 import { offerForCase as buyOfferForCase } from "@/lib/buying/offers";
-import { BUY_ADDRESS, BUY_BRAND, HANDOVER_LABEL, PAY_LABEL, askingText, whereText } from "@/lib/buying/core";
+import { BUY_ADDRESS, BUY_BRAND, HANDOVER_LABEL, PAY_LABEL, SHIP_SERVICE_LABEL, askingText, whereText } from "@/lib/buying/core";
 import { BuyReply } from "./BuyReply";
 import { dealForCase } from "@/lib/buying/deal";
 import { DealPanel } from "../buying/DealPanel";
@@ -108,6 +108,7 @@ export default async function CasePage({ params }: { params: { id: string } }) {
             {whereText(buy) && (<><dt className="text-brand-ink/60">Location</dt><dd>{whereText(buy)}</dd></>)}
             {buy.handover && (<><dt className="text-brand-ink/60">Handover</dt><dd>{HANDOVER_LABEL[buy.handover]}</dd></>)}
             {buy.estWeightLb && (<><dt className="text-brand-ink/60">Est. weight</dt><dd>{Number(buy.estWeightLb)} lb</dd></>)}
+            {buy.shipService && (<><dt className="text-brand-ink/60">Shipping est.</dt><dd>{buy.shipEstimate ? `About $${buy.shipEstimate}` : "Too heavy for the rate table"} by {SHIP_SERVICE_LABEL[buy.shipService]} (their choice; from your rate table)</dd></>)}
             {buy.site === "tes" && buy.askingPrice && (<><dt className="text-brand-ink/60">Shipping</dt><dd>{buy.shippingIncluded ? "Included in their price: they ship at their cost" : "Not included: you would send a label"}</dd></>)}
             <dt className="text-brand-ink/60">Pay by</dt>
             <dd>{buy.payPref ? PAY_LABEL[buy.payPref] : "No preference"}</dd>

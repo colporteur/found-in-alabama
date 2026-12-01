@@ -8,7 +8,7 @@ import Link from "next/link";
 import { tesHome } from "@/lib/tes/host";
 import { TES_EMAIL } from "@/lib/business";
 import { BUY_ADDRESS } from "@/lib/buying/core";
-import { buyingOpen } from "@/lib/buying/offers";
+import { buyShipRates, buyingOpen } from "@/lib/buying/offers";
 import { SellForm } from "@/components/buying/SellForm";
 
 export const dynamic = "force-dynamic";
@@ -50,6 +50,8 @@ const link = "underline underline-offset-4 hover:text-tes-kraft-dark";
 
 export default async function TesWeBuyPage() {
   const open = await buyingOpen("tes");
+  // The shipping estimate reads the shop's rate tables; without them the form simply has no estimate.
+  const rates = open ? await buyShipRates().catch(() => null) : null;
   return (
     <section className="container-content py-12">
       <Link href={tesHome()} className="text-sm text-tes-ink/60 hover:text-tes-ink">
@@ -123,7 +125,7 @@ export default async function TesWeBuyPage() {
           <h2 className="font-typewriter text-2xl md:text-3xl mb-4">
             Show me what you have
           </h2>
-          <SellForm site="tes" contactEmail={BUY_ADDRESS.tes} />
+          <SellForm site="tes" contactEmail={BUY_ADDRESS.tes} rates={rates} />
         </div>
       )}
 
