@@ -11,9 +11,9 @@ import { CaseControls, CopyAndOpen, CopyButton, DeskStatus, OfferPanel } from ".
 import { offerForCase } from "@/lib/comms/ebay-offers";
 import { claimsForOrders } from "@/lib/comms/claims";
 import { StartClaim } from "../claims/ClaimControls";
-import { problemFor } from "@/lib/comms/problems";
+import { problemFor, refundsForOrders } from "@/lib/comms/problems";
 import { KIND_LABEL } from "@/lib/comms/problems-core";
-import { ProblemControls } from "../report/ProblemControls";
+import { ProblemControls, RefundBox } from "../report/ProblemControls";
 import { actionsForCase, deskSeen } from "@/lib/comms/actions";
 import { isSendVenue, replyLimit } from "@/lib/comms/ext-core";
 import { venueName } from "@/lib/comms/email-core";
@@ -51,6 +51,8 @@ export default async function CasePage({ params }: { params: { id: string } }) {
   const canMark = c.kind === "message" || c.kind === "comment";
   const problem = canMark ? await problemFor(c.id, orders.map((o) => o.id)) : null;
   const problemOrder = orders.find((o) => o.matchesListing) ?? orders[0] ?? null;
+  // Refunds Todd has noted (COMMS-6f); they are sent on the marketplace, not from here.
+  const refunds = await refundsForOrders(orders.map((o) => o.id));
 
   return (
     <div className="max-w-3xl mx-auto px-4 py-6 space-y-5">
@@ -153,6 +155,11 @@ export default async function CasePage({ params }: { params: { id: string } }) {
                     ) : (
                       <StartClaim orderId={o.id} caseId={c.id} />
                     )}
+                  </div>
+                )}
+                {o.status !== "cancelled" && (
+                  <div className="mt-2 text-xs">
+                    <RefundBox orderId={o.id} caseId={c.id} venue={venueName(c.venue)} total={o.orderTotal} recorded={refunds.get(o.id) ?? null} orderUrl={c.venue === "ebay" && o.venueOrderId ? `https://www.ebay.com/mesh/ord/details?orderid=${encodeURIComponent(o.venueOrderId)}` : null} />
                   </div>
                 )}
                 {fb && (
