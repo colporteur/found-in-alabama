@@ -3,10 +3,11 @@
 // buyer or a marketplace.
 //   { action: "mark", kind, id? | caseId?, orderId? }   say (or correct) what went wrong
 //   { action: "dismiss", id, dismissed? }               not a problem / put it back
+//   { action: "refund", orderId, amount, kind?, caseId? }   note a refund sent on the marketplace
 
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
-import { dismissProblem, markProblem } from "@/lib/comms/problems";
+import { dismissProblem, markProblem, recordRefund } from "@/lib/comms/problems";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -18,6 +19,11 @@ export async function POST(req: NextRequest) {
   try {
     if (body?.action === "mark") {
       const r = await markProblem({ id: body.id, caseId: body.caseId, orderId: body.orderId, kind: body.kind });
+      return NextResponse.json(r, { status: r.ok ? 200 : 400 });
+    }
+    if (body?.action === "refund") {
+      // Records a refund Todd already sent on the marketplace. Nothing is refunded from here.
+      const r = await recordRefund({ caseId: body.caseId, orderId: body.orderId, amount: body.amount, kind: body.kind });
       return NextResponse.json(r, { status: r.ok ? 200 : 400 });
     }
     if (body?.action === "dismiss") {

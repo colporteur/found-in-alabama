@@ -222,6 +222,50 @@ export async function markProblem(input: { id?: unknown; caseId?: unknown; order
   return { ok: true };
 }
 
+/**
+ * Todd sent a refund on the marketplace (COMMS-6f) and notes it here so the
+ * problem report has it. Bookkeeping only: nothing here refunds anyone.
+ * eBay's own "has been refunded" notice joins the same row when it arrives.
+ */
+export async function recordRefund(input: { caseId?: unknown; orderId?: unknown; amount?: unknown; kind?: unknown }): Promise<MarkResult> {
+  const orderId = UUID.test(String(input.orderId ?? "")) ? String(input.orderId) : null;
+  const caseId = UUID.test(String(input.caseId ?? "")) ? String(input.caseId) : null;
+  const amount = Math.round(Number(input.amount) * 100) / 100;
+  if (!orderId) return { ok: false, error: "Which order was refunded?" };
+  if (!Number.isFinite(amount) || amount <= 0) return { ok: false, error: "Enter the amount refunded." };
+  const kind = input.kind == null || input.kind === "" ? null : isProblemKind(input.kind) ? input.kind : undefined;
+  if (kind === undefined) return { ok: false, error: "Pick what went wrong." };
+  const [o] = await rows(sql`SELECT o.venue, o.venue_order_id, o.order_total, ${TITLE} FROM ship_orders o WHERE o.id = ${orderId}::uuid LIMIT 1`);
+  if (!o) return { ok: false, error: "Couldn't find that order." };
+  const total = num(o.order_total);
+  if (total != null && amount > total + 0.005) return { ok: false, error: `That is more than the order's total of $${total.toFixed(2)}.` };
+  const key = `order:${orderId}`;
+  await file({ key, venue: String(o.venue), kind: kind ?? "refund", source: "todd", orderId, orderRef: str(o.venue_order_id), itemId: null, itemTitle: str(o.title), caseId, at: new Date(), refunded: amount });
+  // `file` keeps the larger of two amounts; this is Todd's own figure, so it stands as typed.
+  await db.execute(sql`
+    UPDATE comms_problems SET refunded = ${amount}::numeric, dismissed = false,
+      kind = CASE WHEN ${kind}::text IS NULL THEN kind ELSE ${kind} END,
+      kind_by = CASE WHEN ${kind}::text IS NULL THEN kind_by ELSE 'todd' END, updated_at = now()
+    WHERE ${key} = ANY(keys)`);
+  return { ok: true };
+}
+
+/** Refunds on file for these orders, for the order cards on a case. */
+export async function refundsForOrders(orderIds: string[]): Promise<Map<string, { refunded: number; kind: ProblemKind }>> {
+  const out = new Map<string, { refunded: number; kind: ProblemKind }>();
+  const ids = orderIds.filter((x) => UUID.test(x));
+  if (!ids.length) return out;
+  try {
+    for (const r of await rows(sql`SELECT ship_order_id, refunded, kind FROM comms_problems WHERE refunded IS NOT NULL AND NOT dismissed AND ship_order_id IN (${sql.join(ids.map((x) => sql`${x}::uuid`), sql`, `)})`)) {
+      const amount = num(r.refunded);
+      if (amount != null) out.set(String(r.ship_order_id), { refunded: amount, kind: isProblemKind(r.kind) ? r.kind : "other" });
+    }
+  } catch {
+    /* not migrated yet */
+  }
+  return out;
+}
+
 /** "Not a problem": kept on file (so it isn't found again) but left out of every count. */
 export async function dismissProblem(id: unknown, dismissed: boolean): Promise<boolean> {
   if (!UUID.test(String(id ?? ""))) return false;
