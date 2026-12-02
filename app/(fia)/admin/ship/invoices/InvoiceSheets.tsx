@@ -118,7 +118,7 @@ function Invoice({ inv, photos, onFit }: { inv: InvoiceData; photos: boolean; on
     box: inv.coupon ? (hasQr ? "qr" : "plain") : "none",
     stock: true,
     snug: false,
-    footer: true,
+    footer: !inv.coupon,
     weBuy: false,
   });
   const fits = layout.box !== "none";
@@ -151,7 +151,6 @@ function Invoice({ inv, photos, onFit }: { inv: InvoiceData; photos: boolean; on
         bodyPx: body,
         footerPx: footerH,
         labelPx: label,
-        alabama: !!inv.alabama,
         qrPx,
         qrStockPx,
         plainPx,
@@ -189,9 +188,12 @@ function Invoice({ inv, photos, onFit }: { inv: InvoiceData; photos: boolean; on
         ref={kind === "qr" ? qrRef : plainRef}
         className={`inv-coupon ${on ? "" : "inv-coupon-skip"} ${kind === "qr" ? "inv-coupon-withqr" : ""} ${on && layout.snug ? "inv-coupon-snug" : ""}`}
       >
+        {/* The thank-you lives here now, across the full width of the box
+            (the footer line prints only when no code does). */}
+        <p className="inv-coupon-head">Thank you! {c.percent}% OFF your next order</p>
+        <div className="inv-coupon-row">
         {kind === "qr" && <div className="inv-coupon-qr" dangerouslySetInnerHTML={{ __html: c.qrSvg! }} />}
         <div className="inv-coupon-text">
-          <p className="inv-coupon-head">{c.percent}% OFF your next order</p>
           <p className="inv-coupon-code">{c.code}</p>
           <p className="inv-coupon-sites">
             {/* The stock line already names the main site. */}
@@ -201,6 +203,7 @@ function Invoice({ inv, photos, onFit }: { inv: InvoiceData; photos: boolean; on
           <p className="inv-coupon-fine">
             {kind === "qr" ? "Scan, or enter the code at checkout" : "Enter the code at checkout"} · one use · good through {c.expires}
           </p>
+        </div>
         </div>
       </div>
     );
@@ -329,7 +332,7 @@ function Invoice({ inv, photos, onFit }: { inv: InvoiceData; photos: boolean; on
       {inv.coupon && bigBox("plain")}
       {inv.coupon && (
         <div ref={smallRef} className={`inv-coupon inv-coupon-sm ${layout.box === "small" ? "" : "inv-coupon-skip"}`}>
-          <p className="inv-coupon-sm-head">{inv.coupon.percent}% OFF your next order</p>
+          <p className="inv-coupon-sm-head">Thank you! {inv.coupon.percent}% OFF your next order</p>
           <p className="inv-coupon-code">{inv.coupon.code}</p>
           <p className="inv-coupon-sm-fine">
             {mainSite} or {otherSite} · enter at checkout · one use · good through {inv.coupon.expires}
@@ -351,7 +354,6 @@ function Invoice({ inv, photos, onFit }: { inv: InvoiceData; photos: boolean; on
           const left = [
             hasQr && layout.box !== "qr" && "the QR code",
             inv.coupon.stock && !layout.stock && "the stock line",
-            !layout.footer && "the thank-you line",
           ].filter(Boolean);
           if (!left.length && layout.box !== "small") return null;
           return (
@@ -545,8 +547,9 @@ const INVOICE_CSS = `
   .inv-coupon-sites { font-size: 11px; font-weight: 700; }
   .inv-coupon-fine { margin-top: 2px !important; font-size: 9.5px; }
   /* kept in the layout (invisible) so it can be re-measured after an edit */
-  .inv-coupon-withqr { display: flex; align-items: center; gap: 8px; text-align: left; }
+  .inv-coupon-withqr .inv-coupon-row { display: flex; align-items: center; gap: 8px; margin-top: 2px; text-align: left; }
   .inv-coupon-withqr .inv-coupon-text { flex: 1; min-width: 0; text-align: center; }
+  .inv-coupon-withqr .inv-coupon-code { margin-top: 0 !important; }
   /* A hidden stock line is measured at the width of its own text column. */
   .inv-coupon-text { position: relative; }
   /* Tighter spacing for the box without the QR code (SNUG_SAVES_PX). */
