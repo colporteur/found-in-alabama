@@ -7,7 +7,7 @@
 // invoiced.
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { couponFits } from "@/lib/shop/coupon-fit";
+import { planCouponLayout, type CouponLayout } from "@/lib/shop/coupon-fit";
 
 const PICK_ORDER_KEY = "fia.invoices.pickOrder";
 
@@ -96,32 +96,102 @@ function Invoice({ inv, photos, onFit }: { inv: InvoiceData; photos: boolean; on
     : null;
   const total = totalOverride ?? computed;
 
-  // The code prints only when it fits in the room left on the last label;
-  // when it's tight the stock line goes first and the code stays.
+  const [mainSite, otherSite] =
+    inv.coupon?.site === "tes" ? ["theephemeralstate.com", "foundinalabama.com"] : ["foundinalabama.com", "theephemeralstate.com"];
+
+  // The code prints only when it fits in the room left on the last label.
+  // When the traditional box (with the QR code) doesn't fit, the same box
+  // prints without the QR code, like the DYMO coupon label; then with tighter
+  // spacing, then without the stock line, then as the small box; then the
+  // code is left off (planCouponLayout has the exact order).
+  const hasQr = !!inv.coupon?.qrSvg;
   const bodyRef = useRef<HTMLDivElement>(null);
-  const couponRef = useRef<HTMLDivElement>(null);
-  const stockRef = useRef<HTMLParagraphElement>(null);
-  const [fit, setFit] = useState<"full" | "short" | "none">("full");
-  const fits = fit !== "none";
+  const footerRef = useRef<HTMLDivElement>(null);
+  const qrRef = useRef<HTMLDivElement>(null);
+  const plainRef = useRef<HTMLDivElement>(null);
+  const smallRef = useRef<HTMLDivElement>(null);
+  const [layout, setLayout] = useState<CouponLayout>({ box: hasQr ? "qr" : "plain", stock: true, snug: false, footer: true });
+  const fits = layout.box !== "none";
   useEffect(() => {
     if (inv.coupon) onFit?.(inv.id, fits);
   }, [fits, inv.id, inv.coupon, onFit]);
   useLayoutEffect(() => {
-    if (!inv.coupon || !bodyRef.current || !couponRef.current) return;
+    if (!inv.coupon || !bodyRef.current) return;
     const measure = () => {
       const label = LABEL_CONTENT_IN * 96;
-      const body = bodyRef.current!.offsetHeight;
-      const st = stockRef.current;
-      const stockH = st ? st.offsetHeight + 3 : 0;
-      const inFlow = !!st && !st.classList.contains("inv-stock-skip");
-      const base = couponRef.current!.offsetHeight - (inFlow ? stockH : 0);
-      setFit(st && couponFits(body, base + stockH, label) ? "full" : couponFits(body, base, label) ? (st ? "short" : "full") : "none");
+      // Every candidate stays in the layout (the ones not chosen are absolute
+      // and invisible, at the same width), so these heights don't depend on
+      // the current choice. Each height includes the element's top margin.
+      const outer = (el: HTMLElement | null) => (el ? el.offsetHeight + (parseFloat(getComputedStyle(el).marginTop) || 0) : 0);
+      const ft = footerRef.current;
+      const footerH = outer(ft);
+      const body = bodyRef.current!.offsetHeight + (ft && ft.classList.contains("inv-footer-skip") ? footerH : 0);
+      // A box without its stock line, and what the stock line adds.
+      const box = (el: HTMLElement | null): [number, number] => {
+        if (!el) return [0, 0];
+        const st = el.querySelector<HTMLElement>(".inv-coupon-stock");
+        const stockH = outer(st);
+        const stockInFlow = !!st && !st.classList.contains("inv-stock-skip");
+        const snugNow = el.classList.contains("inv-coupon-snug");
+        return [outer(el) - (stockInFlow ? stockH : 0) + (snugNow ? SNUG_SAVES_PX : 0), stockH];
+      };
+      const [qrPx, qrStockPx] = box(qrRef.current);
+      const [plainPx, plainStockPx] = box(plainRef.current);
+      const next = planCouponLayout({
+        bodyPx: body,
+        footerPx: footerH,
+        labelPx: label,
+        alabama: !!inv.alabama,
+        qrPx,
+        qrStockPx,
+        plainPx,
+        plainStockPx,
+        snugSavesPx: SNUG_SAVES_PX,
+        smallPx: outer(smallRef.current),
+      });
+      setLayout((prev) =>
+        prev.box === next.box && prev.stock === next.stock && prev.snug === next.snug && prev.footer === next.footer ? prev : next
+      );
     };
     measure();
+    // Measure again whenever anything changes size: a photo loading, the web
+    // font arriving after the first paint, a price edit that wraps a line.
     const imgs = Array.from(bodyRef.current.querySelectorAll("img"));
     imgs.forEach((i) => i.addEventListener("load", measure));
-    return () => imgs.forEach((i) => i.removeEventListener("load", measure));
-  }, [inv.coupon, photos, prices]);
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    [bodyRef.current, qrRef.current, plainRef.current, smallRef.current].forEach((el) => el && ro?.observe(el));
+    return () => {
+      imgs.forEach((i) => i.removeEventListener("load", measure));
+      ro?.disconnect();
+    };
+  }, [inv.coupon, inv.alabama, photos, prices]);
+
+  // The traditional box, with the QR code or (like the DYMO label) without.
+  const bigBox = (kind: "qr" | "plain") => {
+    const c = inv.coupon!;
+    const on = layout.box === kind;
+    const stockOn = !!c.stock && (!on || layout.stock);
+    return (
+      <div
+        ref={kind === "qr" ? qrRef : plainRef}
+        className={`inv-coupon ${on ? "" : "inv-coupon-skip"} ${kind === "qr" ? "inv-coupon-withqr" : ""} ${on && layout.snug ? "inv-coupon-snug" : ""}`}
+      >
+        {kind === "qr" && <div className="inv-coupon-qr" dangerouslySetInnerHTML={{ __html: c.qrSvg! }} />}
+        <div className="inv-coupon-text">
+          <p className="inv-coupon-head">{c.percent}% OFF your next order</p>
+          <p className="inv-coupon-code">{c.code}</p>
+          <p className="inv-coupon-sites">
+            {/* The stock line already names the main site. */}
+            {stockOn ? `Good at ${mainSite} or ${otherSite}` : `${mainSite} or ${otherSite}`}
+          </p>
+          {c.stock && <p className={`inv-coupon-stock ${stockOn ? "" : "inv-stock-skip"}`}>{c.stock}</p>}
+          <p className="inv-coupon-fine">
+            {kind === "qr" ? "Scan, or enter the code at checkout" : "Enter the code at checkout"} · one use · good through {c.expires}
+          </p>
+        </div>
+      </div>
+    );
+  };
 
   return (
     <div className="invoice">
@@ -229,7 +299,7 @@ function Invoice({ inv, photos, onFit }: { inv: InvoiceData; photos: boolean; on
           {total == null ? "$" : money(total)}
         </span>
       </div>
-      <div className="inv-footer">
+      <div ref={footerRef} className={`inv-footer ${layout.footer ? "" : "inv-footer-skip"}`}>
         {inv.brand === "tes"
           ? "Thank you for supporting The Ephemeral State!"
           : inv.brand === "fia"
@@ -237,28 +307,15 @@ function Invoice({ inv, photos, onFit }: { inv: InvoiceData; photos: boolean; on
             : "Thank you for supporting our small businesses!"}
       </div>
       </div>
+      {inv.coupon && hasQr && bigBox("qr")}
+      {inv.coupon && bigBox("plain")}
       {inv.coupon && (
-        <div ref={couponRef} className={`inv-coupon ${fits ? "" : "inv-coupon-skip"} ${inv.coupon.qrSvg ? "inv-coupon-withqr" : ""}`}>
-          {inv.coupon.qrSvg && <div className="inv-coupon-qr" dangerouslySetInnerHTML={{ __html: inv.coupon.qrSvg }} />}
-          <div className="inv-coupon-text">
-            <p className="inv-coupon-head">{inv.coupon.percent}% OFF your next order</p>
-            <p className="inv-coupon-code">{inv.coupon.code}</p>
-            <p className="inv-coupon-sites">
-              {(() => {
-                const [main, other] = inv.coupon.site === "tes" ? ["theephemeralstate.com", "foundinalabama.com"] : ["foundinalabama.com", "theephemeralstate.com"];
-                // The stock line already names the main site.
-                return inv.coupon.stock && fit === "full" ? `Good at ${main} or ${other}` : `${main} or ${other}`;
-              })()}
-            </p>
-            {inv.coupon.stock && (
-              <p ref={stockRef} className={`inv-coupon-stock ${fit === "short" ? "inv-stock-skip" : ""}`}>
-                {inv.coupon.stock}
-              </p>
-            )}
-            <p className="inv-coupon-fine">
-              {inv.coupon.qrSvg ? "Scan, or enter the code at checkout" : "Enter the code at checkout"} · one use · good through {inv.coupon.expires}
-            </p>
-          </div>
+        <div ref={smallRef} className={`inv-coupon inv-coupon-sm ${layout.box === "small" ? "" : "inv-coupon-skip"}`}>
+          <p className="inv-coupon-sm-head">{inv.coupon.percent}% OFF your next order</p>
+          <p className="inv-coupon-code">{inv.coupon.code}</p>
+          <p className="inv-coupon-sm-fine">
+            {mainSite} or {otherSite} · enter at checkout · one use · good through {inv.coupon.expires}
+          </p>
         </div>
       )}
       {inv.coupon && !fits && (
@@ -269,10 +326,32 @@ function Invoice({ inv, photos, onFit }: { inv: InvoiceData; photos: boolean; on
           </a>
         </p>
       )}
-      {inv.coupon && fit === "short" && <p className="no-print inv-coupon-note">Tight on room: the stock line is left off; the code still prints.</p>}
+      {inv.coupon &&
+        fits &&
+        (() => {
+          const left = [
+            hasQr && layout.box !== "qr" && "the QR code",
+            inv.coupon.stock && !layout.stock && "the stock line",
+            !layout.footer && "the thank-you line",
+          ].filter(Boolean);
+          if (!left.length && layout.box !== "small") return null;
+          return (
+            <p className="no-print inv-coupon-note">
+              Tight on room: the code prints{layout.box === "small" ? " in the small box" : ""}
+              {left.length > 0 && ` without ${left.length > 2 ? `${left.slice(0, -1).join(", ")} or ${left[left.length - 1]}` : left.join(" or ")}`}.{" "}
+              <a href={`/admin/labels/coupon?ship=${inv.id}`} target="_blank" rel="noopener noreferrer">
+                DYMO label
+              </a>
+            </p>
+          );
+        })()}
     </div>
   );
 }
+
+/** What .inv-coupon-snug takes off the plain box: 8px less top margin and
+ *  4px less padding top and bottom (keep in step with the CSS below). */
+const SNUG_SAVES_PX = 16;
 
 /** Printable height of a 4 × 6 label: 6in less the 0.15in @page margins. */
 const LABEL_CONTENT_IN = 6 - 0.3;
@@ -446,6 +525,16 @@ const INVOICE_CSS = `
   /* kept in the layout (invisible) so it can be re-measured after an edit */
   .inv-coupon-withqr { display: flex; align-items: center; gap: 8px; text-align: left; }
   .inv-coupon-withqr .inv-coupon-text { flex: 1; min-width: 0; text-align: center; }
+  /* A hidden stock line is measured at the width of its own text column. */
+  .inv-coupon-text { position: relative; }
+  /* Tighter spacing for the box without the QR code (SNUG_SAVES_PX). */
+  .inv-coupon-snug { margin-top: 6px; padding-top: 4px; padding-bottom: 4px; }
+  /* Small code box, the last resort before leaving the code off. */
+  .inv-coupon-sm { margin-top: 6px; padding: 3px 4px; border-width: 2px; }
+  .inv-coupon-sm-head { font-size: 11px; font-weight: 800; letter-spacing: .02em; }
+  .inv-coupon-sm .inv-coupon-code { margin: 1px 0 !important; font-size: 20px; letter-spacing: .06em; }
+  .inv-coupon-sm-fine { font-size: 8.5px; line-height: 1.2; }
+  .inv-footer-skip { position: absolute; left: 0.15in; right: 0.15in; visibility: hidden; }
   .inv-coupon-qr { width: 0.85in; height: 0.85in; flex: 0 0 auto; }
   .inv-coupon-qr svg { width: 100%; height: 100%; display: block; }
   .inv-coupon-stock { margin-top: 3px !important; font-size: 11px; font-weight: 700; line-height: 1.25; }
@@ -463,6 +552,6 @@ const INVOICE_CSS = `
     .inv-brands, .inv-saleline { break-after: avoid; }
     .inv-total, .inv-footer { break-before: avoid; }
     .inv-price, .inv-line-price { border-color: transparent !important; color: #000 !important; }
-    .inv-coupon-skip, .inv-stock-skip { display: none !important; }
+    .inv-coupon-skip, .inv-stock-skip, .inv-footer-skip { display: none !important; }
   }
 `;
