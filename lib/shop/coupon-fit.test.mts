@@ -1,7 +1,7 @@
 // Run: npx tsx --test lib/shop/coupon-fit.test.mts
 import test from "node:test";
 import assert from "node:assert/strict";
-import { planCouponLayout } from "./coupon-fit";
+import { planCouponLayout, planInvoiceExtras } from "./coupon-fit";
 
 // 5.7in × 96. Heights include each box's top margin; the slack is 4px.
 const base = {
@@ -75,4 +75,25 @@ test("no stock line: normal spacing first, then tight", () => {
 test("a long invoice only counts the room on its last label", () => {
   assert.deepEqual(plan(547 + 300), { box: "qr", stock: true, snug: false, footer: true });
   assert.deepEqual(plan(547 * 2), { box: "none", stock: false, snug: false, footer: true });
+});
+
+const extras = (bodyPx: number, over: Partial<typeof base> = {}) => planInvoiceExtras({ ...base, ...over, bodyPx, weBuyPx: 20 });
+
+test("We buy line: prints when it fits after the box, and never changes the box", () => {
+  // 300 + 180 + 20 + 4 fits
+  assert.deepEqual(extras(300), { box: "qr", stock: true, snug: false, footer: true, weBuy: true });
+  // 350 + 180 + 4 fits, but not with 20 more: same box, no line
+  assert.deepEqual(extras(350), { box: "qr", stock: true, snug: false, footer: true, weBuy: false });
+  // the plain box leaves room the QR box didn't: 395 + 143 = 538, no room; 450 + 66 + 20 + 4 fits
+  assert.deepEqual(extras(395), { box: "plain", stock: true, snug: false, footer: true, weBuy: false });
+  assert.deepEqual(extras(450), { box: "small", stock: false, snug: false, footer: true, weBuy: true });
+});
+
+test("We buy line: still prints when there is no code", () => {
+  assert.deepEqual(extras(520), { box: "none", stock: false, snug: false, footer: true, weBuy: true });
+  assert.deepEqual(extras(530), { box: "none", stock: false, snug: false, footer: true, weBuy: false });
+  // an invoice with no code at all (venue switched off)
+  const none = { qrPx: 0, qrStockPx: 0, plainPx: 0, plainStockPx: 0, smallPx: 0 };
+  assert.equal(extras(300, none).weBuy, true);
+  assert.equal(planInvoiceExtras({ ...base, bodyPx: 300, weBuyPx: 0 }).weBuy, false);
 });

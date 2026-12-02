@@ -79,3 +79,27 @@ export function planCouponLayout(m: {
   if (!m.alabama && m.footerPx > 0 && fits(false, m.smallPx)) return { box: "small", stock: false, snug: false, footer: false };
   return { box: "none", stock: false, snug: false, footer: true };
 }
+
+/** Pure: the height of the box a layout prints (0 for no code). */
+export function couponBoxPx(
+  l: CouponLayout,
+  m: { qrPx: number; qrStockPx: number; plainPx: number; plainStockPx: number; snugSavesPx: number; smallPx: number }
+): number {
+  if (l.box === "qr") return m.qrPx + (l.stock ? m.qrStockPx : 0);
+  if (l.box === "plain") return m.plainPx - (l.snug ? m.snugSavesPx : 0) + (l.stock ? m.plainStockPx : 0);
+  return l.box === "small" ? m.smallPx : 0;
+}
+
+// Pure: the "We buy …" line has the lowest priority on the label. The coupon
+// is planned first, exactly as if the line weren't there; the line prints
+// only when it still fits in the room left after the box that was chosen
+// (or after the footer, when there's no code).
+export function planInvoiceExtras(
+  m: Parameters<typeof planCouponLayout>[0] & { /** 0 = this invoice has no "We buy" line. */ weBuyPx: number }
+): CouponLayout & { weBuy: boolean } {
+  const layout = planCouponLayout(m);
+  const body = (layout.footer ? m.bodyPx : Math.max(0, m.bodyPx - m.footerPx)) + couponBoxPx(layout, m);
+  // A code that fit can't have crossed onto another label, so the line is
+  // checked against the same label the body ends on.
+  return { ...layout, weBuy: m.weBuyPx > 0 && couponFits(body, m.weBuyPx, m.labelPx, SLACK_PX) };
+}

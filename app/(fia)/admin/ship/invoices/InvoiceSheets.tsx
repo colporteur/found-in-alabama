@@ -7,7 +7,7 @@
 // invoiced.
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { planCouponLayout, type CouponLayout } from "@/lib/shop/coupon-fit";
+import { planInvoiceExtras, type CouponLayout } from "@/lib/shop/coupon-fit";
 
 const PICK_ORDER_KEY = "fia.invoices.pickOrder";
 
@@ -44,6 +44,9 @@ export type InvoiceData = {
     /** QR code (SVG) to that shelf, with the code filled in. */
     qrSvg?: string | null;
   } | null;
+  /** "We buy old paper in bulk" + the page, for a package that is mostly
+   *  ephemera or mostly Alabama items; printed only when there's room. */
+  weBuy?: { text: string; url: string } | null;
   lines: Array<{ id: string; title: string; qty: number; price: number | null; img: string | null; sku: string | null }>;
 };
 
@@ -110,13 +113,20 @@ function Invoice({ inv, photos, onFit }: { inv: InvoiceData; photos: boolean; on
   const qrRef = useRef<HTMLDivElement>(null);
   const plainRef = useRef<HTMLDivElement>(null);
   const smallRef = useRef<HTMLDivElement>(null);
-  const [layout, setLayout] = useState<CouponLayout>({ box: hasQr ? "qr" : "plain", stock: true, snug: false, footer: true });
+  const weBuyRef = useRef<HTMLParagraphElement>(null);
+  const [layout, setLayout] = useState<CouponLayout & { weBuy: boolean }>({
+    box: inv.coupon ? (hasQr ? "qr" : "plain") : "none",
+    stock: true,
+    snug: false,
+    footer: true,
+    weBuy: false,
+  });
   const fits = layout.box !== "none";
   useEffect(() => {
     if (inv.coupon) onFit?.(inv.id, fits);
   }, [fits, inv.id, inv.coupon, onFit]);
   useLayoutEffect(() => {
-    if (!inv.coupon || !bodyRef.current) return;
+    if ((!inv.coupon && !inv.weBuy) || !bodyRef.current) return;
     const measure = () => {
       const label = LABEL_CONTENT_IN * 96;
       // Every candidate stays in the layout (the ones not chosen are absolute
@@ -137,7 +147,7 @@ function Invoice({ inv, photos, onFit }: { inv: InvoiceData; photos: boolean; on
       };
       const [qrPx, qrStockPx] = box(qrRef.current);
       const [plainPx, plainStockPx] = box(plainRef.current);
-      const next = planCouponLayout({
+      const next = planInvoiceExtras({
         bodyPx: body,
         footerPx: footerH,
         labelPx: label,
@@ -148,9 +158,12 @@ function Invoice({ inv, photos, onFit }: { inv: InvoiceData; photos: boolean; on
         plainStockPx,
         snugSavesPx: SNUG_SAVES_PX,
         smallPx: outer(smallRef.current),
+        weBuyPx: outer(weBuyRef.current),
       });
       setLayout((prev) =>
-        prev.box === next.box && prev.stock === next.stock && prev.snug === next.snug && prev.footer === next.footer ? prev : next
+        prev.box === next.box && prev.stock === next.stock && prev.snug === next.snug && prev.footer === next.footer && prev.weBuy === next.weBuy
+          ? prev
+          : next
       );
     };
     measure();
@@ -164,7 +177,7 @@ function Invoice({ inv, photos, onFit }: { inv: InvoiceData; photos: boolean; on
       imgs.forEach((i) => i.removeEventListener("load", measure));
       ro?.disconnect();
     };
-  }, [inv.coupon, inv.alabama, photos, prices]);
+  }, [inv.coupon, inv.weBuy, inv.alabama, photos, prices]);
 
   // The traditional box, with the QR code or (like the DYMO label) without.
   const bigBox = (kind: "qr" | "plain") => {
@@ -307,6 +320,11 @@ function Invoice({ inv, photos, onFit }: { inv: InvoiceData; photos: boolean; on
             : "Thank you for supporting our small businesses!"}
       </div>
       </div>
+      {inv.weBuy && (
+        <p ref={weBuyRef} className={`inv-webuy ${layout.weBuy ? "" : "inv-coupon-skip"}`}>
+          {inv.weBuy.text} · <b>{inv.weBuy.url}</b>
+        </p>
+      )}
       {inv.coupon && hasQr && bigBox("qr")}
       {inv.coupon && bigBox("plain")}
       {inv.coupon && (
@@ -326,6 +344,7 @@ function Invoice({ inv, photos, onFit }: { inv: InvoiceData; photos: boolean; on
           </a>
         </p>
       )}
+      {inv.weBuy && !layout.weBuy && <p className="no-print inv-coupon-note inv-note-quiet">No room for the &ldquo;{inv.weBuy.text}&rdquo; line.</p>}
       {inv.coupon &&
         fits &&
         (() => {
@@ -516,6 +535,9 @@ const INVOICE_CSS = `
   .inv-total { display: flex; justify-content: flex-end; align-items: baseline; gap: 8px; margin-top: 10px; padding-top: 7px; border-top: 1px solid #000; }
   .inv-total-label { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
   .inv-footer { margin-top: 12px; font-size: 10px; text-align: center; }
+  /* "We buy …" line under the footer; lowest priority on the label. */
+  .inv-webuy { margin: 6px 0 0; font-size: 10.5px; line-height: 1.25; text-align: center; break-inside: avoid; break-before: avoid; }
+  .inv-webuy b { font-weight: 800; }
   .inv-coupon { margin-top: 14px; padding: 8px 6px; border: 3px dashed #000; border-radius: 6px; text-align: center; break-inside: avoid; }
   .inv-coupon p { margin: 0; }
   .inv-coupon-head { font-size: 16px; font-weight: 800; letter-spacing: .02em; }
@@ -541,6 +563,7 @@ const INVOICE_CSS = `
   .inv-stock-skip { position: absolute; visibility: hidden; left: 0; right: 0; }
   .inv-coupon-skip { position: absolute; left: 0.15in; right: 0.15in; visibility: hidden; }
   .inv-coupon-note { margin: 8px 0 0; font-size: 11px; color: #b00020; text-align: center; }
+  .inv-note-quiet { color: #666; }
   @page { size: 4in 6in; margin: 0.15in; }
   @media print {
     html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; min-height: 0 !important; display: block !important; }
