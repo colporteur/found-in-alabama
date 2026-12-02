@@ -7,6 +7,7 @@ import { FIA_EMAIL } from "@/lib/business";
 import { BUY_ADDRESS } from "@/lib/buying/core";
 import { buyingOpen } from "@/lib/buying/offers";
 import { SellForm } from "@/components/buying/SellForm";
+import LinevilleMap from "@/components/buying/LinevilleMap";
 
 export const dynamic = "force-dynamic";
 
@@ -19,29 +20,25 @@ export const metadata: Metadata = {
 const categories = [
   "Alabama Items",
   "Alabama Interest",
-  "Auburn Items",
+  "Items from Any Alabama College, University, or School",
   "Collectibles",
-  "Books (local sellers)",
+  "Books",
+  "Local Cookbooks",
   "DVDs / CDs / Vinyl",
   "Video Games",
   "Vintage Photos",
-  "Electronics",
-  "Sports Equipment",
   "Matchbooks",
   "Pins / Pinbacks",
   "Political Items",
   "Military Items",
   "Vintage Toys",
   "Railroad Items",
-  "Barware",
   "NOS Items",
   "Scout Items",
   "Fraternal Items",
-  "Bottles",
   "Patches",
   "Jewelry",
   "Religious Items",
-  "Artwork",
   "License Plates",
   "Small Antiques",
 ];
@@ -177,6 +174,7 @@ export default async function WeBuyPage() {
         <h2 className="font-marker text-3xl md:text-4xl mb-6">
           Within about an hour of Lineville.
         </h2>
+        <div className="grid gap-10 md:grid-cols-[minmax(0,1fr)_18rem] md:items-start">
         <div className="max-w-prose space-y-4 text-brand-ink/85 leading-relaxed">
           <p>
             For significant collections and hauls I can drive up to an hour
@@ -193,6 +191,8 @@ export default async function WeBuyPage() {
             the package moving, and pay the rest once it arrives and I&apos;ve
             looked it over, within two business days of delivery.
           </p>
+        </div>
+        <LinevilleMap className="max-w-[18rem] mx-auto md:mx-0" />
         </div>
       </section>
 
