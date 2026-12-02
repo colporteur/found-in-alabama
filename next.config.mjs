@@ -1,5 +1,12 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Mistyped "We buy" addresses, on both sites (the destination keeps the
+  // host, so theephemeralstate.com/webuy lands on its own /we-buy).
+  async redirects() {
+    return [
+      { source: '/:slug(webuy|we_buy|webuys|we-buys|WeBuy|Webuy|WEBUY|We-Buy|WE-BUY)', destination: '/we-buy', permanent: false },
+    ];
+  },
   images: {
     remotePatterns: [
       { protocol: 'https', hostname: '**.ebayimg.com' },
