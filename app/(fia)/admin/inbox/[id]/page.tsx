@@ -5,6 +5,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getCase } from "@/lib/comms/cases";
+import { hasShelfItem, itemForCase } from "@/lib/comms/case-item";
 import { REPLY_MAX, feedbackWindow, isStandardEnvelope, noticeLink } from "@/lib/comms/ebay-core";
 import { trackingUrl } from "@/lib/tes/pirate-ship";
 import { CaseControls, CopyAndOpen, CopyButton, DeskStatus, OfferPanel } from "./CaseControls";
@@ -44,6 +45,9 @@ export default async function CasePage({ params }: { params: { id: string } }) {
   const detail = await getCase(params.id);
   if (!detail) notFound();
   const { c, messages, orders, buyerOrderCount, buyerCaseCount, listing } = detail;
+  // Which bin the item is in, so it can be pulled without a trip to Nifty.
+  const item = hasShelfItem(c) ? await itemForCase(c) : null;
+  const HOW: Record<string, string> = { listing: "from the listing", title: "matched by title", "title start": "matched by the start of the title" };
   const isBuyerThread = c.venue === "ebay" && c.kind === "message";
   // Mail to the shops' own addresses (COMMS-6e): answered from Todd's mail app.
   const isSiteMail = c.venue === "fia" || c.venue === "tes";
@@ -78,8 +82,18 @@ export default async function CasePage({ params }: { params: { id: string } }) {
           <span className="ml-2 text-xs px-2 py-0.5 rounded-full border border-brand-ink/20 font-normal">{STATE_LABEL[c.state] ?? c.state}</span>
         </h1>
         {c.title && <p className="text-sm">{c.title}</p>}
+        {item?.bin && (
+          <p className="text-sm mt-1 flex flex-wrap items-center gap-2">
+            <span className="px-2 py-0.5 rounded border border-brand-ink bg-brand-ink text-white font-medium">Bin {item.bin}</span>
+            <CopyButton text={item.bin} />
+            <span className="text-brand-ink/60">{HOW[item.how]}{item.how !== "listing" && item.title ? `: ${item.title}` : ""}</span>
+          </p>
+        )}
+        {item && !item.bin && item.maybe.length > 0 && (
+          <p className="text-sm mt-1 text-brand-ink/70">Bin: one of {item.maybe.join(", ")} — more than one item starts with this title.</p>
+        )}
         <div className="flex flex-wrap gap-3 text-sm mt-1">
-          {c.refId && c.refType === "listing" && (
+          {c.venue === "ebay" && c.refId && c.refType === "listing" && (
             <a href={`https://www.ebay.com/itm/${encodeURIComponent(c.refId)}`} target="_blank" rel="noreferrer" className="underline">Listing {c.refId}</a>
           )}
           {c.kind === "ebay_notice" && noticeLink(c.title) && (
@@ -141,7 +155,7 @@ export default async function CasePage({ params }: { params: { id: string } }) {
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={listing.imageUrl} alt={listing.title ?? "Listing photo"} className="w-full max-h-[70vh] object-contain rounded border border-brand-ink/10 bg-white" />
           </a>
-          {listing.sku && <p className="text-xs text-brand-ink/60 mt-1">Bin {listing.sku}</p>}
+          {listing.sku && listing.sku !== item?.bin && <p className="text-xs text-brand-ink/60 mt-1">Bin {listing.sku}</p>}
           {listing.images.length > 0 && (
             <div className="flex gap-2 overflow-x-auto mt-2">
               {listing.images.map((u) => (
