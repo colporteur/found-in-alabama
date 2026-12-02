@@ -9,6 +9,7 @@ import { replyProblem, isStandardEnvelope } from "@/lib/comms/ebay-core";
 import { queueReply } from "@/lib/comms/actions";
 import { isSendVenue } from "@/lib/comms/ext-core";
 import { SIZE_ESTIMATE, VOICE, WHERE_IS_IT, labelType, shipSummary } from "@/lib/comms/guidance";
+import { hasShelfItem, itemForCase } from "@/lib/comms/case-item";
 import { htmlToText } from "@/lib/sales/parse";
 import { trackingUrl } from "@/lib/tes/pirate-ship";
 import { argEnum, argNum, argStr, rawContent, type ToolDef } from "./protocol";
@@ -92,6 +93,7 @@ export function inboxTools(who: string): ToolDef[] {
         const d = await getCase(caseId(a));
         if (!d) throw new Error("No such case.");
         const { c, messages, orders, listing, buyerOrderCount, buyerCaseCount } = d;
+        const item = hasShelfItem(c) ? await itemForCase(c) : null;
         const data = {
           case_id: c.id,
           venue: c.venue,
@@ -122,6 +124,8 @@ export function inboxTools(who: string): ToolDef[] {
                 : trackingUrl(o.trackingNumber, o.carrier)
               : null,
           })),
+          // The bin the item is stored in, when the registry can tell (by listing, else by title).
+          item_bin: item ? { bin: item.bin, possible_bins: item.maybe, found_by: item.how, registry_title: item.title } : null,
           listing: listing
             ? { item_id: listing.itemId, title: listing.title, bin: listing.sku, description: listing.description ? htmlToText(listing.description).slice(0, 4000) : null, photo_count: listing.images.length + (listing.imageUrl ? 1 : 0) }
             : null,
