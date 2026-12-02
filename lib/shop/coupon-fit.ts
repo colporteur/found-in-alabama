@@ -19,7 +19,8 @@ export type CouponLayout = {
   stock: boolean;
   /** Plain box only: tighter spacing above and inside the box. */
   snug: boolean;
-  /** Print the "Thank you for supporting …" footer. */
+  /** Print the "Thank you for supporting …" footer: only when no code
+   *  prints (every coupon box says "Thank you!" itself). */
   footer: boolean;
 };
 
@@ -33,10 +34,9 @@ const SLACK_PX = 4;
 //      stock line and tighter spacing, then without the stock line;
 //   3. the small box (no QR code, no stock line);
 //   4. no code (the DYMO label covers it).
-// On Alabama invoices each of these is tried with the thank-you footer and
-// then without it (the Alabama Neighbor box already thanks them), so the
-// footer goes before the box gets any smaller. Other invoices keep the footer
-// unless dropping it is the only way to print a code at all.
+// Every box opens with "Thank you!", so the thank-you footer never prints
+// with a code: boxes are fitted in the room after the body WITHOUT the
+// footer. The footer prints only when no code does.
 // Heights are in px. `bodyPx` is the invoice body WITH the footer. A box
 // height of 0 means that box isn't available (no QR code is set up, so the
 // traditional box is already the plain one).
@@ -44,7 +44,6 @@ export function planCouponLayout(m: {
   bodyPx: number;
   footerPx: number;
   labelPx: number;
-  alabama: boolean;
   /** The QR box without its stock line, and the stock line's extra height. */
   qrPx: number;
   qrStockPx: number;
@@ -55,11 +54,9 @@ export function planCouponLayout(m: {
   snugSavesPx: number;
   smallPx: number;
 }): CouponLayout {
-  const footers = m.alabama && m.footerPx > 0 ? [true, false] : [true];
-  const fits = (footer: boolean, px: number) =>
-    px > 0 && couponFits(footer ? m.bodyPx : Math.max(0, m.bodyPx - m.footerPx), px, m.labelPx, SLACK_PX);
+  const fits = (px: number) => px > 0 && couponFits(Math.max(0, m.bodyPx - m.footerPx), px, m.labelPx, SLACK_PX);
 
-  // Best box first; within a box, with the footer and then (Alabama) without.
+  // Best box first.
   const snugPx = m.plainPx - m.snugSavesPx;
   const tiers: Array<[boolean, number, Omit<CouponLayout, "footer">]> = [
     [m.qrPx > 0 && m.qrStockPx > 0, m.qrPx + m.qrStockPx, { box: "qr", stock: true, snug: false }],
@@ -70,13 +67,7 @@ export function planCouponLayout(m: {
     [m.plainPx > 0, snugPx, { box: "plain", stock: false, snug: true }],
     [m.smallPx > 0, m.smallPx, { box: "small", stock: false, snug: false }],
   ];
-  for (const [available, px, layout] of tiers) {
-    if (!available) continue;
-    for (const footer of footers) if (fits(footer, px)) return { ...layout, footer };
-  }
-  // Last resort on other invoices: the code is worth more than the thank-you
-  // line, so the footer goes rather than the code.
-  if (!m.alabama && m.footerPx > 0 && fits(false, m.smallPx)) return { box: "small", stock: false, snug: false, footer: false };
+  for (const [available, px, layout] of tiers) if (available && fits(px)) return { ...layout, footer: false };
   return { box: "none", stock: false, snug: false, footer: true };
 }
 
