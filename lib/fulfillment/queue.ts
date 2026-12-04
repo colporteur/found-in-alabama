@@ -33,6 +33,10 @@ async function exec(q: ReturnType<typeof sql>): Promise<number> {
   return res.rowCount ?? 0;
 }
 
+/** ship_orders.note on a package Todd sent back to "to pick": the sync leaves
+ *  it there (a cancellation still goes through) until he marks it shipped. */
+const REOPENED = "reopened";
+
 export type FulfillmentSettings = {
   /** Sales before this day (America/Chicago) never enter the queue. */
   startDate: string | null;
@@ -198,7 +202,8 @@ export async function syncShipQueue(): Promise<SyncResult> {
             WHEN o.order_key LIKE 'stripe:%' THEN substr(o.order_key, 8)
             WHEN o.order_key LIKE 'hip:%' THEN (SELECT h.tes_order_id::text FROM hip_sales h WHERE h.hip_sale_id::text = substr(o.order_key, 5))
           END
-      AND (t.shipped_at IS NOT NULL OR t.status IN ('refunded', 'canceled', 'cancelled'))`);
+      AND (t.status IN ('refunded', 'canceled', 'cancelled')
+           OR (t.shipped_at IS NOT NULL AND o.note IS DISTINCT FROM ${REOPENED}))`);
 
   // eBay-order lines the registry didn't know at first: tie them up now
   // (bin, photo, and the item's cost basis for the books).
@@ -293,13 +298,14 @@ async function upsertEbayOrder(o: EbayOrder): Promise<void> {
   if (!row) return;
   const orderId = String(row.id);
 
-  // eBay's status wins for shipped / cancelled.
+  // eBay's status wins for shipped / cancelled — except that a package Todd
+  // sent back to "to pick" stays there until he marks it shipped himself.
   if (o.cancelled) {
     await exec(sql`UPDATE ship_orders SET status = 'cancelled', updated_at = now(), updated_by = 'ebay'
       WHERE id = ${orderId}::uuid AND status IN ('to_pick', 'packed')`);
   } else if (o.fulfillmentStatus === "FULFILLED") {
     await exec(sql`UPDATE ship_orders SET status = 'shipped', shipped_at = COALESCE(shipped_at, now()), updated_at = now(), updated_by = 'ebay'
-      WHERE id = ${orderId}::uuid AND status IN ('to_pick', 'packed')`);
+      WHERE id = ${orderId}::uuid AND status IN ('to_pick', 'packed') AND note IS DISTINCT FROM ${REOPENED}`);
   }
 
   for (const l of o.lines) {
@@ -568,10 +574,14 @@ export async function applyShipAction(ids: string[], action: ShipAction, who: st
       return exec(sql`UPDATE ship_orders SET status = 'packed', packed_at = now(), updated_at = now(), updated_by = ${who}
         WHERE id = ANY(${idList}) AND status = 'to_pick'`);
     case "shipped":
-      return exec(sql`UPDATE ship_orders SET status = 'shipped', shipped_at = now(), updated_at = now(), updated_by = ${who}
+      return exec(sql`UPDATE ship_orders SET status = 'shipped', shipped_at = now(), updated_at = now(), updated_by = ${who},
+          note = NULLIF(note, ${REOPENED})
         WHERE id = ANY(${idList}) AND status IN ('to_pick', 'packed')`);
     case "reopen":
-      return exec(sql`UPDATE ship_orders SET status = 'to_pick', packed_at = NULL, shipped_at = NULL, updated_at = now(), updated_by = ${who}
+      // The note keeps the next sync from marking it shipped again because
+      // the marketplace says so (eBay: label bought; website: shipped there).
+      return exec(sql`UPDATE ship_orders SET status = 'to_pick', packed_at = NULL, shipped_at = NULL, updated_at = now(), updated_by = ${who},
+          note = ${REOPENED}
         WHERE id = ANY(${idList}) AND status <> 'to_pick'`);
     case "cancel":
       return exec(sql`UPDATE ship_orders SET status = 'cancelled', updated_at = now(), updated_by = ${who}
