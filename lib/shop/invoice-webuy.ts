@@ -1,7 +1,7 @@
-// The "We buy …" line on an invoice: a package that is mostly ephemera
-// points at theephemeralstate.com/we-buy (bulk old paper); a package that is
-// mostly items from Alabama-flagged store categories points at
-// foundinalabama.com/we-buy. Everything else gets no line. The line has the
+// The "We buy …" line on an invoice: a package with ephemera in it points
+// at theephemeralstate.com/we-buy (bulk old paper); a package with an item
+// from an Alabama-flagged store category, or going to an Alabama address,
+// points at foundinalabama.com/we-buy. Everything else gets no line. The line has the
 // lowest priority on the label (lib/shop/coupon-fit.ts) and is left off
 // while that site's buying switch is off.
 
@@ -34,15 +34,27 @@ export function flaggedSet(cats: Array<{ categoryId: string; parentCategoryId: s
   return out;
 }
 
-/** Pure: which page a package points at. "Mostly" = more than half of the
- *  lines whose store categories are known. Alabama is checked first: an
- *  Alabama postcard is an Alabama item, and that page links on to the
- *  paper one. */
-export function pickWeBuy(lines: PitchLine[], tesSet: Set<string>, alabamaSet: Set<string>): Site | null {
-  const known = lines.filter((l) => l.cats.length);
-  if (!known.length) return null;
-  const most = (set: Set<string>) => known.filter((l) => l.cats.some((c) => set.has(c))).length * 2 > known.length;
-  return most(alabamaSet) ? "fia" : most(tesSet) ? "tes" : null;
+/** Pure: which page a package points at. Checked in this order:
+ *   1. any item in an Alabama-flagged category, or an Alabama shelf Todd
+ *      picked for the coupon → the Alabama page (an Alabama postcard is an
+ *      Alabama item, and that page links on to the paper one);
+ *   2. any item in an Ephemeral State category, or a coupon that pitches
+ *      theephemeralstate.com (a TES shelf or search Todd picked, a TES
+ *      website order) → the paper page;
+ *   3. an Alabama ship-to address → the Alabama page;
+ *   4. otherwise no line.
+ *  The coupon's pitch matters because a sold item whose eBay listing has
+ *  left the mirror has no known categories of its own. */
+export function pickWeBuy(
+  lines: PitchLine[],
+  tesSet: Set<string>,
+  alabamaSet: Set<string>,
+  pitch?: { site: Site; cat: string | null; alabamaAddress?: boolean }
+): Site | null {
+  const any = (set: Set<string>) => lines.some((l) => l.cats.some((c) => set.has(c)));
+  if (any(alabamaSet) || (pitch?.cat && alabamaSet.has(pitch.cat))) return "fia";
+  if (any(tesSet) || pitch?.site === "tes" || (pitch?.cat && tesSet.has(pitch.cat))) return "tes";
+  return pitch?.alabamaAddress ? "fia" : null;
 }
 
 /** Store categories flagged Alabama, with everything under them. */

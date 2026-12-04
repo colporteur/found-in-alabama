@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { flaggedSet, pickWeBuy } from "./invoice-webuy";
 
-const tes = new Set(["postcards", "trade-cards"]);
+const tes = new Set(["postcards", "trade-cards", "indiana"]);
 const al = flaggedSet([
   { categoryId: "alabama", parentCategoryId: null, flagged: true },
   { categoryId: "al-football", parentCategoryId: "alabama", flagged: false },
@@ -15,21 +15,34 @@ test("flaggedSet: a flagged category brings its subcategories", () => {
   assert.deepEqual([...al].sort(), ["al-football", "alabama"]);
 });
 
-test("pickWeBuy: mostly ephemera points at TES", () => {
+test("any ephemera item points at TES", () => {
   assert.equal(pickWeBuy([line("postcards")], tes, al), "tes");
-  assert.equal(pickWeBuy([line("postcards"), line("trade-cards"), line("clothing")], tes, al), "tes");
+  assert.equal(pickWeBuy([line("postcards"), line("clothing"), line("clothing")], tes, al), "tes");
 });
 
-test("pickWeBuy: mostly Alabama points at FIA, and wins over ephemera", () => {
+test("any Alabama item points at FIA, and wins over ephemera", () => {
   assert.equal(pickWeBuy([line("al-football")], tes, al), "fia");
   assert.equal(pickWeBuy([line("postcards", "alabama")], tes, al), "fia");
+  assert.equal(pickWeBuy([line("postcards"), line("clothing"), line("al-football")], tes, al), "fia");
 });
 
-test("pickWeBuy: half or less, or unknown categories, gets no line", () => {
-  assert.equal(pickWeBuy([line("postcards"), line("clothing")], tes, al), null);
+test("unknown categories: the coupon's pitch decides", () => {
+  // the Depop postcard whose eBay listing had left the mirror; Todd picked the Indiana shelf
+  assert.equal(pickWeBuy([line()], tes, al, { site: "tes", cat: "indiana" }), "tes");
+  assert.equal(pickWeBuy([], tes, al, { site: "tes", cat: null }), "tes");
+  // "fia:<id>" pick of a TES shelf pitches FIA but is still paper
+  assert.equal(pickWeBuy([line()], tes, al, { site: "fia", cat: "postcards" }), "tes");
+  assert.equal(pickWeBuy([line()], tes, al, { site: "fia", cat: "al-football" }), "fia");
+  assert.equal(pickWeBuy([line()], tes, al, { site: "fia", cat: null }), null);
+});
+
+test("an Alabama address gets the Alabama line when nothing else matched", () => {
+  assert.equal(pickWeBuy([line("clothing")], tes, al, { site: "fia", cat: "clothing", alabamaAddress: true }), "fia");
+  // ephemera to an Alabama address is still paper
+  assert.equal(pickWeBuy([line("postcards")], tes, al, { site: "fia", cat: "postcards", alabamaAddress: true }), "tes");
+});
+
+test("nothing matched: no line", () => {
   assert.equal(pickWeBuy([line("clothing")], tes, al), null);
-  assert.equal(pickWeBuy([line()], tes, al), null);
   assert.equal(pickWeBuy([], tes, al), null);
-  // lines with no known category don't count against the rest
-  assert.equal(pickWeBuy([line("postcards"), line()], tes, al), "tes");
 });

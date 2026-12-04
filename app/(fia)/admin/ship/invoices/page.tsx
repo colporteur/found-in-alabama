@@ -68,14 +68,18 @@ export default async function InvoicesPage({ searchParams }: { searchParams: { i
   // Automatic, unless Todd picked a shelf or search for the package on the
   // Ship page (shared with the DYMO coupon labels: lib/shop/invoice-plan.ts).
   const { ctx, lineCats, picked, searchCounts } = await planInvoicePitches(orders, alabama);
-  // The "We buy …" line: by what's in the package, and only while that
-  // site's buying switch is on.
+  // The "We buy …" line: by what's in the package, then the coupon's pitch,
+  // then an Alabama address; only while that site's buying switch is on.
   const [alabamaCats, buying] = await Promise.all([
     ctx ? alabamaCategorySet().catch(() => new Set<string>()) : new Set<string>(),
     buyingReady().then((ok) => (ok ? getBuySettings() : null)).catch(() => null),
   ]);
   const weBuyFor = (id: string) => {
-    const site = ctx && buying ? pickWeBuy(lineCats.get(id) ?? [], ctx.tesSet, alabamaCats) : null;
+    const pitch = picked.get(id);
+    const site =
+      ctx && buying
+        ? pickWeBuy(lineCats.get(id) ?? [], ctx.tesSet, alabamaCats, pitch && { site: pitch.site, cat: pitch.cat, alabamaAddress: alabama.has(id) })
+        : null;
     return site && buying?.[site].on ? { text: WE_BUY[site].text, url: WE_BUY[site].url } : null;
   };
   const codes = await codesForOrders(orders.map((o) => ({ id: o.id, venue: o.venue, site: picked.get(o.id)!.site }))).catch((err) => {
