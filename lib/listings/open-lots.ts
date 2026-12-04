@@ -60,6 +60,9 @@ export async function keepLotOpen(id: string, who: string): Promise<void> {
 export async function closeLot(id: string): Promise<{ status: string }> {
   const { d, meta } = await loadLot(id);
   if (String(d.status) !== OPEN_STATUS) throw new Error("This lot isn't open.");
+  // A listed lot reopened to add a piece (lib/listings/reopen.ts): closing
+  // it puts the draft back to "published", untouched.
+  if (meta.reopen) return (await import("./reopen")).cancelReopen(id);
   const prev = (meta.lotOpen as LotOpenMeta | undefined)?.prevStatus;
   const status = prev && OPENABLE.includes(prev) ? prev : d.title ? "review" : "ready";
   await db.execute(sql`
@@ -176,7 +179,10 @@ export async function addToLot(
   const hint = `Lot of ${n}: ${newLot.parts.map((p) => p.title ?? "item").join(" + ")}`.slice(0, 300);
   const note =
     `${addedParts.length} piece${addedParts.length === 1 ? " was" : "s were"} added to this open lot (${addedParts.map((p) => p.title ?? "item").join("; ")}). ` +
-    `Rewrite the whole listing for all ${n} pieces — title, description (each piece in turn), item specifics and a price for the lot.`;
+    `Rewrite the whole listing for all ${n} pieces — title, description (each piece in turn), item specifics and a price for the lot.` +
+    (meta.reopen
+      ? ` This lot is ALREADY LISTED: Todd reopened it to add what he left out. When he approves your rewrite, the same live listing is updated on every venue (it is not a new listing), so keep what was right about it and its bin, and re-price for the whole lot.`
+      : "");
   const nextMeta = { ...meta, lot: newLot };
   delete (nextMeta as Record<string, unknown>).lotOpen;
   await db.execute(sql`

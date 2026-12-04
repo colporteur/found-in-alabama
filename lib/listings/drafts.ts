@@ -349,9 +349,12 @@ export async function setDraftStatus(
   action: "discard" | "restore",
   who: string
 ): Promise<{ ok: boolean; error?: string }> {
-  const [d] = await rows(sql`SELECT status, registry_item_id FROM listing_drafts WHERE id = ${id}`);
+  const [d] = await rows(sql`SELECT status, registry_item_id, (ai_meta ? 'reopen') AS reopened FROM listing_drafts WHERE id = ${id}`);
   if (!d) return { ok: false, error: "Draft not found" };
   if (action === "discard") {
+    // A listed lot reopened to add a piece is still live everywhere.
+    if (d.reopened === true)
+      return { ok: false, error: "This listing is live (reopened to add a piece). Approve the rewrite, or cancel the reopen on its page." };
     if (String(d.status) === "approved") return { ok: false, error: "Already approved — un-approve it first" };
     // A published draft is only a record of the live listing: removing it
     // from the queue hides the card and touches nothing on any venue.

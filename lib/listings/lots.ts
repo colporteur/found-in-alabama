@@ -290,6 +290,8 @@ export async function splitLot(lotId: string): Promise<{ restored: number }> {
   if (!d) throw new Error("No such draft");
   const lot = ((d.ai_meta ?? {}) as Record<string, unknown>).lot as LotMeta | undefined;
   if (!lot?.parts?.length) throw new Error("This draft isn't a lot.");
+  if (((d.ai_meta ?? {}) as Record<string, unknown>).reopen)
+    throw new Error("This lot is live on the marketplaces (reopened to add a piece), so it can't be split here.");
   if (!["ready", "review", "sent_back", CLAUDE_STATUS, "lot_open"].includes(String(d.status)))
     throw new Error(`A lot can only be split before it's approved (this one is "${String(d.status).replace("_", " ")}").`);
 
