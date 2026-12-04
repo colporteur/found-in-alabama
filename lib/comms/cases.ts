@@ -39,6 +39,19 @@ export type CaseSort = (typeof CASE_SORTS)[number];
 export const CASE_KINDS = ["all", "buyers", "offers", "ebay", "buying"] as const;
 export type CaseKindFilter = (typeof CASE_KINDS)[number];
 
+/** Marketplaces whose conversations and offers are answered on their own site. */
+const ANSWERED_THERE = new Set(["depop", "poshmark", "mercari", "whatnot", "hip", "etsy"]);
+
+/**
+ * The link for a list row's "Open on …" button: only for a buyer's
+ * conversation or offer on a marketplace with no reply from the portal, and
+ * only a plain https address (the value came from a marketplace page or email).
+ */
+export function venueLink(venue: string, kind: string, url: unknown): string | null {
+  if (!ANSWERED_THERE.has(venue) || !["offer", "message", "comment"].includes(kind)) return null;
+  return typeof url === "string" && /^https:\/\/[^\s<>"']+$/.test(url) ? url : null;
+}
+
 export type CaseListRow = {
   id: string;
   venue: string;
@@ -52,6 +65,8 @@ export type CaseListRow = {
   lastMessageAt: string | null;
   dueAt: string | null;
   thumbUrl: string | null;
+  /** The marketplace's own page for this conversation or offer, where it has to be answered there. */
+  openUrl: string | null;
 };
 
 const ORDER_BY: Record<CaseSort, string> = {
@@ -82,7 +97,7 @@ export async function listCases(
   const [listRes, countRes, buyRes] = await Promise.all([
     db.execute(sql`
       SELECT c.id, c.venue, c.kind, c.state, c.buyer_username, c.title, c.preview, c.ref_id,
-             c.last_inbound_at, c.last_message_at, c.due_at,
+             c.last_inbound_at, c.last_message_at, c.due_at, c.open_url,
              CASE WHEN c.kind = 'buy_offer' THEN ${buyThumb} ELSE l.primary_image_url END AS thumb_url
       FROM comms_cases c
       LEFT JOIN ebay_listings l ON c.venue = 'ebay' AND l.item_id = c.ref_id
@@ -111,6 +126,7 @@ export async function listCases(
     lastMessageAt: iso(r.last_message_at),
     dueAt: iso(r.due_at),
     thumbUrl: (r.thumb_url as string) ?? null,
+    openUrl: venueLink(String(r.venue), String(r.kind), r.open_url),
   }));
   return { cases, counts, buyingWaiting };
 }
