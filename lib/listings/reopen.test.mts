@@ -12,6 +12,12 @@ test("a reopen request names its draft by id, Nifty id or the private-notes pref
   assert.equal(parseReopenRef({ draftPrefix: "df5163%" }), null);
   assert.equal(parseReopenRef({ draftPrefix: "df51" }), null);
   assert.equal(parseReopenRef({}), null);
+  // A row whose private notes lost the FIA id: by title (spaces tidied) and bin.
+  assert.deepEqual(parseReopenRef({ title: "  Lot of 6 Home Depot  Atlanta 1996 Pins ", sku: "NA352" }), { title: "Lot of 6 Home Depot Atlanta 1996 Pins", sku: "NA352" });
+  assert.deepEqual(parseReopenRef({ draftPrefix: "", title: "Lot of 6 Home Depot pins" }), { title: "Lot of 6 Home Depot pins", sku: null });
+  assert.equal(parseReopenRef({ title: "Lot" }), null);
+  // The id wins when the row has one.
+  assert.deepEqual(parseReopenRef({ draftPrefix: "df516316", title: "Lot of 6 Home Depot pins" }), { prefix: "df516316" });
 });
 
 test("a draft is 'reopened' only while it carries the Nifty item to edit", () => {
