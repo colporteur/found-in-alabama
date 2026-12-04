@@ -23,6 +23,7 @@ export function LotPanel({
   additions = [],
   fit = null,
   canFit = false,
+  reopened = false,
 }: {
   id: string;
   parts: Part[];
@@ -36,6 +37,8 @@ export function LotPanel({
   /** "Fit to 24" (lib/listings/photo-fit.ts). */
   fit?: { soloOnly: boolean; text: string; dropped: number[]; error: string | null; backs?: "one" | "all" | null; backsKeep?: number[]; backsText?: string; pieces?: number } | null;
   canFit?: boolean;
+  /** A LISTED lot reopened to add a piece (lib/listings/reopen.ts). */
+  reopened?: boolean;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -92,9 +95,24 @@ export function LotPanel({
     <div className="mb-6 rounded-lg border-2 border-purple-700 bg-purple-50 p-4 text-sm">
       <p className="font-bold text-purple-900">
         <span className="mr-2 rounded bg-purple-700 px-1.5 py-0.5 text-white">LOT of {parts.length}</span>
-        Claude combined these drafts into one listing — give it a careful look.
+        {reopened ? "This listing is live — reopened to add a piece." : "Claude combined these drafts into one listing — give it a careful look."}
       </p>
-      {open && (
+      {open && reopened && (
+        <div className="mt-3 rounded border-2 border-teal-700 bg-teal-50 p-3 text-teal-900">
+          <p className="font-bold">
+            <span className="mr-2 rounded bg-teal-700 px-1.5 py-0.5 text-white">REOPENED</span>
+            Still listed everywhere, exactly as it was.
+          </p>
+          <p className="mt-1">
+            Add the piece you left out below. Claude rewrites the listing for every piece; when you approve it, the extension updates this same
+            listing through Nifty on every venue. Nothing is delisted.
+          </p>
+          <button type="button" onClick={() => post({ action: "close" })} disabled={busy} className="mt-2 rounded border border-teal-700 px-3 py-1.5 hover:bg-teal-100 disabled:opacity-50">
+            Cancel (leave the listing as it is)
+          </button>
+        </div>
+      )}
+      {open && !reopened && (
         <div className="mt-3 rounded border-2 border-teal-700 bg-teal-50 p-3 text-teal-900">
           <p className="font-bold">
             <span className="mr-2 rounded bg-teal-700 px-1.5 py-0.5 text-white">OPEN LOT</span>

@@ -19,6 +19,8 @@ import { photoFitOf } from "@/lib/listings/photo-fit";
 import { AddPhotos } from "./AddPhotos";
 import { AddToPool } from "../pool/AddToPool";
 import { AddToOpenLot } from "./AddToOpenLot";
+import { AddPieceToLot } from "./AddPieceToLot";
+import { reopenOf } from "@/lib/listings/reopen";
 import { openLots } from "@/lib/listings/open-lots";
 import { poolReady } from "@/lib/listings/pool";
 import { db } from "@/db";
@@ -101,14 +103,17 @@ export default async function DraftPage({ params }: { params: { id: string } }) 
             }
           | undefined;
         const since = (d.aiMeta?.lotOpen as { since?: string } | undefined)?.since ?? null;
+        const reopened = !!reopenOf(d.aiMeta);
         return lot?.parts?.length ? (
+          <>
           <LotPanel
+            reopened={reopened}
             id={d.id}
             parts={lot.parts}
             reason={lot.reason ?? null}
             fromPool={!!lot.poolGroupId}
-            canSplit={["ready", "review", "sent_back", "with_claude", "lot_open"].includes(d.status)}
-            canOpen={["ready", "review", "sent_back", "with_claude"].includes(d.status)}
+            canSplit={!reopened && ["ready", "review", "sent_back", "with_claude", "lot_open"].includes(d.status)}
+            canOpen={!reopened && ["ready", "review", "sent_back", "with_claude"].includes(d.status)}
             open={d.status === "lot_open" ? { since, days: since ? Math.floor((Date.now() - new Date(since).getTime()) / 86_400_000) : 0 } : null}
             additions={lot.additions ?? []}
             fit={(() => {
@@ -117,6 +122,8 @@ export default async function DraftPage({ params }: { params: { id: string } }) 
             })()}
             canFit={ROTATABLE.includes(d.status)}
           />
+          {d.status === "lot_open" && <AddPieceToLot lotId={d.id} bin={d.binSku ?? null} pieces={lot.parts.length} live={reopened} />}
+          </>
         ) : null;
       })()}
       {(() => {
@@ -263,6 +270,12 @@ export default async function DraftPage({ params }: { params: { id: string } }) 
       {(d.niftyItemId || d.niftyError) && (
         <div className="bg-white border border-brand-ink/15 rounded-lg p-4 mb-8 text-sm space-y-1">
           <h2 className="text-xs uppercase tracking-wider text-brand-earth mb-1">Nifty</h2>
+          {d.niftyItemId && reopenOf(d.aiMeta) && (
+            <p className="font-medium text-teal-900">
+              Reopened to add a piece. {d.status === "approved" ? "Approved: the extension is updating" : "When you approve the rewrite, the extension updates"} this
+              same Nifty item, and Nifty updates the listing on every venue (a Nifty tab must be open).
+            </p>
+          )}
           {d.niftyItemId && (
             <p>
               Saved as a Nifty draft{d.niftySentAt && <> on {new Date(d.niftySentAt).toLocaleString("en-US")}</>}:{" "}

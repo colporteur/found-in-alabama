@@ -128,6 +128,9 @@ export type NiftyQueueItem = {
   weightOz: number | null;
   weightSource: "given" | "assumed" | null;
   shippingProfile: string | null;
+  /** A listed lot reopened to add a piece (lib/listings/reopen.ts): edit THIS
+   *  Nifty item in place instead of making a new one. */
+  editNiftyId?: string;
 };
 
 /** Pure: Depop counts every "#…" in a description as a hashtag and refuses
@@ -169,6 +172,24 @@ export async function niftyQueue(limit = 300): Promise<NiftyQueueItem[]> {
     ORDER BY d.approved_at NULLS LAST, d.created_at
     LIMIT ${limit}`);
   return found.map((d) => queueItemFromRow(d, templates));
+}
+
+/** Approved rewrites of reopened listings (lib/listings/reopen.ts): each one
+ *  edits its existing Nifty item. Only extensions that ask for them get them
+ *  (an older extension would make a second listing). */
+export async function niftyEditQueue(limit = 50): Promise<NiftyQueueItem[]> {
+  const templates = await niftyTemplates();
+  const found = await rows(sql`
+    SELECT d.*, (SELECT json_agg(p.url ORDER BY p.position) FROM draft_photos p
+                 WHERE p.draft_id = d.id AND p.uploaded_at IS NOT NULL) AS photo_urls,
+           (SELECT COALESCE(r.haul_post_slug, ha.post_slug) FROM registry_items r
+              LEFT JOIN acquisitions ha ON ha.id = r.acquisition_id
+             WHERE r.id = d.registry_item_id) AS haul_slug
+    FROM listing_drafts d
+    WHERE d.status = 'approved' AND d.nifty_item_id IS NOT NULL AND d.ai_meta ? 'reopen'
+    ORDER BY d.approved_at NULLS LAST, d.created_at
+    LIMIT ${limit}`);
+  return found.map((d) => ({ ...queueItemFromRow(d, templates), editNiftyId: String(d.nifty_item_id) }));
 }
 
 /** One draft in the same shape (for direct eBay publishing, Phase 3e). */
