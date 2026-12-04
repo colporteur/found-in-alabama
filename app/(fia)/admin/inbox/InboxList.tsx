@@ -21,6 +21,8 @@ function left(v: string): string {
   return mins < 60 ? `${mins}m left` : `${Math.round(mins / 60)}h left`;
 }
 
+const VENUE: Record<string, string> = { depop: "Depop", poshmark: "Poshmark", mercari: "Mercari", whatnot: "Whatnot", hip: "HipPostcard", etsy: "Etsy" };
+
 const MOVES: { state: string; label: string }[] = [
   { state: "resolved", label: "Resolved" },
   { state: "waiting", label: "Waiting" },
@@ -111,6 +113,12 @@ export function InboxList({ cases, tab }: { cases: CaseListRow[]; tab: string })
                 {c.preview && <span className="block text-sm text-brand-ink/60 truncate">{c.preview}</span>}
               </span>
             </Link>
+            {c.openUrl && (
+              // Answered on the marketplace: straight there in a new tab, the inbox stays open here.
+              <a href={c.openUrl} target="_blank" rel="noreferrer" title={`Open on ${VENUE[c.venue] ?? c.venue} in a new tab`} className="flex items-center shrink-0 my-3 mr-3 px-3 rounded border border-brand-ink/20 hover:border-brand-ink/50 text-sm whitespace-nowrap">
+                <span className="hidden sm:inline">Open on {VENUE[c.venue] ?? c.venue}&nbsp;</span>↗
+              </a>
+            )}
           </li>
         ))}
       </ul>
