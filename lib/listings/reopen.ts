@@ -44,34 +44,47 @@ export function reopenOf(meta: unknown): ReopenMeta | null {
 
 /** Pure: which draft a reference points at. `prefix` is the "FIA 1a2b3c4d"
  *  the Nifty private notes carry (the first 8 characters of the draft id). */
-export function parseReopenRef(b: { draftId?: unknown; draftPrefix?: unknown; niftyId?: unknown }): { draftId?: string; prefix?: string; niftyId?: string } | null {
+export type ReopenRef = { draftId?: string; prefix?: string; niftyId?: string; title?: string; sku?: string | null };
+export function parseReopenRef(b: { draftId?: unknown; draftPrefix?: unknown; niftyId?: unknown; title?: unknown; sku?: unknown }): ReopenRef | null {
   const id = String(b.draftId ?? "").trim().toLowerCase();
   if (UUID.test(id)) return { draftId: id };
   const nid = String(b.niftyId ?? "").trim().toLowerCase();
   if (UUID.test(nid)) return { niftyId: nid };
   const p = String(b.draftPrefix ?? "").trim().toLowerCase();
   if (/^[0-9a-f]{8}$/.test(p)) return { prefix: p };
+  // No FIA id on the row (Todd replaced the private notes with the haul
+  // slug by hand): go by the listing's title, and its bin when two match.
+  const title = String(b.title ?? "").replace(/\s+/g, " ").trim();
+  if (title.length >= 10 && title.length <= 120) {
+    const sku = String(b.sku ?? "").trim().slice(0, 60);
+    return { title, sku: sku || null };
+  }
   return null;
 }
 
 export type ReopenResult = { draftId: string; title: string; pieces: number; already: boolean };
 
-export async function reopenListing(ref: { draftId?: string; prefix?: string; niftyId?: string }, who: string): Promise<ReopenResult> {
+export async function reopenListing(ref: ReopenRef, who: string): Promise<ReopenResult> {
   const where = ref.draftId
     ? sql`d.id = ${ref.draftId}::uuid`
     : ref.niftyId
       ? sql`d.nifty_item_id = ${ref.niftyId}`
       : ref.prefix
         ? sql`d.id::text LIKE ${ref.prefix + "%"} AND d.nifty_item_id IS NOT NULL`
-        : null;
+        : ref.title
+          ? sql`lower(regexp_replace(trim(d.title), '\\s+', ' ', 'g')) = ${ref.title.toLowerCase()} AND d.nifty_item_id IS NOT NULL
+                AND (d.status IN ('published', 'in_nifty') OR d.ai_meta ? 'reopen')`
+          : null;
   if (!where) throw new Error("Which listing? (no draft or Nifty id given)");
   const found = await rows(sql`
     SELECT d.id, d.status, d.title, d.title_hint, d.bin_sku, d.price, d.nifty_item_id, d.ai_meta, d.registry_item_id,
            (SELECT r.status FROM registry_items r WHERE r.id = d.registry_item_id) AS registry_status
     FROM listing_drafts d WHERE ${where} AND d.status <> 'discarded' ORDER BY d.created_at DESC LIMIT 3`);
   if (!found.length) throw new Error("FIA has no draft for that listing (only listings FIA wrote can be reopened).");
-  if (found.length > 1) throw new Error("More than one FIA draft matches that listing; open it from the Listings page instead.");
-  const d = found[0];
+  // Two listings with the same title: the bin settles it, if it can.
+  const sameBin = ref.title && ref.sku && found.length > 1 ? found.filter((r) => String(r.bin_sku ?? "").toLowerCase() === ref.sku!.toLowerCase()) : found;
+  if (sameBin.length !== 1) throw new Error("More than one FIA draft matches that listing; open it from the Listings page instead.");
+  const d = sameBin[0];
   const id = String(d.id);
   const meta = (d.ai_meta ?? {}) as Record<string, unknown>;
   const title = String(d.title ?? d.title_hint ?? "Listing");
