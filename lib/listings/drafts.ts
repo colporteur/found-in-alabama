@@ -2,6 +2,7 @@
 
 import { db } from "@/db";
 import { sql } from "drizzle-orm";
+import { adjustPrice } from "./price-adjust";
 
 type Row = Record<string, unknown>;
 
@@ -394,6 +395,56 @@ export async function nextReviewId(currentId: string): Promise<{ id: string | nu
 export function up87(min: number): number {
   const base = Math.floor(min) + 0.87;
   return Math.round((base >= min - 1e-9 ? base : base + 1) * 100) / 100;
+}
+
+/** Bulk percentage change: every chosen editable draft with a price moves
+ *  by `pct` percent (negative lowers it) from its current price, then rounds
+ *  to the nearest .87 (or to the cent). Poshmark's own price follows the same
+ *  rule as the writer: set to the Poshmark floor while the price is under it,
+ *  dropped once it's at or above. */
+export async function adjustPricePct(
+  ids: string[],
+  pct: number,
+  opts: { round87: boolean; poshmarkFloor: number }
+): Promise<{ changed: number; unchanged: number; noPrice: number; skipped: number }> {
+  const clean = Array.from(new Set(ids.filter((id) => /^[0-9a-f-]{36}$/i.test(id)))).slice(0, 500);
+  if (!Number.isFinite(pct) || pct === 0 || pct <= -100 || pct > 1000) throw new Error("Give a percentage between -99 and 1000 (not 0)");
+  if (!clean.length) return { changed: 0, unchanged: 0, noPrice: 0, skipped: 0 };
+  const list = sql.join(clean.map((id) => sql`${id}::uuid`), sql`, `);
+  const editable = sql.join(EDITABLE_STATUS_LIST.map((st) => sql`${st}`), sql`, `);
+  const found = await rows(sql`SELECT id, price FROM listing_drafts WHERE id IN (${list}) AND status IN (${editable})`);
+  const updates: Array<{ id: string; price: number }> = [];
+  let noPrice = 0;
+  let unchanged = 0;
+  for (const r of found) {
+    const cur = n(r.price);
+    if (cur == null || !(cur > 0)) {
+      noPrice++;
+      continue;
+    }
+    const next = adjustPrice(cur, pct, opts.round87);
+    if (next == null || Math.abs(next - cur) < 0.005) {
+      unchanged++;
+      continue;
+    }
+    updates.push({ id: String(r.id), price: next });
+  }
+  if (updates.length) {
+    const values = sql.join(updates.map((u) => sql`(${u.id}::uuid, ${u.price}::numeric)`), sql`, `);
+    const posh = Math.ceil(opts.poshmarkFloor);
+    await rows(sql`
+      UPDATE listing_drafts d SET price = v.price,
+        venue_prices = CASE
+          WHEN ${opts.poshmarkFloor}::numeric > 0 AND v.price < ${opts.poshmarkFloor}::numeric
+            THEN COALESCE(d.venue_prices, '{}'::jsonb) || jsonb_build_object('poshmark', ${posh}::numeric)
+          ELSE NULLIF(COALESCE(d.venue_prices, '{}'::jsonb) - 'poshmark', '{}'::jsonb) END,
+        written_by = CASE WHEN d.written_by IS NULL OR d.written_by = 'hand' THEN 'hand'
+                          WHEN d.written_by LIKE 'claude%' THEN 'claude+hand' ELSE 'ai+hand' END,
+        updated_at = now()
+      FROM (VALUES ${values}) AS v(id, price)
+      WHERE d.id = v.id AND d.status IN (${editable})`);
+  }
+  return { changed: updates.length, unchanged, noPrice, skipped: clean.length - found.length };
 }
 
 /** Bulk "minimum price": every chosen editable draft priced below the

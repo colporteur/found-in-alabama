@@ -2,6 +2,7 @@
 //   { action: "approve", ids: string[] }  → approve drafts that are complete
 //   { action: "writable" }                → ids the "Write all ready" runner works through
 //   { action: "min_price", ids, min, round87 } → raise prices below the minimum
+//   { action: "price_pct", ids, pct, round87 } → change prices by pct % (negative lowers), nearest .87
 //   { action: "store_shelf", ids, shelf, keepPlace } → set one of the two store shelves
 //   { action: "bin", ids, bin, onlyEmpty? }         → set the bin / SKU on many drafts
 //   { action: "auto_shelf", ids, parent, keepPlace, slot? } → AI picks the subcategory of `parent` (≤25 per call)
@@ -13,7 +14,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { approveDrafts, unapproveDraft } from "@/lib/listings/review";
 import { writableDraftIds, writerSettings } from "@/lib/listings/writer";
-import { raiseMinPrice, setDraftStatus } from "@/lib/listings/drafts";
+import { adjustPricePct, raiseMinPrice, setDraftStatus } from "@/lib/listings/drafts";
 import { autoShelf, setBin, setStoreShelf } from "@/lib/listings/bulk";
 
 export const runtime = "nodejs";
@@ -64,6 +65,16 @@ export async function POST(req: NextRequest) {
     try {
       const s = await writerSettings();
       return NextResponse.json({ ok: true, ...(await raiseMinPrice(ids, Number(b.min), { round87: b.round87 !== false, poshmarkFloor: s.poshmarkFloor })) });
+    } catch (err) {
+      return NextResponse.json({ error: (err as Error).message }, { status: 400 });
+    }
+  }
+  if (b.action === "price_pct") {
+    const ids = Array.isArray(b.ids) ? b.ids.map(String) : [];
+    const bb = b as Record<string, unknown>;
+    try {
+      const s = await writerSettings();
+      return NextResponse.json({ ok: true, ...(await adjustPricePct(ids, Number(bb.pct), { round87: b.round87 !== false, poshmarkFloor: s.poshmarkFloor })) });
     } catch (err) {
       return NextResponse.json({ error: (err as Error).message }, { status: 400 });
     }
