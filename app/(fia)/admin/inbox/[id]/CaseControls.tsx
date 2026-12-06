@@ -152,6 +152,19 @@ export function CaseControls({ id, state, canReply, max, draft = "", draftBy = n
             Mark resolved
           </button>
         )}
+        {state !== "resolved" && (
+          // Same as Mark resolved, then straight back to what still needs a reply.
+          <button
+            type="button"
+            disabled={working}
+            onClick={async () => {
+              if (await act("resolve")) router.push("/admin/inbox?tab=needs_reply");
+            }}
+            className="px-3 py-1.5 rounded border border-brand-ink bg-brand-ink text-white hover:opacity-90 disabled:opacity-40"
+          >
+            Mark resolved and return to inbox
+          </button>
+        )}
         {state === "needs_reply" && (
           <button type="button" disabled={working} onClick={() => act("waiting")} className="px-3 py-1.5 rounded border border-brand-ink/20 hover:border-brand-ink/50">
             Handled elsewhere
