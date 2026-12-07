@@ -68,3 +68,27 @@ export async function itemForCase(c: { id: string; venue: string; kind: string; 
     return null; // the registry is a help, never a reason for the page to fail
   }
 }
+
+/**
+ * The Mercari item a conversation is about, when it has sold: from its
+ * offer, its listing reference, or the registry item the bin lookup settled
+ * on. Mercari's order page is addressed by this id. Null when it can't be
+ * told, or the item isn't in the ship queue as a Mercari sale.
+ */
+export async function soldMercariItem(c: { id: string; venue: string; refType: string | null; refId: string | null }, registryTitle: string | null): Promise<string | null> {
+  if (c.venue !== "mercari") return null;
+  try {
+    let id = c.refType === "listing" && /^m\d+$/.test(c.refId ?? "") ? c.refId : null;
+    id ??= ((await rows(sql`SELECT item_ref FROM comms_offers WHERE case_id = ${c.id}::uuid AND item_ref IS NOT NULL ORDER BY created_at DESC LIMIT 1`).catch(() => []))[0]?.item_ref as string | undefined) ?? null;
+    if (!id && registryTitle) {
+      const found = await rows(sql`SELECT DISTINCT v.venue_listing_id FROM venue_listings v JOIN registry_items r ON r.id = v.registry_item_id WHERE v.venue = 'mercari' AND r.title = ${registryTitle} AND v.venue_listing_id IS NOT NULL LIMIT 2`);
+      if (found.length === 1) id = String(found[0].venue_listing_id);
+    }
+    if (!id) return null;
+    const [sold] = await rows(sql`SELECT 1 AS ok FROM ship_orders WHERE venue = 'mercari' AND venue_order_id = ${id} AND status <> 'merged' LIMIT 1`);
+    return sold ? id : null;
+  } catch {
+    return null;
+  }
+}
+
