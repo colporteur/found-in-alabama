@@ -5,7 +5,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getCase } from "@/lib/comms/cases";
-import { hasShelfItem, itemForCase } from "@/lib/comms/case-item";
+import { hasShelfItem, itemForCase, soldMercariItem } from "@/lib/comms/case-item";
+import { feedbackLink } from "@/lib/comms/feedback-link-core";
 import { REPLY_MAX, feedbackWindow, isStandardEnvelope, noticeLink } from "@/lib/comms/ebay-core";
 import { trackingUrl } from "@/lib/tes/pirate-ship";
 import { CaseControls, CopyAndOpen, CopyButton, DeskStatus, OfferPanel } from "./CaseControls";
@@ -63,6 +64,16 @@ export default async function CasePage({ params }: { params: { id: string } }) {
   const canMark = c.kind === "message" || c.kind === "comment";
   const problem = canMark ? await problemFor(c.id, orders.map((o) => o.id)) : null;
   const problemOrder = orders.find((o) => o.matchesListing) ?? orders[0] ?? null;
+  // Where to leave this buyer feedback, on marketplaces that let a seller do it.
+  const feedback =
+    c.kind === "message" || c.kind === "comment" || c.kind === "offer"
+      ? feedbackLink(c.venue, {
+          ebayOrderId: (orders.find((o) => o.matchesListing && o.shippedAt) ?? orders.find((o) => o.shippedAt))?.venueOrderId ?? null,
+          mercariItemId: c.venue === "mercari" ? await soldMercariItem(c, item?.title ?? null) : null,
+          // Depop: only once they have bought something.
+          buyer: buyerOrderCount > 0 ? c.buyerUsername : null,
+        })
+      : null;
   // Someone offering to sell to Todd through a We buy form (WE-BUY-1).
   const buy = c.kind === "buy_offer" ? await buyOfferForCase(c.id) : null;
   // What has been offered, agreed, shipped and paid on it (WE-BUY-2).
@@ -82,6 +93,13 @@ export default async function CasePage({ params }: { params: { id: string } }) {
           <span className="ml-2 text-xs px-2 py-0.5 rounded-full border border-brand-ink/20 font-normal">{STATE_LABEL[c.state] ?? c.state}</span>
         </h1>
         {c.title && <p className="text-sm">{c.title}</p>}
+        {feedback && (
+          <p className="text-sm mt-1 flex flex-wrap items-center gap-2">
+            <a href={feedback.url} target="_blank" rel="noreferrer" className="underline font-medium">{feedback.label} ↗</a>
+            {feedback.copy && <CopyButton text={feedback.copy} label="Copy name" />}
+            <span className="text-brand-ink/60">{feedback.hint}</span>
+          </p>
+        )}
         {item?.bin && (
           <p className="text-sm mt-1 flex flex-wrap items-center gap-2">
             <span className="px-2 py-0.5 rounded border border-brand-ink bg-brand-ink text-white font-medium">Bin {item.bin}</span>
