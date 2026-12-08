@@ -19,6 +19,7 @@ const VENUE: Record<string, string> = {
   etsy: "Etsy",
   tes: "The Ephemeral State",
   fia: "Found in Alabama",
+  rnr: "Revelry & Reverence",
 };
 
 const SOURCE: Record<string, string> = {

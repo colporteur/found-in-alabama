@@ -17,6 +17,7 @@ const VENUE: Record<string, string> = {
   hip: "Hip",
   tes: "TES",
   fia: "FIA",
+  rnr: "R&R",
 };
 const money = (n: number) => `${n < 0 ? "−" : ""}$${Math.abs(n).toFixed(2)}`;
 
