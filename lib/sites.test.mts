@@ -39,7 +39,7 @@ test("site registry: keys, hosts and coupon prefixes are distinct", () => {
   const prefixes = SITE_KEYS.map((k) => SITES[k].couponPrefix);
   assert.equal(new Set(prefixes).size, prefixes.length);
   for (const k of SITE_KEYS) assert.equal(SITES[k].key, k);
-  assert.equal(SITES.rnr.live, false);
+  assert.equal(SITES.rnr.live, true);
 });
 
 test("siteForHost", () => {

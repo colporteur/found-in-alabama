@@ -7,7 +7,7 @@
 // other sites defer to for the canonical URL, the merchant feed, the
 // invoice pitch and the coupon prefix.
 //
-// Stage 1 (Dec 2026): Revelry & Reverence is registered but not live.
+// Revelry & Reverence went live on Dec 8 2026 (rnr.live below).
 // Nothing public reads this file yet; TES still runs on lib/tes/* and
 // moves onto this registry later.
 
@@ -79,7 +79,9 @@ export const SITES: Record<SiteKey, Site> = {
     couponPrefix: "REV",
     feedPath: "/api/rnr/merchant-feed",
     assetDir: "/rnr",
-    live: false,
+    // Launched Dec 8 2026. This one switch opens the store: see
+    // claude/rnr-launch-prep.md in the project docs for what it turns on.
+    live: true,
   },
 };
 
