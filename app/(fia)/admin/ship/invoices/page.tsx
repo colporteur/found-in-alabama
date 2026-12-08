@@ -39,6 +39,7 @@ const VENUE: Record<string, string> = {
   hip: "HipPostcard",
   tes: "The Ephemeral State",
   fia: "Found in Alabama",
+  rnr: "Revelry & Reverence",
 };
 
 export default async function InvoicesPage({ searchParams }: { searchParams: { ids?: string } }) {
@@ -106,11 +107,11 @@ export default async function InvoicesPage({ searchParams }: { searchParams: { i
     pitches.set(o.id, { text: settings?.stockLine !== false && p ? p.text : null, qr, site });
   }
   const data: InvoiceData[] = orders.map((o) => {
-    const website = o.venue === "tes" || o.venue === "fia";
+    const website = o.venue === "tes" || o.venue === "fia" || o.venue === "rnr";
     return {
       id: o.id,
       pickRank: pickRank.get(o.id) ?? Number.MAX_SAFE_INTEGER,
-      brand: o.venue === "tes" ? "tes" : o.venue === "fia" ? "fia" : "both",
+      brand: o.venue === "tes" ? "tes" : o.venue === "fia" ? "fia" : o.venue === "rnr" ? "rnr" : "both",
       venue: VENUE[o.venue] ?? o.venue,
       buyer: o.buyerUsername && !website ? `@${o.buyerUsername}` : o.buyerName,
       orderId: o.venueOrderId,

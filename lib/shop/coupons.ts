@@ -91,7 +91,7 @@ export async function couponsReady(): Promise<boolean> {
 // Letters and digits only (Stripe's rule), no look-alikes (0/O, 1/I/L).
 const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 /** Pure: a printable code like FIA7K3QX9 (TES… for Ephemeral State buyers). */
-export function newCode(len = 6, prefix: "FIA" | "TES" = "FIA"): string {
+export function newCode(len = 6, prefix: "FIA" | "TES" | "REV" = "FIA"): string {
   let s = prefix;
   for (let i = 0; i < len; i++) s += ALPHABET[randomInt(ALPHABET.length)];
   return s;
@@ -236,7 +236,8 @@ export const PROMO_COOKIE = "fia_code";
 /** Pure: a code as typed/scanned, or null if it can't be one of ours. */
 export function cleanCode(raw: string | null | undefined): string | null {
   const c = String(raw ?? "").trim().toUpperCase();
-  return /^(FIA|TES)[A-Z0-9]{4,12}$/.test(c) ? c : null;
+  // REV: Revelry & Reverence codes (not issued until that store is live).
+  return /^(FIA|TES|REV)[A-Z0-9]{4,12}$/.test(c) ? c : null;
 }
 
 /** Checkout: the Stripe promotion code id for a carried-in code, if it's

@@ -33,7 +33,7 @@ export default async function CouponLabelPage({ searchParams }: { searchParams: 
   });
   const labels: CouponLabel[] = orders.map((o) => {
     const c = codes.get(o.id);
-    const website = o.venue === "tes" || o.venue === "fia";
+    const website = o.venue === "tes" || o.venue === "fia" || o.venue === "rnr";
     return {
       key: o.id,
       who: [o.buyerUsername && !website ? `@${o.buyerUsername}` : o.buyerName, VENUE[o.venue] ?? o.venue].filter(Boolean).join(" · "),

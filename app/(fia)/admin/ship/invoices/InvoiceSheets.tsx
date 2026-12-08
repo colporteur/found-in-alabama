@@ -15,7 +15,7 @@ export type InvoiceData = {
   id: string;
   /** Position on the pick list for this selection (lower = picked first). */
   pickRank: number;
-  brand: "both" | "tes" | "fia";
+  brand: "both" | "tes" | "fia" | "rnr";
   venue: string;
   buyer: string | null;
   orderId: string | null;
@@ -65,7 +65,20 @@ function waitForImages(timeoutMs = 30000): Promise<unknown> {
   return Promise.race([Promise.all([...loads, ...decodes]), new Promise((r) => setTimeout(r, timeoutMs))]);
 }
 
-function Brand({ which }: { which: "fia" | "tes" }) {
+function Brand({ which }: { which: "fia" | "tes" | "rnr" }) {
+  if (which === "rnr") {
+    return (
+      <div className="inv-brand inv-brand-tes">
+        {/* Black line art made for the thermal printer, same shape as the TES one. */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/rnr/invoice-logo.png" alt="" className="inv-logo inv-logo-tes" />
+        <div>
+          <p className="inv-brand-name">Revelry &amp; Reverence</p>
+          <p className="inv-brand-site">revelryandreverence.com</p>
+        </div>
+      </div>
+    );
+  }
   return which === "fia" ? (
     <div className="inv-brand inv-brand-fia">
       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -213,8 +226,14 @@ function Invoice({ inv, photos, onFit }: { inv: InvoiceData; photos: boolean; on
     <div className="invoice">
       <div ref={bodyRef}>
       <div className={`inv-brands ${inv.brand === "both" ? "" : "inv-brands-single"}`}>
-        {inv.brand !== "fia" && <Brand which="tes" />}
-        {inv.brand !== "tes" && <Brand which="fia" />}
+        {inv.brand === "rnr" ? (
+          <Brand which="rnr" />
+        ) : (
+          <>
+            {inv.brand !== "fia" && <Brand which="tes" />}
+            {inv.brand !== "tes" && <Brand which="fia" />}
+          </>
+        )}
       </div>
       <div className="inv-saleline">
         <span>
@@ -320,6 +339,8 @@ function Invoice({ inv, photos, onFit }: { inv: InvoiceData; photos: boolean; on
           ? "Thank you for supporting The Ephemeral State!"
           : inv.brand === "fia"
             ? "Thank you for supporting Found in Alabama!"
+            : inv.brand === "rnr"
+            ? "Thank you for supporting Revelry & Reverence!"
             : "Thank you for supporting our small businesses!"}
       </div>
       </div>

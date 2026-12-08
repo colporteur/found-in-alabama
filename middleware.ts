@@ -25,7 +25,7 @@ const { auth } = NextAuth(authConfig);
 const PROMO_COOKIE = "fia_code";
 function rememberCode(res: NextResponse, search: URLSearchParams): NextResponse {
   const code = (search.get("code") ?? "").trim().toUpperCase();
-  if (/^(FIA|TES)[A-Z0-9]{4,12}$/.test(code)) {
+  if (/^(FIA|TES|REV)[A-Z0-9]{4,12}$/.test(code)) {
     res.cookies.set(PROMO_COOKIE, code, { maxAge: 60 * 60 * 24 * 30, path: "/", sameSite: "lax", secure: true, httpOnly: true });
   }
   return res;

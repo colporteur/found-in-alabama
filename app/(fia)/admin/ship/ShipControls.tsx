@@ -99,7 +99,7 @@ async function post(body: Record<string, unknown>) {
 }
 
 /** Venues that don't print their own packing slip get an FIA/TES invoice. */
-export const INVOICE_VENUES = new Set(["mercari", "poshmark", "depop", "tes", "fia"]);
+export const INVOICE_VENUES = new Set(["mercari", "poshmark", "depop", "tes", "fia", "rnr"]);
 
 const chicagoToday = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
 
@@ -454,7 +454,7 @@ export function ShipTable({
                     ))}
                     {(o.buyerUsername || o.buyerName) && (
                       <div className="text-xs text-brand-ink/50">
-                        {o.buyerUsername && o.venue !== "tes" && o.venue !== "fia" ? `@${o.buyerUsername}` : ""}
+                        {o.buyerUsername && o.venue !== "tes" && o.venue !== "fia" && o.venue !== "rnr" ? `@${o.buyerUsername}` : ""}
                         {o.buyerUsername && o.buyerName ? " · " : ""}
                         {o.buyerName ?? ""}
                         {o.lines.length > 1 && <span className="ml-2">{o.lines.length} items, one package</span>}
