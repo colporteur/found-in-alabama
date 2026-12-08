@@ -24,7 +24,16 @@ type QuoteResponse = {
   quote?: Quote;
 };
 
-export default function CartView() {
+export default function CartView({
+  checkoutUrl = "/api/fia/checkout",
+  shopHref = "/shop",
+  itemBase = "/item",
+}: {
+  /** Revelry & Reverence reuses this cart with its own checkout and links. */
+  checkoutUrl?: string;
+  shopHref?: string;
+  itemBase?: string;
+} = {}) {
   const { lines, remove, setQuantity, ready } = useCart();
   const [quote, setQuote] = useState<Quote | null>(null);
   const [prices, setPrices] = useState<Map<string, number>>(new Map());
@@ -82,7 +91,7 @@ export default function CartView() {
     setCheckingOut(true);
     setCheckoutError(null);
     try {
-      const res = await fetch("/api/fia/checkout", {
+      const res = await fetch(checkoutUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -111,7 +120,7 @@ export default function CartView() {
 
   return (
     <section className="container-content py-12">
-      <Link href="/shop" className="text-sm text-brand-ink/60 hover:text-brand-ink">
+      <Link href={shopHref} className="text-sm text-brand-ink/60 hover:text-brand-ink">
         ← Keep shopping
       </Link>
       <h1 className="font-marker text-3xl md:text-5xl leading-tight mt-3 mb-8">
@@ -123,7 +132,7 @@ export default function CartView() {
           <p className="font-marker text-2xl text-brand-ink/40 mb-1">Nothing here yet.</p>
           <p className="text-sm text-brand-ink/60">
             Find something you like in the{" "}
-            <Link href="/shop" className="underline underline-offset-2">
+            <Link href={shopHref} className="underline underline-offset-2">
               shop
             </Link>{" "}
             and it&rsquo;ll wait for you here.
@@ -147,7 +156,7 @@ export default function CartView() {
                   )}
                   <div className="flex-1 min-w-0">
                     <Link
-                      href={`/item/${l.itemId}`}
+                      href={`${itemBase}/${l.itemId}`}
                       className="text-sm font-medium leading-tight line-clamp-2 hover:underline"
                     >
                       {l.title}

@@ -3,6 +3,7 @@
 
 import Link from "next/link";
 import { rnrHome, rnrPrefix } from "@/lib/rnr/host";
+import RnrCartLink from "@/components/rnr/RnrCartLink";
 
 const LINE_1 = ["Records", "CDs", "Movies", "Sheet Music"];
 const LINE_2 = [
@@ -47,6 +48,7 @@ export default function RnrHeader() {
           >
             Found in Alabama
           </a>
+          <RnrCartLink href={`${prefix}/cart`} />
         </nav>
       </div>
       <div className="bg-rnr-ink text-rnr-paper">

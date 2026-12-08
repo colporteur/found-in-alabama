@@ -56,9 +56,11 @@ async function notifyTodd(orderId: string): Promise<void> {
 
     // Phase FIA-SHOP-1: the same webhook serves foundinalabama.com orders.
     const isFia = order.source === "fia";
-    const siteTag = isFia ? "FIA" : "TES";
-    const siteName = isFia ? "Found in Alabama" : "Ephemeral State";
-    const shipNote = isFia
+    const isRnr = order.source === "rnr";
+    const siteTag = isFia ? "FIA" : isRnr ? "R&R" : "TES";
+    const siteName = isFia ? "Found in Alabama" : isRnr ? "Revelry &amp; Reverence" : "Ephemeral State";
+    // R&R orders are priced by weight too (same engine as FIA).
+    const shipNote = isFia || isRnr
       ? `${serviceShortLabel(order.shipService)}, ${order.packageWeightOz ?? "?"} oz quoted`
       : `ship class: ${order.governingShipClass}${order.governingShipClass === "flat" ? " (stamped 12×15 flat)" : ""}`;
 

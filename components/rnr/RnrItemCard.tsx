@@ -1,9 +1,11 @@
 // One item card on the Revelry & Reverence storefront.
 //
-// Slice 1: the card opens the eBay listing. The on-site item page and the
-// cart arrive with the next slice; this file is where the link changes.
+// The card opens the on-site item page, where the buyer can add to cart
+// or follow the link to the same listing on eBay.
 
+import Link from "next/link";
 import type { StorefrontItem } from "@/lib/ebay/storefront";
+import { rnrPrefix } from "@/lib/rnr/host";
 
 function formatPrice(p: string | null): string | null {
   if (!p) return null;
@@ -18,10 +20,8 @@ export default function RnrItemCard({ item }: { item: StorefrontItem }) {
   const price = formatPrice(item.price);
   const title = decode(item.title);
   return (
-    <a
-      href={item.ebayUrl}
-      target="_blank"
-      rel="noopener noreferrer"
+    <Link
+      href={`${rnrPrefix()}/item/${item.itemId}`}
       className="group border-2 border-rnr-ink/15 hover:border-rnr-ink rounded-lg overflow-hidden bg-white transition-colors flex flex-col"
     >
       {item.imageUrl ? (
@@ -40,9 +40,8 @@ export default function RnrItemCard({ item }: { item: StorefrontItem }) {
         </p>
         <div className="mt-auto flex items-baseline justify-between gap-2">
           {price && <span className="font-display text-lg leading-none">{price}</span>}
-          <span className="text-[11px] text-rnr-ink/50">on eBay ↗</span>
         </div>
       </div>
-    </a>
+    </Link>
   );
 }

@@ -14,6 +14,7 @@ import { auth } from "@/auth";
 import { SITES } from "@/lib/sites";
 import RnrHeader from "@/components/rnr/RnrHeader";
 import RnrFooter from "@/components/rnr/RnrFooter";
+import { CartProvider } from "@/components/tes/CartProvider";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -67,15 +68,23 @@ export default async function RnrRootLayout({ children }: { children: React.Reac
 
   return (
     <html lang="en" className={`${inter.variable} ${oswald.variable}`}>
-      <body className="bg-rnr-paper text-rnr-ink font-sans antialiased min-h-screen flex flex-col">
+      {/* Shared components (the cart, the gallery) ask for the FIA marker
+          font; on this site that name resolves to Oswald. */}
+      <body
+        className="bg-rnr-paper text-rnr-ink font-sans antialiased min-h-screen flex flex-col"
+        style={{ ["--font-marker" as string]: "var(--font-oswald)" }}
+      >
         {!SITE.live && (
           <div className="bg-rnr-ink text-rnr-paper text-xs text-center py-1.5 px-3">
             Preview: not live. Only you can see this while signed in.
           </div>
         )}
-        <RnrHeader />
-        <main className="flex-1">{children}</main>
-        <RnrFooter />
+        {/* Own storage key, so the three sites' carts never mix. */}
+        <CartProvider storageKey="rnr_cart_v1">
+          <RnrHeader />
+          <main className="flex-1">{children}</main>
+          <RnrFooter />
+        </CartProvider>
       </body>
     </html>
   );
