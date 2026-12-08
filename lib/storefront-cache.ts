@@ -27,6 +27,8 @@ export function revalidateStorefront(reason: string): void {
     revalidatePath("/shop", "layout");
     // FIA product pages (Phase FIA-SHOP-1).
     revalidatePath("/item", "layout");
+    // Revelry & Reverence (home, shelves, item pages).
+    revalidatePath("/rnr", "layout");
     revalidatePath("/alabama", "page");
     revalidatePath("/", "page");
     console.log(`[storefront-cache] purged (${reason})`);
@@ -42,6 +44,7 @@ export function revalidateStorefrontItems(itemIds: string[]): void {
     for (const id of itemIds) {
       revalidatePath(`/tes/item/${id}`, "page");
       revalidatePath(`/item/${id}`, "page");
+      revalidatePath(`/rnr/item/${id}`, "page");
     }
   } catch (err) {
     console.warn("[storefront-cache] item purge failed:", err);

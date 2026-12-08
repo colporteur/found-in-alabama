@@ -2,6 +2,7 @@ import Link from "next/link";
 import { BUSINESS, FIA_EMAIL } from "@/lib/business";
 import { marketplaces, socials, comingSoonSocials } from "@/lib/links";
 import NewsletterSignup from "./NewsletterSignup";
+import { SITES } from "@/lib/sites";
 
 export default function Footer() {
   return (
@@ -26,6 +27,20 @@ export default function Footer() {
               </Link>
               .
             </p>
+            {/* Shown once Revelry & Reverence is live (SITES.rnr.live). */}
+            {SITES.rnr.live && (
+              <p className="text-sm text-brand-paper/80 mt-4">
+                Sister shops:{" "}
+                <a href={SITES.tes.url} className="underline hover:text-brand-yellow">
+                  {SITES.tes.name}
+                </a>{" "}
+                for antique paper,{" "}
+                <a href={SITES.rnr.url} className="underline hover:text-brand-yellow">
+                  {SITES.rnr.name}
+                </a>{" "}
+                for records, movies, hymnals and church books.
+              </p>
+            )}
           </div>
 
           <div>

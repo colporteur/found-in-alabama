@@ -21,7 +21,10 @@ import { SITES } from "@/lib/sites";
 import ItemGallery from "@/components/tes/ItemGallery";
 import RnrAddToCartButton from "@/components/rnr/RnrAddToCartButton";
 
-export const dynamic = "force-dynamic";
+// Cached like the other two stores' pages (ISR, purged on sales by
+// lib/storefront-cache.ts). Before launch the layout's admin check reads
+// the session on every request, which keeps these pages uncached.
+export const revalidate = 600;
 
 const fmt = (n: number) => `$${n.toFixed(2)}`;
 

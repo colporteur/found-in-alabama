@@ -5,7 +5,10 @@ import { getRnrShelves, type RnrShelf } from "@/lib/rnr/storefront";
 import { rnrPrefix } from "@/lib/rnr/host";
 import { SITES } from "@/lib/sites";
 
-export const dynamic = "force-dynamic";
+// Cached like the other two stores' pages (ISR, purged on sales by
+// lib/storefront-cache.ts). Before launch the layout's admin check reads
+// the session on every request, which keeps these pages uncached.
+export const revalidate = 600;
 
 export default async function RnrHomePage() {
   const shelves = await getRnrShelves();

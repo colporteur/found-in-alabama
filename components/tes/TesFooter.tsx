@@ -6,6 +6,7 @@
 import Link from "next/link";
 import { tesPrefix } from "@/lib/tes/host";
 import { BUSINESS, TES_EMAIL } from "@/lib/business";
+import { SITES } from "@/lib/sites";
 
 export default function TesFooter() {
   const prefix = tesPrefix();
@@ -41,6 +42,19 @@ export default function TesFooter() {
                 Part of the Found in Alabama family
               </a>
             </p>
+            {/* Shown once Revelry & Reverence is live (SITES.rnr.live). */}
+            {SITES.rnr.live && (
+              <p>
+                <a
+                  href={SITES.rnr.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hover:text-tes-kraft transition-colors"
+                >
+                  Records, hymnals and church books at {SITES.rnr.name}
+                </a>
+              </p>
+            )}
             <p>
               <a
                 href={`mailto:${TES_EMAIL}`}

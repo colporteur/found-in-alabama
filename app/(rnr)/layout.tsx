@@ -8,6 +8,7 @@
 
 import type { Metadata } from "next";
 import { Inter, Oswald } from "next/font/google";
+import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import "../globals.css";
 import { auth } from "@/auth";
@@ -62,6 +63,11 @@ export const metadata: Metadata = {
 
 export default async function RnrRootLayout({ children }: { children: React.ReactNode }) {
   if (!SITE.live) {
+    // Reading the request marks every page under this layout as rendered
+    // per request, so nothing shown to the signed-in admin is ever cached
+    // and served to someone else. (The shop pages ask to be cached; that
+    // only takes effect once the store is live and this block is skipped.)
+    headers();
     const session = await auth();
     if (!session?.user) notFound();
   }
