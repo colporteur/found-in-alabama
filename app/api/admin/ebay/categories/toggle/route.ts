@@ -1,5 +1,5 @@
 // PATCH /api/admin/ebay/categories/toggle
-// Body: { categoryId: string, field: "isAlabamaRelated" | "isOtherBucket" | "isEphemeralState", value: boolean }
+// Body: { categoryId: string, field: "isAlabamaRelated" | "isOtherBucket" | "isEphemeralState" | "isRevelryReverence", value: boolean }
 //
 // Flips a single boolean flag on a stored eBay category row. Used by the
 // per-row toggles on /admin/ebay/categories. For "isOtherBucket" we enforce
@@ -18,6 +18,7 @@ type ToggleField =
   | "isAlabamaRelated"
   | "isOtherBucket"
   | "isEphemeralState"
+  | "isRevelryReverence"
   | "shipClass"
   | "invoiceLabel"
   | "invoiceCountLevel";
@@ -67,13 +68,14 @@ export async function PATCH(req: NextRequest) {
     field !== "isAlabamaRelated" &&
     field !== "isOtherBucket" &&
     field !== "isEphemeralState" &&
+    field !== "isRevelryReverence" &&
     field !== "shipClass"
   ) {
     return NextResponse.json(
       {
         ok: false,
         error:
-          "field must be isAlabamaRelated, isOtherBucket, isEphemeralState, or shipClass",
+          "field must be isAlabamaRelated, isOtherBucket, isEphemeralState, isRevelryReverence, or shipClass",
       },
       { status: 400 }
     );
@@ -106,6 +108,8 @@ export async function PATCH(req: NextRequest) {
         ? { isAlabamaRelated: value as boolean }
         : field === "isEphemeralState"
         ? { isEphemeralState: value as boolean }
+        : field === "isRevelryReverence"
+        ? { isRevelryReverence: value as boolean }
         : { isOtherBucket: value as boolean };
 
     await db

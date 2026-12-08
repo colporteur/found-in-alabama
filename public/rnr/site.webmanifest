@@ -1,0 +1,21 @@
+{
+  "name": "Revelry & Reverence",
+  "short_name": "Revelry & Reverence",
+  "description": "Records, CDs, movies and sheet music. Hymnals, Bibles, theology, church history, church cookbooks, church ephemera and religious tchotchkes.",
+  "start_url": "/",
+  "display": "browser",
+  "background_color": "#FFFFFF",
+  "theme_color": "#F3B716",
+  "icons": [
+    {
+      "src": "/rnr/favicon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/rnr/favicon.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

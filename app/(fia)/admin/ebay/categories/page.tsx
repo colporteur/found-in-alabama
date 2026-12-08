@@ -19,6 +19,7 @@ export interface StoredCategory {
   isAlabamaRelated: boolean;
   isOtherBucket: boolean;
   isEphemeralState: boolean;
+  isRevelryReverence: boolean;
   shipClass: string;
   /** Invoice stock line wording / count level (COUPON-2). */
   invoiceLabel: string | null;
@@ -60,6 +61,7 @@ export default async function CategoriesPage() {
     isAlabamaRelated: r.isAlabamaRelated,
     isOtherBucket: r.isOtherBucket,
     isEphemeralState: r.isEphemeralState,
+    isRevelryReverence: r.isRevelryReverence,
     shipClass: r.shipClass,
     invoiceLabel: r.invoiceLabel ?? null,
     invoiceCountLevel: r.invoiceCountLevel ?? "self",
@@ -80,9 +82,14 @@ export default async function CategoriesPage() {
         which ones count as Alabama-related (those will get priority during
         re-categorization), which one is the &ldquo;Other&rdquo; bucket
         (the source we&rsquo;ll move listings out of), and which belong to
-        The Ephemeral State storefront (flag a parent and its children ride
-        along). Re-running sync is safe — it preserves your manual flag
-        edits.
+        The Ephemeral State or Revelry &amp; Reverence storefronts (flag a
+        parent and its children ride along; a category can belong to
+        both). Re-running sync is safe — it preserves your manual flag
+        edits. See what the R&amp;R flags add up to on the{" "}
+        <Link href="/admin/rnr" className="underline">
+          Revelry &amp; Reverence preview
+        </Link>
+        .
       </p>
 
       <CategoriesEditor initial={serialized} />

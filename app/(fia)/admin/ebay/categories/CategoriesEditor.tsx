@@ -13,7 +13,7 @@ interface SyncResult {
   durationMs?: number;
 }
 
-type Filter = "all" | "alabama" | "ephemeral" | "other" | "unflagged";
+type Filter = "all" | "alabama" | "ephemeral" | "revelry" | "other" | "unflagged";
 
 export default function CategoriesEditor({
   initial,
@@ -79,10 +79,11 @@ export default function CategoriesEditor({
       if (q && !cat.name.toLowerCase().includes(q)) return false;
       if (filter === "alabama" && !cat.isAlabamaRelated) return false;
       if (filter === "ephemeral" && !cat.isEphemeralState) return false;
+      if (filter === "revelry" && !cat.isRevelryReverence) return false;
       if (filter === "other" && !cat.isOtherBucket) return false;
       if (
         filter === "unflagged" &&
-        (cat.isAlabamaRelated || cat.isOtherBucket || cat.isEphemeralState)
+        (cat.isAlabamaRelated || cat.isOtherBucket || cat.isEphemeralState || cat.isRevelryReverence)
       )
         return false;
       return true;
@@ -94,6 +95,7 @@ export default function CategoriesEditor({
       total: categories.length,
       alabama: categories.filter((c) => c.isAlabamaRelated).length,
       ephemeral: categories.filter((c) => c.isEphemeralState).length,
+      revelry: categories.filter((c) => c.isRevelryReverence).length,
       other: categories.find((c) => c.isOtherBucket) ?? null,
     }),
     [categories]
@@ -185,7 +187,7 @@ export default function CategoriesEditor({
 
   async function toggleFlag(
     categoryId: string,
-    field: "isAlabamaRelated" | "isOtherBucket" | "isEphemeralState",
+    field: "isAlabamaRelated" | "isOtherBucket" | "isEphemeralState" | "isRevelryReverence",
     nextValue: boolean
   ) {
     // Optimistic update.
@@ -274,10 +276,11 @@ export default function CategoriesEditor({
       {categories.length === 0 ? null : (
         <>
           {/* Stats */}
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
             <Stat label="Total categories" value={counts.total} />
             <Stat label="Alabama-flagged" value={counts.alabama} />
             <Stat label="Ephemeral State" value={counts.ephemeral} />
+            <Stat label="Revelry & Reverence" value={counts.revelry} />
             <div className="bg-white border border-brand-ink/15 rounded-lg p-5">
               <p className="text-xs uppercase tracking-wider text-brand-ink/50 mb-2">
                 &ldquo;Other&rdquo; bucket
@@ -295,7 +298,7 @@ export default function CategoriesEditor({
           <div className="bg-white border border-brand-ink/15 rounded-lg p-4 flex flex-wrap items-center gap-3">
             <div className="flex flex-wrap gap-2">
               {(
-                ["all", "alabama", "ephemeral", "other", "unflagged"] as Filter[]
+                ["all", "alabama", "ephemeral", "revelry", "other", "unflagged"] as Filter[]
               ).map((f) => (
                 <button
                   key={f}
@@ -322,10 +325,11 @@ export default function CategoriesEditor({
 
           {/* Categories list */}
           <div className="bg-white border border-brand-ink/15 rounded-lg overflow-hidden">
-            <div className="grid grid-cols-[1fr_auto_auto_auto_auto_auto] gap-3 px-4 py-2 bg-brand-paper text-xs uppercase tracking-wider text-brand-ink/50">
+            <div className="grid grid-cols-[1fr_auto_auto_auto_auto_auto_auto] gap-3 px-4 py-2 bg-brand-paper text-xs uppercase tracking-wider text-brand-ink/50">
               <div>Name</div>
               <div className="text-center">Alabama</div>
               <div className="text-center">Ephemeral</div>
+              <div className="text-center" title="Revelry & Reverence">R&amp;R</div>
               <div className="text-center">Ship</div>
               <div className="text-center">Is &ldquo;Other&rdquo;</div>
               <div title="The stock line on invoices: how buyers of this category's items are told about the rest, and whether the count starts here or at the parent">
@@ -341,7 +345,7 @@ export default function CategoriesEditor({
                 filtered.map(({ cat, depth }) => (
                   <li
                     key={cat.categoryId}
-                    className="grid grid-cols-[1fr_auto_auto_auto_auto_auto] gap-3 px-4 py-2.5 items-center text-sm"
+                    className="grid grid-cols-[1fr_auto_auto_auto_auto_auto_auto] gap-3 px-4 py-2.5 items-center text-sm"
                   >
                     <div
                       className="truncate"
@@ -371,6 +375,14 @@ export default function CategoriesEditor({
                         toggleFlag(cat.categoryId, "isEphemeralState", v)
                       }
                       label="Ephemeral State"
+                    />
+                    <Toggle
+                      checked={cat.isRevelryReverence}
+                      saving={savingIds.has(cat.categoryId)}
+                      onChange={(v) =>
+                        toggleFlag(cat.categoryId, "isRevelryReverence", v)
+                      }
+                      label="Revelry & Reverence"
                     />
                     <select
                       value={cat.shipClass}

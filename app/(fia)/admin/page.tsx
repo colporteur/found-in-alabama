@@ -162,6 +162,19 @@ export default async function AdminDashboard() {
         />
       </Group>
 
+      <Group title="Revelry & Reverence (not live yet)">
+        <Tool
+          href="/admin/rnr"
+          title="Store preview"
+          desc="What the store would contain from the flags so far: counts per shelf, religious-flag suggestions to approve, and the proposed Hymnals, Bibles and Church Cookbooks sections."
+        />
+        <Tool
+          href="/admin/ebay/categories"
+          title="Segment flags"
+          desc='Same store-categories page: the "R&R" toggle picks what Revelry & Reverence sells. Flag a parent and its children ride along.'
+        />
+      </Group>
+
       <Group title="Marketing">
         <Tool
           href="/admin/social"

@@ -116,6 +116,12 @@ export const ebayStoreCategories = pgTable(
     // Flag the "Found in Other States" parent once and all 50 state
     // children ride along. Manual edits survive re-syncs (same as Alabama).
     isEphemeralState: boolean("is_ephemeral_state").default(false).notNull(),
+    // Revelry & Reverence segment (revelryandreverence.com). Same rule as
+    // the Ephemeral State flag: a flagged category and all its descendants
+    // belong to the store, and manual edits survive re-syncs. A category
+    // may carry both flags (sheet music, church ephemera); lib/sites.ts
+    // decides which site is the item's home.
+    isRevelryReverence: boolean("is_revelry_reverence").default(false).notNull(),
     // Shipping class for The Ephemeral State cart: "paper" | "media" |
     // "bulky". An item's class is the heaviest class among its two store
     // categories (bulky > media > paper). Default paper — Todd flips the
@@ -138,6 +144,7 @@ export const ebayStoreCategories = pgTable(
     ephemeralIdx: index("ebay_store_categories_ephemeral_idx").on(
       t.isEphemeralState
     ),
+    rnrIdx: index("ebay_store_categories_rnr_idx").on(t.isRevelryReverence),
   })
 );
 
@@ -1375,6 +1382,12 @@ export const registryItems = pgTable(
     /** Fields Todd edited in FIA (title, bin_sku, status) — the Nifty sync
      *  leaves these alone so his edit isn't overwritten an hour later. */
     fiaLocked: text("fia_locked").array().default(sql`'{}'::text[]`).notNull(),
+    /** "Codes religious" (Revelry & Reverence): true puts the item in that
+     *  store whatever its category (a Noah's Ark cookie jar); false means
+     *  Todd looked and said no; null means nobody has looked.
+     *  religiousSource: manual | backfill | generator. */
+    isReligious: boolean("is_religious"),
+    religiousSource: text("religious_source"),
     /** ebay_backfill | nifty_backfill | intake | manual */
     createdFrom: text("created_from").notNull(),
     createdAt: timestamp("created_at").defaultNow().notNull(),
@@ -1392,6 +1405,9 @@ export const registryItems = pgTable(
     titleNormIdx: index("registry_items_title_norm_idx").on(t.titleNormalized),
     acqIdx: index("registry_items_acquisition_idx").on(t.acquisitionId),
     haulSlugIdx: index("registry_items_haul_post_slug_idx").on(t.haulPostSlug),
+    religiousIdx: index("registry_items_religious_idx")
+      .on(t.isReligious)
+      .where(sql`${t.isReligious} IS NOT NULL`),
   })
 );
 
