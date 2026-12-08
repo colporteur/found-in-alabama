@@ -7,6 +7,7 @@ import type { BuySettings, BuySite } from "@/lib/buying/core";
 const SITES: [BuySite, string, string][] = [
   ["fia", "Found in Alabama", "foundinalabama.com/we-buy"],
   ["tes", "The Ephemeral State", "theephemeralstate.com/we-buy"],
+  ["rnr", "Revelry & Reverence", "revelryandreverence.com/we-buy"],
 ];
 
 /** Opens or closes each shop's We buy form. Closed shows "not buying at the moment". */

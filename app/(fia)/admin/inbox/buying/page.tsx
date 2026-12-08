@@ -158,7 +158,7 @@ export default async function BuyingPage() {
         <h2 className="text-xs uppercase tracking-wider text-brand-earth">Buying switch</h2>
         <BuySwitch initial={settings} />
         <p className="text-sm text-brand-ink/70">
-          Replies to sellers go out from {BUY_ADDRESS.fia} and {BUY_ADDRESS.tes}. Both need to exist in{" "}
+          Replies to sellers go out from {BUY_ADDRESS.fia}, {BUY_ADDRESS.tes} and {BUY_ADDRESS.rnr}. Each needs to exist in{" "}
           <Link href="/admin/mail" className="underline">Admin → Mail</Link> as &ldquo;Site inbox + forward&rdquo;.
         </p>
       </section>

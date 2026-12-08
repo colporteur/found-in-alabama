@@ -88,9 +88,11 @@ test("upload token", () => {
 });
 
 test("the switch defaults on and keeps what it isn't told", () => {
-  assert.deepEqual(cleanBuySettings(null), { fia: { on: true }, tes: { on: true } });
-  assert.deepEqual(cleanBuySettings({ tes: { on: false } }), { fia: { on: true }, tes: { on: false } });
-  assert.deepEqual(cleanBuySettings({ fia: { on: "no" } }, { fia: { on: false }, tes: { on: true } }), { fia: { on: false }, tes: { on: true } });
+  assert.deepEqual(cleanBuySettings(null), { fia: { on: true }, tes: { on: true }, rnr: { on: true } });
+  assert.deepEqual(cleanBuySettings({ tes: { on: false } }), { fia: { on: true }, tes: { on: false }, rnr: { on: true } });
+  assert.deepEqual(cleanBuySettings({ fia: { on: "no" } }, { fia: { on: false }, tes: { on: true }, rnr: { on: true } }), { fia: { on: false }, tes: { on: true }, rnr: { on: true } });
+  // Settings saved before Revelry & Reverence had a form keep working.
+  assert.deepEqual(cleanBuySettings({ fia: { on: true }, tes: { on: false }, rnr: { on: false } }), { fia: { on: true }, tes: { on: false }, rnr: { on: false } });
 });
 
 test("the inbox entry and the emails", () => {
@@ -152,4 +154,19 @@ test("the mail service is kept only with a weight, and only on TES", () => {
   const d = cleanSubmission({ ...fia, shipService: "media" });
   assert.ok(d.ok && d.value.shipService === null);
   if (a.ok) assert.match(summaryText({ ...a.value, shipEstimate: "14.71" }, 2), /Shipping estimate: about \$14\.71 by USPS Media Mail/);
+});
+
+test("Revelry & Reverence: the form asks what Found in Alabama's asks", () => {
+  const rnr = { site: "rnr", name: "Pat Example", email: "pat@example.org", description: "About 300 LPs from my father's collection, mostly gospel quartets.", wantsOffer: true, owns: true, city: "Anniston", state: "AL", handover: "pickup" };
+  const c = cleanSubmission(rnr);
+  assert.equal(c.ok, true);
+  if (c.ok) {
+    assert.equal(c.value.site, "rnr");
+    assert.equal(c.value.handover, "pickup");
+    assert.equal(c.value.estWeightLb, null);
+  }
+  const noHandover = cleanSubmission({ ...rnr, handover: "" });
+  assert.equal(noHandover.ok, false);
+  if (!noHandover.ok) assert.equal(noHandover.field, "handover");
+  assert.equal(cleanSubmission({ ...rnr, site: "elsewhere" }).ok, false);
 });

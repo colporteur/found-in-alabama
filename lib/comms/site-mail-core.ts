@@ -6,11 +6,14 @@
 // this file is for everything else that reaches an address on
 // foundinalabama.com or theephemeralstate.com that the site keeps a copy of.
 
-export type SiteVenue = "fia" | "tes";
+export type SiteVenue = "fia" | "tes" | "rnr";
 
 /** Which shop an address belongs to. */
 export function siteVenue(toAddress: string | null | undefined): SiteVenue {
-  return /@theephemeralstate\.com$/i.test(String(toAddress ?? "").trim()) ? "tes" : "fia";
+  const to = String(toAddress ?? "").trim();
+  if (/@theephemeralstate\.com$/i.test(to)) return "tes";
+  if (/@revelryandreverence\.com$/i.test(to)) return "rnr";
+  return "fia";
 }
 
 /** Senders the notification reader or the sale reader already deals with. */
@@ -50,7 +53,7 @@ export function senderKind(m: { from: string | null; headers: Record<string, str
   const from = String(m.from ?? "").trim().toLowerCase();
   if (!from || !from.includes("@")) return "automated";
   const [local, domain] = [from.slice(0, from.lastIndexOf("@")), from.slice(from.lastIndexOf("@") + 1)];
-  if (m.own.has(from) || /^(?:foundinalabama|theephemeralstate)\.com$/.test(domain)) return "own";
+  if (m.own.has(from) || /^(?:foundinalabama|theephemeralstate|revelryandreverence)\.com$/.test(domain)) return "own";
   const h = m.headers;
   if (h["list-unsubscribe"] || h["list-id"] || h["feedback-id"] || h["x-auto-response-suppress"]) return "automated";
   if (/^auto-/i.test(h["auto-submitted"] ?? "") || /^(?:bulk|list|junk)$/i.test(h["precedence"] ?? "")) return "automated";

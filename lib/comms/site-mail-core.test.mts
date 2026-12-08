@@ -11,6 +11,7 @@ const kind = (from: string | null, headers = "From: x") => senderKind({ from, he
 test("which shop an address belongs to", () => {
   assert.equal(siteVenue("toddnh@TheEphemeralState.com"), "tes");
   assert.equal(siteVenue("todd@foundinalabama.com"), "fia");
+  assert.equal(siteVenue("Buying@RevelryAndReverence.com"), "rnr");
   assert.equal(siteVenue(null), "fia");
 });
 
@@ -27,6 +28,7 @@ test("a person, a machine, or Todd himself", () => {
   assert.equal(kind("support@some-shop.example"), "person");
   assert.equal(kind("Todd.Example@gmail.com"), "own");
   assert.equal(kind("orders@theephemeralstate.com"), "own");
+  assert.equal(kind("orders@revelryandreverence.com"), "own");
   assert.equal(kind("no-reply@some-shop.example"), "automated");
   assert.equal(kind("notifications+abc@some-shop.example"), "automated");
   assert.equal(kind("receipts@stripe.com"), "automated");

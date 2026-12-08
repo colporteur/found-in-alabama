@@ -51,7 +51,7 @@ export default async function CasePage({ params }: { params: { id: string } }) {
   const HOW: Record<string, string> = { listing: "from the listing", title: "matched by title", "title start": "matched by the start of the title" };
   const isBuyerThread = c.venue === "ebay" && c.kind === "message";
   // Mail to the shops' own addresses (COMMS-6e): answered from Todd's mail app.
-  const isSiteMail = c.venue === "fia" || c.venue === "tes";
+  const isSiteMail = c.venue === "fia" || c.venue === "tes" || c.venue === "rnr";
   const mailHref = isSiteMail && c.openUrl && /^mailto:[^\s<>"']+$/.test(c.openUrl) ? c.openUrl : null;
   // Venues with no API: an approved reply waits for the desk extension.
   const canQueue = isSendVenue(c.venue) && (c.kind === "message" || c.kind === "comment") && !!c.openUrl && /^https:\/\//.test(c.openUrl);

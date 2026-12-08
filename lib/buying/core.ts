@@ -6,18 +6,23 @@
 // Nothing here makes an offer or agrees a price. A submission is a seller's
 // asking price (or a request for an offer); Todd answers every one himself.
 
-export type BuySite = "fia" | "tes";
-export const BUY_SITES: readonly BuySite[] = ["fia", "tes"];
-export const isBuySite = (v: unknown): v is BuySite => v === "fia" || v === "tes";
+// "rnr" is Revelry & Reverence. Its form asks the same questions as Found
+// in Alabama's (how the things would reach Todd), not The Ephemeral State's
+// weight and postage questions.
+export type BuySite = "fia" | "tes" | "rnr";
+export const BUY_SITES: readonly BuySite[] = ["fia", "tes", "rnr"];
+export const isBuySite = (v: unknown): v is BuySite => v === "fia" || v === "tes" || v === "rnr";
 
 /** The address sellers' replies come back to; set to "Site inbox + forward" in Admin → Mail. */
 export const BUY_ADDRESS: Record<BuySite, string> = {
   fia: "buying@foundinalabama.com",
   tes: "buying@theephemeralstate.com",
+  rnr: "buying@revelryandreverence.com",
 };
 export const BUY_BRAND: Record<BuySite, { name: string; site: string }> = {
   fia: { name: "Found in Alabama", site: "https://www.foundinalabama.com" },
   tes: { name: "The Ephemeral State", site: "https://theephemeralstate.com" },
+  rnr: { name: "Revelry & Reverence", site: "https://revelryandreverence.com" },
 };
 
 export const PAY_PREFS = ["paypal", "venmo", "check"] as const;
@@ -76,7 +81,7 @@ export const MAX_PHOTO_BYTES = 4_400_000;
 // ---------- the switch ----------
 
 export type BuySettings = Record<BuySite, { on: boolean }>;
-export const DEFAULT_BUY_SETTINGS: BuySettings = { fia: { on: true }, tes: { on: true } };
+export const DEFAULT_BUY_SETTINGS: BuySettings = { fia: { on: true }, tes: { on: true }, rnr: { on: true } };
 
 export function cleanBuySettings(raw: unknown, prev: BuySettings = DEFAULT_BUY_SETTINGS): BuySettings {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
@@ -84,7 +89,7 @@ export function cleanBuySettings(raw: unknown, prev: BuySettings = DEFAULT_BUY_S
     const v = r[site] && typeof r[site] === "object" ? (r[site] as Record<string, unknown>).on : undefined;
     return { on: typeof v === "boolean" ? v : prev[site].on };
   };
-  return { fia: one("fia"), tes: one("tes") };
+  return { fia: one("fia"), tes: one("tes"), rnr: one("rnr") };
 }
 
 // ---------- a submission ----------

@@ -13,6 +13,7 @@ export const ADDRESS_MODES: AddressMode[] = ["inbox", "forward", "both"];
 export const DEFAULT_EMAIL_DOMAINS = [
   "foundinalabama.com",
   "theephemeralstate.com",
+  "revelryandreverence.com",
 ];
 
 /** Name of the Cloudflare Email Worker that posts mail to the site. */

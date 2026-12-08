@@ -2,14 +2,18 @@
 // libraries. What Todd buys and how it works, in the same terms as the
 // sister shops' pages.
 //
-// The submission form is not on this page yet. The We Buy portal
-// (lib/buying, the inbox, the buying@ addresses) knows two sites, "fia"
-// and "tes"; adding "rnr" belongs with the customer-mail work. Until then
-// this page sends sellers to the Found in Alabama form.
+// The form is the same one the sister shops use (components/buying/
+// SellForm, site "rnr"): a submission lands in the inbox under "Selling to
+// me", and the buying switch on /admin/inbox/buying opens or closes it.
 
 import type { Metadata } from "next";
 import RnrPolicyPage, { RnrSection, rnrLink } from "@/components/rnr/RnrPolicyPage";
 import { SITES } from "@/lib/sites";
+import { SellForm } from "@/components/buying/SellForm";
+import { buyingOpen } from "@/lib/buying/offers";
+import { BUY_ADDRESS } from "@/lib/buying/core";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "We buy record collections and church libraries",
@@ -41,8 +45,8 @@ const STEPS: string[] = [
   "I pay one third when tracking shows your package moving, and the rest once it arrives and I've looked it over. That's within two business days of delivery, often sooner.",
 ];
 
-export default function RnrWeBuyPage() {
-  const form = `${SITES.fia.url}/we-buy`;
+export default async function RnrWeBuyPage() {
+  const open = await buyingOpen("rnr").catch(() => false);
   return (
     <RnrPolicyPage
       eyebrow="We buy"
@@ -85,17 +89,17 @@ export default function RnrWeBuyPage() {
       </RnrSection>
 
       <RnrSection heading="Show me what you have">
-        <p>
-          Send photos and a description through the form at{" "}
-          <a href={form} className={rnrLink}>
-            {SITES.fia.name}
-          </a>
-          , our sister shop, or email{" "}
-          <a href={`mailto:${SITES.rnr.email}`} className={rnrLink}>
-            {SITES.rnr.email}
-          </a>
-          .
-        </p>
+        {open ? (
+          <SellForm site="rnr" contactEmail={BUY_ADDRESS.rnr} />
+        ) : (
+          <p>
+            I&apos;m not buying at the moment. Please check back soon, or email{" "}
+            <a href={`mailto:${BUY_ADDRESS.rnr}`} className={rnrLink}>
+              {BUY_ADDRESS.rnr}
+            </a>
+            .
+          </p>
+        )}
       </RnrSection>
     </RnrPolicyPage>
   );

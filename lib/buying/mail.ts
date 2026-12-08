@@ -18,7 +18,8 @@ export type OutMail = {
 };
 
 export function buyFrom(site: BuySite): string {
-  const override = site === "fia" ? process.env.FIA_BUY_EMAIL_FROM : process.env.TES_BUY_EMAIL_FROM;
+  const override =
+    site === "fia" ? process.env.FIA_BUY_EMAIL_FROM : site === "rnr" ? process.env.RNR_BUY_EMAIL_FROM : process.env.TES_BUY_EMAIL_FROM;
   return override?.trim() || `${BUY_BRAND[site].name} <${BUY_ADDRESS[site]}>`;
 }
 

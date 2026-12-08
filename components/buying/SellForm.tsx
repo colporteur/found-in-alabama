@@ -28,6 +28,15 @@ const THEMES: Record<BuySite, Theme> = {
     error: "text-sm text-red-700 mt-1",
     link: "underline underline-offset-4",
   },
+  rnr: {
+    label: "block text-sm font-medium mb-1 text-rnr-ink",
+    input: "w-full border border-rnr-ink/25 rounded-md px-3 py-2 bg-white text-rnr-ink focus:outline-none focus:ring-2 focus:ring-rnr-yellow",
+    hint: "text-sm text-rnr-ink/65 mt-1",
+    button: "inline-flex items-center justify-center px-6 py-3 rounded-md bg-rnr-ink text-rnr-paper font-medium hover:bg-rnr-ink/85 transition-colors disabled:opacity-50 disabled:cursor-not-allowed",
+    box: "bg-white rounded-xl ring-1 ring-rnr-ink/10 p-6 md:p-8",
+    error: "text-sm text-red-700 mt-1",
+    link: "underline decoration-rnr-yellow decoration-2 underline-offset-2",
+  },
 };
 
 type Picked = { id: string; file: File; preview: string };
