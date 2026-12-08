@@ -89,7 +89,8 @@ export function estimatePackage(
  * (theephemeralstate.com) and "fia" (foundinalabama.com, Phase
  * FIA-SHOP-1). "hip" is excluded — HipPostcard keeps those addresses.
  */
-export const SHIPPABLE_SOURCES = ["tes", "fia"];
+// "rnr" (revelryandreverence.com) ships the same way as "fia".
+export const SHIPPABLE_SOURCES = ["tes", "fia", "rnr"];
 
 export type ExportOrder = {
   id: string;
@@ -97,7 +98,7 @@ export type ExportOrder = {
   email: string | null;
   shippingAddress: unknown;
   items: { sku: string | null; title: string; quantity: number; shipClass: string }[];
-  /** "tes" | "fia" — labels the order stamp. Default "tes". */
+  /** "tes" | "fia" | "rnr" — labels the order stamp. Default "tes". */
   source?: string | null;
   /** Quoted package weight (FIA orders). Overrides the class estimate. */
   weightOz?: number | null;
@@ -171,7 +172,7 @@ export function buildPirateShipRows(orders: ExportOrder[]): string[][] {
       ...(o.box ?? {}),
     };
     const units = o.items.reduce((n, i) => n + Math.max(1, i.quantity), 0);
-    const tag = o.source === "fia" ? "FIA" : "TES";
+    const tag = o.source === "fia" ? "FIA" : o.source === "rnr" ? "RNR" : "TES";
     return [
       o.id,
       o.shippingName ?? "",

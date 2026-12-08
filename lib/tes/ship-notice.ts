@@ -23,7 +23,7 @@ async function rows(q: ReturnType<typeof sql>): Promise<Row[]> {
 
 /** carrier value for an order mailed with a stamp (no tracking). */
 export const STAMPED = "stamp";
-export const NOTICE_SOURCES = ["tes", "fia"];
+export const NOTICE_SOURCES = ["tes", "fia", "rnr"];
 
 export type Brand = { name: string; site: string; from: string };
 
@@ -33,6 +33,13 @@ export function brandFor(source: string): Brand {
       name: "Found in Alabama",
       site: "https://www.foundinalabama.com",
       from: process.env.FIA_EMAIL_FROM || process.env.AUTH_EMAIL_FROM || "Found in Alabama <hello@foundinalabama.com>",
+    };
+  }
+  if (source === "rnr") {
+    return {
+      name: "Revelry & Reverence",
+      site: "https://revelryandreverence.com",
+      from: process.env.RNR_EMAIL_FROM || "Revelry & Reverence <orders@revelryandreverence.com>",
     };
   }
   return {
@@ -181,7 +188,7 @@ export async function sendShipNotice(orderId: string, opts: { force?: boolean } 
 export async function markStamped(orderId: string): Promise<NoticeResult> {
   const done = await rows(sql`
     UPDATE tes_orders SET carrier = ${STAMPED}, tracking_number = NULL, shipped_at = COALESCE(shipped_at, now())
-    WHERE id = ${orderId}::uuid AND source IN ('tes', 'fia') AND status = 'paid' AND tracking_number IS NULL
+    WHERE id = ${orderId}::uuid AND source IN ('tes', 'fia', 'rnr') AND status = 'paid' AND tracking_number IS NULL
     RETURNING id`);
   if (!done.length) return { sent: false, error: "Only a paid website order without tracking can be marked mailed by stamp." };
   return sendShipNotice(orderId);

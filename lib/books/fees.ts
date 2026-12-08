@@ -28,6 +28,7 @@ export const DEFAULT_BOOKS_SETTINGS: BooksSettings = {
     hip: { pct: 0, fixed: 0 },
     tes: { pct: 2.9, fixed: 0.3 },
     fia: { pct: 2.9, fixed: 0.3 },
+    rnr: { pct: 2.9, fixed: 0.3 },
   },
   buyerPaidLabel: ["poshmark", "mercari", "depop", "whatnot"],
 };

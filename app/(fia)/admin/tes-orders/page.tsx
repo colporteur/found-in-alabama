@@ -108,7 +108,7 @@ export default async function TesOrdersPage() {
   return (
     <section className="container-content py-12">
       <p className="text-xs uppercase tracking-wider text-brand-earth mb-2">
-        The Ephemeral State · Found in Alabama
+        The Ephemeral State · Found in Alabama · Revelry &amp; Reverence
       </p>
       <h1 className="font-marker text-3xl md:text-4xl mb-3">Orders</h1>
       <p className="text-brand-ink/70 mb-8 max-w-prose">
@@ -238,6 +238,11 @@ export default async function TesOrdersPage() {
                         FIA
                       </span>
                     )}
+                    {o.source === "rnr" && (
+                      <span className="inline-block text-xs px-2 py-0.5 rounded mr-2 bg-rnr-ink text-rnr-yellow">
+                        R&amp;R
+                      </span>
+                    )}
                     {o.shippingName ?? "(name pending)"}{" "}
                     <span className="text-brand-ink/50 font-normal">
                       {o.email ?? ""}
@@ -300,7 +305,7 @@ export default async function TesOrdersPage() {
                     {o.freeShipping ? " (free)" : ""} ·{" "}
                     <strong>Total ${o.total}</strong> ·{" "}
                     <span className="text-brand-ink/50">
-                      {o.source === "fia"
+                      {o.source === "fia" || o.source === "rnr"
                         ? `${serviceShortLabel(o.shipService)} · ${o.packageWeightOz ?? "?"} oz`
                         : o.governingShipClass}
                     </span>
@@ -327,7 +332,7 @@ export default async function TesOrdersPage() {
                 {noticeReady && o.status === "paid" && NOTICE_SOURCES.includes(o.source) && o.carrier !== "not shipping" && (
                   <ShipNoticePanel
                     orderId={o.id}
-                    storeName={o.source === "fia" ? "Found in Alabama" : "The Ephemeral State"}
+                    storeName={o.source === "fia" ? "Found in Alabama" : o.source === "rnr" ? "Revelry & Reverence" : "The Ephemeral State"}
                     hasEmail={!!o.email}
                     tracking={o.trackingNumber}
                     stamped={!o.trackingNumber && o.carrier === STAMPED && !!o.shippedAt}

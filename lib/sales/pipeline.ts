@@ -175,14 +175,14 @@ export async function ingestHip(): Promise<number> {
 }
 
 export async function ingestStripe(): Promise<number> {
-  // TES and FIA checkouts. Hip orders also live in tes_orders (source 'hip')
+  // TES, FIA and R&R checkouts. Hip orders also live in tes_orders (source 'hip')
   // but come in through hip_sales above.
   return exec(sql`
     INSERT INTO sale_events (source, source_ref, line, venue, ebay_item_id, title, price, order_ref, sold_at)
     SELECT 'stripe', i.id::text, 0, o.source, i.item_id, i.title, i.unit_price, o.id::text,
            COALESCE(o.paid_at, o.created_at)
     FROM tes_order_items i JOIN tes_orders o ON o.id = i.order_id
-    WHERE o.status = 'paid' AND o.source IN ('tes', 'fia')
+    WHERE o.status = 'paid' AND o.source IN ('tes', 'fia', 'rnr')
       AND o.created_at > now() - make_interval(days => ${INGEST_LOOKBACK_DAYS})
     ON CONFLICT DO NOTHING`);
 }
@@ -332,7 +332,7 @@ async function matchOne(e: Row): Promise<MatchResult> {
   const venueListingId = e.venue_listing_id ? String(e.venue_listing_id) : null;
   const ebayItemId = e.ebay_item_id ? String(e.ebay_item_id) : null;
 
-  if (venueListingId && venue !== "tes" && venue !== "fia") {
+  if (venueListingId && venue !== "tes" && venue !== "fia" && venue !== "rnr") {
     const id = await findByVenueId(venue, venueListingId);
     if (id)
       return {
@@ -594,7 +594,7 @@ export async function planMatched(limit = 500): Promise<{
     }
     // A title-matched sale that carried the venue's own listing id (Mercari)
     // teaches the registry a link it didn't have.
-    if (s.venue_listing_id && !["ebay", "hip", "tes", "fia"].includes(venue)) {
+    if (s.venue_listing_id && !["ebay", "hip", "tes", "fia", "rnr"].includes(venue)) {
       await exec(sql`
         INSERT INTO venue_listings (registry_item_id, venue, venue_listing_id, status, link_source, link_confidence)
         VALUES (${item}, ${venue}, ${String(s.venue_listing_id)}, 'sold', 'sale_email', 'title')

@@ -21,7 +21,7 @@ const iso = (v: unknown) => (v == null ? null : v instanceof Date ? v.toISOStrin
 const day = (v: unknown) => iso(v)?.slice(0, 10) ?? null;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const VENUES = ["ebay", "mercari", "poshmark", "depop", "whatnot", "etsy", "hip", "tes", "fia"] as const;
+const VENUES = ["ebay", "mercari", "poshmark", "depop", "whatnot", "etsy", "hip", "tes", "fia", "rnr"] as const;
 const STATUSES = ["live", "sold", "draft", "archived", "any"] as const;
 
 /** A US-Central calendar day → the UTC instant it starts (timestamps are stored naive UTC). */
@@ -517,7 +517,7 @@ const shipQueue: ToolDef = {
       WHERE o.status IN ('to_pick', 'packed') ${days > 0 ? sql`OR (o.status = 'shipped' AND o.shipped_at >= now() - make_interval(days => ${days}))` : sql``}
       ORDER BY CASE o.status WHEN 'to_pick' THEN 0 WHEN 'packed' THEN 1 ELSE 2 END, o.sold_at`);
     return {
-      packages: list.map((o) => ({ ...o, buyer_username: o.buyer_username ?? (["tes", "fia"].includes(String(o.venue)) ? "(website customer)" : null) })),
+      packages: list.map((o) => ({ ...o, buyer_username: o.buyer_username ?? (["tes", "fia", "rnr"].includes(String(o.venue)) ? "(website customer)" : null) })),
       adminUrl: "https://www.foundinalabama.com/admin/ship",
     };
   },

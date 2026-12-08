@@ -26,7 +26,7 @@ export type PiratePackage = {
 
 export type WebOrderExtra = {
   tesOrderId: string;
-  /** "tes" | "fia" | "hip" */
+  /** "tes" | "fia" | "rnr" | "hip" */
   source: string;
   delistDone: boolean;
   /** null when we don't hold the address (Hip) or it already shipped. */
@@ -96,7 +96,9 @@ export async function webOrderExtras(shipOrderIds: string[]): Promise<Record<str
       const box = one && one.l && one.w && one.d ? { lengthIn: Number(one.l), widthIn: Number(one.w), heightIn: Number(one.d) } : null;
       const quoted = r.package_weight_oz != null ? Number(r.package_weight_oz) : 0;
       const weightOz = quoted > 0 ? quoted : est.weightOz;
-      const mediaMail = source === "fia" ? r.ship_service === "media" : est.shipClass === "media";
+      // FIA and R&R orders are priced by weight and carry the service quoted at checkout.
+      const quotedService = source === "fia" || source === "rnr";
+      const mediaMail = quotedService ? r.ship_service === "media" : est.shipClass === "media";
       // Books with no known box go in the usual 12 × 9 envelope (the eBay
       // handoff's default); anything flat is an envelope; the rest is a box.
       const size = box ?? (est.shipClass === "media" ? { lengthIn: 12, widthIn: 9, heightIn: 0 } : est);
@@ -111,7 +113,7 @@ export async function webOrderExtras(shipOrderIds: string[]): Promise<Record<str
         ounces: String(whole % 16),
         mediaMail,
       };
-      const service = source === "fia" ? serviceShortLabel(r.ship_service as string | null) : mediaMail ? "Media Mail" : `${est.shipClass} class`;
+      const service = quotedService ? serviceShortLabel(r.ship_service as string | null) : mediaMail ? "Media Mail" : `${est.shipClass} class`;
       const address = [
         String(r.shipping_name ?? "").trim(),
         a.line1,
