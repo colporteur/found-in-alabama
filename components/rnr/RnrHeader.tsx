@@ -32,9 +32,21 @@ export default function RnrHeader() {
             className="h-24 w-auto sm:h-28"
           />
         </Link>
+        <form action={`${prefix}/search`} method="get" role="search" className="order-last md:order-none w-full md:w-64">
+          <input
+            type="search"
+            name="q"
+            placeholder="Search the shelves…"
+            aria-label="Search the store"
+            className="w-full border-2 border-rnr-ink rounded-full px-4 py-1.5 text-sm bg-white focus:outline-none focus:bg-rnr-yellow/10"
+          />
+        </form>
         <nav className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm font-display uppercase tracking-wide">
           <Link href={`${prefix}/#shelves`} className="hover:underline underline-offset-4 decoration-rnr-yellow decoration-4">
             Shop the shelves
+          </Link>
+          <Link href={`${prefix}/we-buy`} className="hover:underline underline-offset-4 decoration-rnr-yellow decoration-4">
+            We buy collections
           </Link>
           <a
             href="https://theephemeralstate.com"

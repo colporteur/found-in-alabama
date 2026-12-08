@@ -16,6 +16,7 @@
 import NextAuth from "next-auth";
 import { authConfig } from "./auth.config";
 import { NextResponse } from "next/server";
+import { SITES } from "./lib/sites";
 
 const { auth } = NextAuth(authConfig);
 
@@ -58,6 +59,23 @@ function isFiaHost(host: string | null): boolean {
   return h === "foundinalabama.com" || h === "www.foundinalabama.com";
 }
 
+/**
+ * Hostnames that serve Revelry & Reverence (lib/sites.ts). The storefront
+ * is not live yet: these hosts are not connected, and its pages return
+ * not-found to anyone who is not a signed-in admin (app/(rnr)/layout.tsx).
+ */
+function isRnrHost(host: string | null): boolean {
+  if (!host) return false;
+  return SITES.rnr.hosts.includes(host.toLowerCase().split(":")[0]);
+}
+
+/** The short spelling of the R&R domain; it forwards to the full one. */
+function isRnrAliasHost(host: string | null): boolean {
+  if (!host) return false;
+  const h = host.toLowerCase().split(":")[0];
+  return h === "revelryreverence.com" || h === "www.revelryreverence.com";
+}
+
 export default auth((req) => {
   const { nextUrl } = req;
   const pathname = nextUrl.pathname;
@@ -83,6 +101,26 @@ export default auth((req) => {
 
   // A rewritten TES request arriving on any other host (proxy hop) must
   // simply be served, never redirected.
+  // Revelry & Reverence: the same host rewrite as TES, into the /rnr tree.
+  // Links already carrying /rnr (the pre-launch prefix) pass straight through.
+  if (isRnrAliasHost(host)) {
+    const target = new URL(pathname, SITES.rnr.url);
+    target.search = nextUrl.search;
+    return NextResponse.redirect(target, 301);
+  }
+  if (isRnrHost(host)) {
+    if (pathname !== "/rnr" && !pathname.startsWith("/rnr/")) {
+      const url = new URL(
+        `/rnr${pathname === "/" ? "" : pathname}${nextUrl.search}`,
+        `https://${host}`
+      );
+      const headers = new Headers(req.headers);
+      headers.set(TES_REWRITE_HEADER, "1");
+      return rememberCode(NextResponse.rewrite(url, { request: { headers } }), nextUrl.searchParams);
+    }
+    return rememberCode(NextResponse.next(), nextUrl.searchParams);
+  }
+
   if (req.headers.get(TES_REWRITE_HEADER) === "1") {
     return NextResponse.next();
   }
@@ -98,6 +136,21 @@ export default auth((req) => {
     const target = new URL(
       pathname === "/tes" ? "/" : pathname.slice("/tes".length),
       "https://theephemeralstate.com"
+    );
+    target.search = nextUrl.search;
+    return NextResponse.redirect(target, 301);
+  }
+
+  // Once R&R is live, its preview path on the FIA domain forwards to the
+  // real domain (same as /tes above). Until then /rnr is the admin preview.
+  if (
+    SITES.rnr.live &&
+    isFiaHost(host) &&
+    (pathname === "/rnr" || pathname.startsWith("/rnr/"))
+  ) {
+    const target = new URL(
+      pathname === "/rnr" ? "/" : pathname.slice("/rnr".length),
+      SITES.rnr.url
     );
     target.search = nextUrl.search;
     return NextResponse.redirect(target, 301);

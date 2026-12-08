@@ -5,7 +5,13 @@
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import { ebayStoreCategories } from "@/db/schema";
-import { getStorefrontCategories, slugifyCategory, type StorefrontCategory } from "@/lib/ebay/storefront";
+import {
+  getStorefrontCategories,
+  hydrateStorefrontItems,
+  slugifyCategory,
+  type StorefrontCategory,
+  type StorefrontItem,
+} from "@/lib/ebay/storefront";
 import { placeItem, siteSets, SITES, type SiteCategory, type SiteKey } from "@/lib/sites";
 
 /** How R&R names a shelf when the eBay category name is not the one to show. */
@@ -217,4 +223,59 @@ export async function isRnrItem(itemId: string): Promise<boolean> {
     }))
   );
   return placeItem({ cats: [row.c1, row.c2], religious: row.religious }, sets).shownOn.includes("rnr");
+}
+
+export type RnrSearchResult = { items: StorefrontItem[]; total: number };
+
+/**
+ * Search the R&R store by title: every word must appear, newest first.
+ * Plain and exact. The typo-tolerant engine behind the other two sites'
+ * search (lib/search) knows only "fia" and "tes"; moving R&R onto it is
+ * later work.
+ */
+export async function searchRnrItems(q: string, limit = 120): Promise<RnrSearchResult> {
+  const words = q
+    .toLowerCase()
+    .split(/\s+/)
+    .map((w) => w.replace(/[%_\\]/g, "").trim())
+    .filter((w) => w.length > 0)
+    .slice(0, 8);
+  if (words.length === 0) return { items: [], total: 0 };
+
+  const cats = await db.select().from(ebayStoreCategories);
+  const sets = siteSets(
+    cats.map((c) => ({
+      categoryId: c.categoryId,
+      parentCategoryId: c.parentCategoryId,
+      isEphemeralState: c.isEphemeralState,
+      isRevelryReverence: c.isRevelryReverence,
+      rnrLinkOut: c.rnrLinkOut,
+      homeSite: c.homeSite,
+    }))
+  );
+  const ids = [...sets.rnr];
+  const inCats =
+    ids.length > 0
+      ? sql`(e.store_category_1_id IN (${sql.join(ids.map((i) => sql`${i}`), sql`, `)}) OR e.store_category_2_id IN (${sql.join(ids.map((i) => sql`${i}`), sql`, `)}))`
+      : sql`false`;
+  const matches = sql.join(
+    words.map((w) => sql`e.title ILIKE ${`%${w}%`}`),
+    sql` AND `
+  );
+  const res = await db.execute(sql`
+    SELECT e.item_id, count(*) OVER ()::int AS total
+    FROM ebay_listings e
+    LEFT JOIN registry_items r ON r.primary_ebay_item_id = e.item_id
+    WHERE e.quantity > 0
+      AND (${inCats} OR r.is_religious IS TRUE)
+      AND ${matches}
+    ORDER BY e.start_time DESC NULLS LAST
+    LIMIT ${limit}`);
+  const rows = (res as unknown as { rows?: Array<{ item_id: string; total: number }> }).rows ?? [];
+  if (rows.length === 0) return { items: [], total: 0 };
+  const order = new Map(rows.map((r, i) => [r.item_id, i]));
+  const items = (await hydrateStorefrontItems(rows.map((r) => r.item_id))).sort(
+    (a, b) => (order.get(a.itemId) ?? 0) - (order.get(b.itemId) ?? 0)
+  );
+  return { items, total: Number(rows[0].total) };
 }
