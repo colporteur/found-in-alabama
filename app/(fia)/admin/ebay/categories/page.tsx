@@ -20,6 +20,10 @@ export interface StoredCategory {
   isOtherBucket: boolean;
   isEphemeralState: boolean;
   isRevelryReverence: boolean;
+  /** Listed on R&R as a link to the home site; items stay out of R&R. */
+  rnrLinkOut: boolean;
+  /** Home site override: "fia" | "tes" | "rnr", or null for the default. */
+  homeSite: string | null;
   shipClass: string;
   /** Invoice stock line wording / count level (COUPON-2). */
   invoiceLabel: string | null;
@@ -62,6 +66,8 @@ export default async function CategoriesPage() {
     isOtherBucket: r.isOtherBucket,
     isEphemeralState: r.isEphemeralState,
     isRevelryReverence: r.isRevelryReverence,
+    rnrLinkOut: r.rnrLinkOut,
+    homeSite: r.homeSite ?? null,
     shipClass: r.shipClass,
     invoiceLabel: r.invoiceLabel ?? null,
     invoiceCountLevel: r.invoiceCountLevel ?? "self",

@@ -10,7 +10,7 @@
 //      Church Cookbooks): which listings would move, and from where.
 
 import Link from "next/link";
-import { getRnrPreview, type PreviewItem } from "@/lib/rnr/preview";
+import { getRnrPreview, siteShort, type PreviewItem } from "@/lib/rnr/preview";
 import ReligiousReview from "./ReligiousReview";
 
 export const dynamic = "force-dynamic";
@@ -51,7 +51,7 @@ export default async function RnrPreviewPage() {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5 mb-10">
         <Stat label="In the store" value={t.inStore} note={`of ${p.storeTotal.toLocaleString()} in stock`} />
         <Stat label="Home: R&R" value={t.homeRnr} note="R&R's own feed and canonical pages" />
-        <Stat label="Home: TES" value={t.homeTes} note="paper; shown here, lives at TES" />
+        <Stat label="Home: TES" value={t.homeTes} note="shown here, lives at TES" />
         <Stat label="Home: FIA" value={t.homeFia} note="flagged items from other categories" />
         <Stat label="By flag only" value={t.byFlagOnly} note="religious flag, category not in store" />
       </div>
@@ -59,8 +59,10 @@ export default async function RnrPreviewPage() {
       {/* Shelves */}
       <h2 className="font-medium text-lg mb-3">Shelves</h2>
       <p className="text-sm text-brand-ink/70 mb-3 max-w-prose">
-        One row per flagged category, counting everything under it. An item
-        in two flagged categories counts on both rows.
+        One row per flagged category, counting everything under it (a
+        flagged subcategory gets its own row). &ldquo;Link only&rdquo; rows
+        appear in the R&amp;R menu and send the shopper to that shelf on its
+        home site; their items are not in the R&amp;R store.
       </p>
       <div className="bg-white border border-brand-ink/15 rounded-lg overflow-hidden mb-10">
         {p.shelves.length === 0 ? (
@@ -71,11 +73,16 @@ export default async function RnrPreviewPage() {
               <li key={s.categoryId} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
                 <span className="truncate">
                   {s.name}
-                  {s.alsoTes && (
-                    <span className="ml-2 text-xs uppercase tracking-wider text-brand-earth" title="Also an Ephemeral State category: its items keep TES as their home">
-                      also TES
-                    </span>
-                  )}
+                  <span
+                    className="ml-2 text-xs uppercase tracking-wider text-brand-earth"
+                    title={
+                      s.linkOnly
+                        ? "Listed on R&R as a link to this shelf on its home site; the items are not in R&R"
+                        : "The site these items live on: canonical page, merchant feed, invoice pitch, coupon"
+                    }
+                  >
+                    {s.linkOnly ? `link only → ${siteShort(s.home)}` : `home ${siteShort(s.home)}`}
+                  </span>
                   {s.count === 0 && <span className="ml-2 text-xs text-brand-ink/40">nothing in stock</span>}
                 </span>
                 <span className="tabular-nums">{s.count.toLocaleString()}</span>

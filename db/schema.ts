@@ -122,6 +122,14 @@ export const ebayStoreCategories = pgTable(
     // may carry both flags (sheet music, church ephemera); lib/sites.ts
     // decides which site is the item's home.
     isRevelryReverence: boolean("is_revelry_reverence").default(false).notNull(),
+    // With the R&R flag on: list the category in the R&R navigation as a
+    // link to its home site's page, and keep its items out of R&R itself
+    // (religious postcards stay a TES shelf). Children inherit.
+    rnrLinkOut: boolean("rnr_link_out").default(false).notNull(),
+    // Home site override: "fia" | "tes" | "rnr", or null for the default
+    // order (TES, then R&R, then FIA). Children inherit. Only takes effect
+    // when that site shows the item. See placeItem in lib/sites.ts.
+    homeSite: text("home_site"),
     // Shipping class for The Ephemeral State cart: "paper" | "media" |
     // "bulky". An item's class is the heaviest class among its two store
     // categories (bulky > media > paper). Default paper — Todd flips the

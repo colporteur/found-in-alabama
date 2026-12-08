@@ -12,22 +12,40 @@
 // a missed one is never seen.
 
 const CUES: Array<[RegExp, string]> = [
-  [/\b(holy )?bibles?\b|\b(old|new) testament\b|\bscriptures?\b|\bpsalms?\b|\bgospels?\b/i, "Bible"],
-  [/\bhymn(s|al|als|book)?\b|\bsacred harp\b|\bshape[- ]?note\b/i, "hymn"],
-  [/\bchurch(es)?\b|\bchapel\b|\bcathedral\b|\bparish\b|\bcongregation(al)?\b|\bsunday school\b|\bvacation bible\b|\bvbs\b/i, "church"],
-  [/\bjesus\b|\bchrist\b|\bchristian(s|ity)?\b|\bnativity\b|\bcrucifix(ion)?\b|\blast supper\b|\bmadonna and child\b|\bvirgin mary\b|\bholy family\b/i, "Christ"],
-  [/\bmethodis[tm]\b|\bbaptists?\b|\bpresbyterian\b|\blutheran\b|\bepiscopal(ian)?\b|\bcatholic\b|\bpentecostal\b|\bchurch of (god|christ)\b|\bassembl(y|ies) of god\b|\bnazarene\b|\bmennonite\b|\bquaker\b|\bwesley(an)?\b/i, "denomination"],
-  [/\bnoah'?s ark\b|\bten commandments\b|\blord'?s prayer\b|\bprayers?\b|\bpraying\b|\brosar(y|ies)\b|\bapostles?\b|\bdisciples?\b|\bguardian angel\b|\bangels?\b|\bsaints?\b|\bst\. [a-z]+ medal\b/i, "devotional"],
-  [/\bpastors?\b|\bpreachers?\b|\bminister(s|ial)?\b|\bmissionar(y|ies)\b|\bevangelis[tm]\b|\brevivals?\b|\bsermons?\b|\bdevotionals?\b|\btheolog(y|ical)\b|\breligious\b|\bcommunion\b|\bbaptism(al)?\b|\bconfirmation\b/i, "ministry"],
+  [/\b(holy )?bibles?\b|\b(old|new) testament\b|\bscriptures?\b|\bpsalms?\b/i, "Bible"],
+  [/\bhymn(s|al|als|book)?\b|\bsacred harp\b|\bshape[- ]?note\b|\bgospel\b/i, "hymn"],
+  [/\bchurch(es)?\b|\bchapel\b|\bcathedral\b|\bcongregation(al)?\b|\bsunday school\b|\bvacation bible\b|\bvbs\b/i, "church"],
+  [/\bjesus\b|\bchrist\b|\bchristian(ity)?\b|\bnativity\b|\bcrucifix(ion)?\b|\blast supper\b|\bmadonna and child\b|\bvirgin mary\b|\bholy family\b/i, "Christ"],
+  [/\bmethodis[tm]\b|\bbaptists?\b|\bpresbyterian\b|\blutheran\b|\bepiscopal(ian)?\b|\bcatholic\b|\bpentecostal\b|\bchurch of (god|christ)\b|\bassembl(y|ies) of god\b|\bnazarene\b|\bmennonite\b|\bdisciples of christ\b/i, "denomination"],
+  [/\bnoah'?s ark\b|\bten commandments\b|\blord'?s prayer\b|\bprayers?\b|\bpraying\b|\brosar(y|ies)\b|\bapostles?\b|\bguardian angel\b|\bangels?\b|\bpatron saint\b|\bst\.? francis\b/i, "devotional"],
+  [/\bpastors?\b|\bpreachers?\b|\bmissionar(y|ies)\b|\bevangelis[tm]\b|\b(tent|gospel|church) revival\b|\bsermons\b|\bdevotionals?\b|\btheolog(y|ical)\b|\breligious\b|\bcommunion\b|\bbaptism(al)?\b|\bconfirmation\b/i, "ministry"],
 ];
 
-// Titles where the cue word is plainly not religious.
-const NOT_RELIGIOUS = /\blos angeles\b|\bangels? (baseball|stadium)\b|\bcalifornia angels\b|\banaheim angels\b|\bcharlie'?s angels\b|\bhell'?s angels\b|\bsaints? (football|nfl)\b|\bnew orleans saints\b|\bst\. louis\b|\bsaint louis\b|\bprime minister\b|\bminister of\b|\bchurch street\b|\bchurch'?s chicken\b|\bchristian dior\b|\bgospel of wealth\b/i;
+// Titles where the cue word is plainly not religious: teams, place names,
+// people's names, institutions that only carry a church's name.
+const NOT_RELIGIOUS = new RegExp(
+  [
+    "\\blos angeles\\b",
+    "\\bangels? (baseball|stadium)\\b|\\b(california|anaheim) angels\\b|\\bcharlie'?s angels\\b|\\bhell'?s angels\\b",
+    "\\bangel (sleeve|food|wing|fish|falls|island)\\b|\\bgreen angel\\b|\\bblue angels\\b",
+    "\\bchurch (street|rock|hill)\\b|\\bchurch'?s chicken\\b|\\bedwin church\\b",
+    "\\bcathedral (of learning|caverns|rock|city|peak|grove)\\b",
+    "\\b(methodist|baptist|presbyterian|lutheran|catholic|christian) (hospital|university|college|medical)\\b",
+    "\\bchristian (dior|louboutin|lacroix)\\b|\\bhans christian\\b",
+    "\\bgospel of wealth\\b|\\bprayer to painkillers\\b",
+  ].join("|"),
+  "i"
+);
+
+// Postcards are left to The Ephemeral State: church views are scattered
+// across its state and city shelves, and R&R links to its Religious
+// postcards shelf instead of flagging cards one at a time.
+const POSTCARD = /\bpost ?cards?\b|\brppc\b/i;
 
 /** The first religious cue in a title, or null. */
 export function religiousCue(title: string | null | undefined): string | null {
   const t = String(title ?? "");
-  if (!t.trim() || NOT_RELIGIOUS.test(t)) return null;
+  if (!t.trim() || POSTCARD.test(t) || NOT_RELIGIOUS.test(t)) return null;
   for (const [re, label] of CUES) if (re.test(t)) return label;
   return null;
 }

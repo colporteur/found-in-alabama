@@ -19,6 +19,8 @@ type ToggleField =
   | "isOtherBucket"
   | "isEphemeralState"
   | "isRevelryReverence"
+  | "rnrLinkOut"
+  | "homeSite"
   | "shipClass"
   | "invoiceLabel"
   | "invoiceCountLevel";
@@ -48,6 +50,21 @@ export async function PATCH(req: NextRequest) {
   if (!categoryId || typeof categoryId !== "string") {
     return NextResponse.json({ ok: false, error: "categoryId required" }, { status: 400 });
   }
+  // Home site override: "" (default order) | fia | tes | rnr.
+  if (field === "homeSite") {
+    if (value !== "" && value !== "fia" && value !== "tes" && value !== "rnr") {
+      return NextResponse.json({ ok: false, error: "homeSite must be empty, fia, tes or rnr" }, { status: 400 });
+    }
+    try {
+      await db
+        .update(ebayStoreCategories)
+        .set({ homeSite: value === "" ? null : (value as string) })
+        .where(eq(ebayStoreCategories.categoryId, categoryId));
+      return NextResponse.json({ ok: true });
+    } catch (err) {
+      return NextResponse.json({ ok: false, error: (err as Error).message }, { status: 500 });
+    }
+  }
   // Invoice stock line (COUPON-2): wording and count level.
   if (field === "invoiceLabel" || field === "invoiceCountLevel") {
     if (field === "invoiceCountLevel" && value !== "self" && value !== "parent") {
@@ -69,6 +86,7 @@ export async function PATCH(req: NextRequest) {
     field !== "isOtherBucket" &&
     field !== "isEphemeralState" &&
     field !== "isRevelryReverence" &&
+    field !== "rnrLinkOut" &&
     field !== "shipClass"
   ) {
     return NextResponse.json(
@@ -110,6 +128,8 @@ export async function PATCH(req: NextRequest) {
         ? { isEphemeralState: value as boolean }
         : field === "isRevelryReverence"
         ? { isRevelryReverence: value as boolean }
+        : field === "rnrLinkOut"
+        ? { rnrLinkOut: value as boolean }
         : { isOtherBucket: value as boolean };
 
     await db

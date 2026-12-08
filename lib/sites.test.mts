@@ -5,11 +5,18 @@ import { SITES, SITE_KEYS, placeItem, qualifyingSet, siteForCoupon, siteForHost,
 
 // A small store: paper under TES, records under R&R, sheet music and church
 // ephemera under both, housewares under neither.
-const cat = (categoryId: string, parentCategoryId: string | null, tes = false, rnr = false): SiteCategory => ({
+const cat = (
+  categoryId: string,
+  parentCategoryId: string | null,
+  tes = false,
+  rnr = false,
+  extra: Partial<SiteCategory> = {}
+): SiteCategory => ({
   categoryId,
   parentCategoryId,
   isEphemeralState: tes,
   isRevelryReverence: rnr,
+  ...extra,
 });
 const CATS: SiteCategory[] = [
   cat("paper", null, true),
@@ -95,9 +102,53 @@ test("placeItem: no categories at all is a plain FIA item", () => {
   assert.deepEqual(placeItem({ cats: [null, undefined] }, SETS), { shownOn: ["fia"], home: "fia", rnrByFlagOnly: false });
 });
 
-test("placeItem: a category override names the home, if that site shows the item", () => {
-  const over = new Map([["sheet-music", "rnr" as const], ["cookie-jars", "tes" as const]]);
-  assert.equal(placeItem({ cats: ["sheet-music"] }, SETS, over).home, "rnr");
-  // TES does not show cookie jars, so the override is ignored.
-  assert.equal(placeItem({ cats: ["cookie-jars"] }, SETS, over).home, "fia");
+// The real shape of the store: Books & Magazines is a TES category, religion
+// books sit under it but live at R&R; religious postcards are a TES shelf
+// that R&R only links to.
+const REAL: SiteCategory[] = [
+  cat("books", null, true),
+  cat("religion", "books", false, true, { homeSite: "rnr" }),
+  cat("hymnals", "books", false, true, { homeSite: "rnr" }),
+  cat("fiction", "books"),
+  cat("postcards", null, true),
+  cat("religious-postcards", "postcards", false, true, { rnrLinkOut: true }),
+  cat("city-postcards", "postcards"),
+  cat("records", null, false, true),
+  cat("lps", "records"),
+  cat("gospel-lps", "lps"),
+  cat("housewares", null, false, false, { homeSite: "tes" }),
+  cat("vault", null, false, true, { rnrLinkOut: true }),
+  cat("vault-open", "vault", false, true),
+  cat("junk", null, false, false, { homeSite: "nonsense" }),
+];
+const REAL_SETS = siteSets(REAL);
+
+test("siteSets: link-only categories are listed, not stocked", () => {
+  assert.deepEqual([...REAL_SETS.rnr].sort(), ["gospel-lps", "hymnals", "lps", "records", "religion", "vault-open"]);
+  assert.deepEqual([...REAL_SETS.rnrLinks].sort(), ["religious-postcards", "vault"]);
+  assert.equal(REAL_SETS.home.get("religion"), "rnr");
+  assert.equal(REAL_SETS.home.get("fiction"), undefined);
+  assert.equal(REAL_SETS.home.has("junk"), false);
+});
+
+test("placeItem: a home override moves religion books to R&R", () => {
+  assert.deepEqual(placeItem({ cats: ["religion"] }, REAL_SETS), { shownOn: ["fia", "tes", "rnr"], home: "rnr", rnrByFlagOnly: false });
+  assert.equal(placeItem({ cats: ["hymnals", "religion"] }, REAL_SETS).home, "rnr");
+  // No override: an ordinary book stays a TES item.
+  assert.deepEqual(placeItem({ cats: ["fiction"] }, REAL_SETS), { shownOn: ["fia", "tes"], home: "tes", rnrByFlagOnly: false });
+  // The flag inherits three levels down.
+  assert.equal(placeItem({ cats: ["gospel-lps"] }, REAL_SETS).home, "rnr");
+});
+
+test("placeItem: an override is ignored when that site does not show the item", () => {
+  assert.equal(placeItem({ cats: ["housewares"] }, REAL_SETS).home, "fia");
+});
+
+test("placeItem: link-only keeps the items out of R&R", () => {
+  assert.deepEqual(placeItem({ cats: ["religious-postcards"] }, REAL_SETS), { shownOn: ["fia", "tes"], home: "tes", rnrByFlagOnly: false });
+  // The per-item flag still works on one of them.
+  assert.deepEqual(placeItem({ cats: ["religious-postcards"], religious: true }, REAL_SETS).shownOn, ["fia", "tes", "rnr"]);
+  // A second category that IS stocked on R&R brings the item in.
+  assert.deepEqual(placeItem({ cats: ["religious-postcards", "religion"] }, REAL_SETS).shownOn, ["fia", "tes", "rnr"]);
+  assert.deepEqual(placeItem({ cats: ["city-postcards"] }, REAL_SETS).shownOn, ["fia", "tes"]);
 });

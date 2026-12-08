@@ -185,9 +185,37 @@ export default function CategoriesEditor({
     }
   }
 
+  async function saveHomeSite(categoryId: string, value: string) {
+    setSavingIds((s) => new Set(s).add(categoryId));
+    setCategories((prev) =>
+      prev.map((c) => (c.categoryId === categoryId ? { ...c, homeSite: value || null } : c))
+    );
+    try {
+      const res = await fetch("/api/admin/ebay/categories/toggle", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ categoryId, field: "homeSite", value }),
+      });
+      if (!res.ok) {
+        const json = (await res.json()) as { error?: string };
+        throw new Error(json.error || `HTTP ${res.status}`);
+      }
+    } catch (err) {
+      console.error("[categories] home site save failed", err);
+      setCategories(initial);
+      alert(`Failed to save: ${(err as Error).message}`);
+    } finally {
+      setSavingIds((s) => {
+        const next = new Set(s);
+        next.delete(categoryId);
+        return next;
+      });
+    }
+  }
+
   async function toggleFlag(
     categoryId: string,
-    field: "isAlabamaRelated" | "isOtherBucket" | "isEphemeralState" | "isRevelryReverence",
+    field: "isAlabamaRelated" | "isOtherBucket" | "isEphemeralState" | "isRevelryReverence" | "rnrLinkOut",
     nextValue: boolean
   ) {
     // Optimistic update.
@@ -325,11 +353,12 @@ export default function CategoriesEditor({
 
           {/* Categories list */}
           <div className="bg-white border border-brand-ink/15 rounded-lg overflow-hidden">
-            <div className="grid grid-cols-[1fr_auto_auto_auto_auto_auto_auto] gap-3 px-4 py-2 bg-brand-paper text-xs uppercase tracking-wider text-brand-ink/50">
+            <div className="grid grid-cols-[1fr_auto_auto_auto_auto_auto_auto_auto] gap-3 px-4 py-2 bg-brand-paper text-xs uppercase tracking-wider text-brand-ink/50">
               <div>Name</div>
               <div className="text-center">Alabama</div>
               <div className="text-center">Ephemeral</div>
-              <div className="text-center" title="Revelry & Reverence">R&amp;R</div>
+              <div className="text-center" title="Revelry & Reverence. Tick 'link' to list the category on R&R as a link to its home site, without its items.">R&amp;R</div>
+              <div className="text-center" title="Home site: the one site the others defer to for the canonical page, feed, invoice pitch and coupon. Auto = TES, then R&R, then FIA. Children inherit.">Home</div>
               <div className="text-center">Ship</div>
               <div className="text-center">Is &ldquo;Other&rdquo;</div>
               <div title="The stock line on invoices: how buyers of this category's items are told about the rest, and whether the count starts here or at the parent">
@@ -345,7 +374,7 @@ export default function CategoriesEditor({
                 filtered.map(({ cat, depth }) => (
                   <li
                     key={cat.categoryId}
-                    className="grid grid-cols-[1fr_auto_auto_auto_auto_auto_auto] gap-3 px-4 py-2.5 items-center text-sm"
+                    className="grid grid-cols-[1fr_auto_auto_auto_auto_auto_auto_auto] gap-3 px-4 py-2.5 items-center text-sm"
                   >
                     <div
                       className="truncate"
@@ -376,14 +405,40 @@ export default function CategoriesEditor({
                       }
                       label="Ephemeral State"
                     />
-                    <Toggle
-                      checked={cat.isRevelryReverence}
-                      saving={savingIds.has(cat.categoryId)}
-                      onChange={(v) =>
-                        toggleFlag(cat.categoryId, "isRevelryReverence", v)
-                      }
-                      label="Revelry & Reverence"
-                    />
+                    <div className="flex items-center gap-1.5">
+                      <Toggle
+                        checked={cat.isRevelryReverence}
+                        saving={savingIds.has(cat.categoryId)}
+                        onChange={(v) =>
+                          toggleFlag(cat.categoryId, "isRevelryReverence", v)
+                        }
+                        label="Revelry & Reverence"
+                      />
+                      <label
+                        className={`flex items-center gap-1 text-[11px] ${cat.isRevelryReverence ? "text-brand-ink/70" : "text-brand-ink/25"}`}
+                        title="List on R&R as a link to the home site's page; keep the items out of R&R"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={cat.rnrLinkOut}
+                          disabled={!cat.isRevelryReverence || savingIds.has(cat.categoryId)}
+                          onChange={(e) => toggleFlag(cat.categoryId, "rnrLinkOut", e.target.checked)}
+                        />
+                        link
+                      </label>
+                    </div>
+                    <select
+                      value={cat.homeSite ?? ""}
+                      disabled={savingIds.has(cat.categoryId)}
+                      onChange={(e) => saveHomeSite(cat.categoryId, e.target.value)}
+                      aria-label="Home site"
+                      className="text-xs border border-brand-ink/15 rounded px-1.5 py-1 bg-white disabled:opacity-50"
+                    >
+                      <option value="">auto</option>
+                      <option value="rnr">R&amp;R</option>
+                      <option value="tes">TES</option>
+                      <option value="fia">FIA</option>
+                    </select>
                     <select
                       value={cat.shipClass}
                       disabled={savingIds.has(cat.categoryId)}

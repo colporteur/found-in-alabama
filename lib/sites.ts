@@ -110,6 +110,10 @@ export type SiteCategory = {
   parentCategoryId: string | null;
   isEphemeralState: boolean;
   isRevelryReverence: boolean;
+  /** With the R&R flag: list on R&R as a link to the home site, no items. */
+  rnrLinkOut?: boolean;
+  /** Home override for this category and its children: fia | tes | rnr. */
+  homeSite?: string | null;
 };
 
 /**
@@ -138,13 +142,51 @@ export function qualifyingSet<C extends { categoryId: string; parentCategoryId: 
   return out;
 }
 
-export type SiteSets = { tes: Set<string>; rnr: Set<string> };
+export type SiteSets = {
+  tes: Set<string>;
+  /** Categories whose items are in R&R. */
+  rnr: Set<string>;
+  /** Categories R&R lists as a link to their home site, without the items. */
+  rnrLinks: Set<string>;
+  /** Home override by category, already inherited down the tree. */
+  home: Map<string, SiteKey>;
+};
+
+/** The nearest category at or above `id` that passes the test. */
+function nearest<C extends { categoryId: string; parentCategoryId: string | null }>(
+  byId: Map<string, C>,
+  id: string,
+  test: (c: C) => boolean
+): C | null {
+  let cur: string | null = id;
+  let hops = 0;
+  while (cur != null && hops < 20) {
+    const c = byId.get(cur);
+    if (!c) return null;
+    if (test(c)) return c;
+    cur = c.parentCategoryId;
+    hops++;
+  }
+  return null;
+}
+
+const isSiteKey = (v: unknown): v is SiteKey => v === "fia" || v === "tes" || v === "rnr";
 
 export function siteSets(cats: SiteCategory[]): SiteSets {
-  return {
-    tes: qualifyingSet(cats, (c) => c.isEphemeralState),
-    rnr: qualifyingSet(cats, (c) => c.isRevelryReverence),
-  };
+  const byId = new Map(cats.map((c) => [c.categoryId, c]));
+  const rnr = new Set<string>();
+  const rnrLinks = new Set<string>();
+  const home = new Map<string, SiteKey>();
+  for (const c of cats) {
+    // The nearest R&R-flagged category decides: items, or link only. So a
+    // link-only child under a flagged parent is carved out, and a flagged
+    // child under a link-only parent is carried back in.
+    const flag = nearest(byId, c.categoryId, (x) => x.isRevelryReverence);
+    if (flag) (flag.rnrLinkOut ? rnrLinks : rnr).add(c.categoryId);
+    const over = nearest(byId, c.categoryId, (x) => isSiteKey(x.homeSite));
+    if (over && isSiteKey(over.homeSite)) home.set(c.categoryId, over.homeSite);
+  }
+  return { tes: qualifyingSet(cats, (c) => c.isEphemeralState), rnr, rnrLinks, home };
 }
 
 // ─── Where an item shows, and where it lives ─────────────────────────────────
@@ -178,14 +220,15 @@ export type Placement = {
  *   Everything else lives at FIA, including a religious-flagged item whose
  *   category belongs to no specialty store (the Noah's Ark cookie jar).
  *
- * `homeOverride` lets a single category name its home outright, for the
- * day one category needs to break the paper-first order.
+ * A category can name its home outright (ebay_store_categories.home_site,
+ * inherited by its children): religion books sit under Books & Magazines,
+ * which is a TES category, but live at R&R. The override only applies when
+ * that site actually shows the item.
+ *
+ * A category R&R lists as a link only (rnr_link_out) does not put its items
+ * in R&R: religious postcards stay a TES shelf that R&R points to.
  */
-export function placeItem(
-  item: SiteItem,
-  sets: SiteSets,
-  homeOverride?: ReadonlyMap<string, SiteKey>
-): Placement {
+export function placeItem(item: SiteItem, sets: SiteSets): Placement {
   const cats = item.cats.filter((c): c is string => !!c);
   const inTes = cats.some((c) => sets.tes.has(c));
   const inRnrCat = cats.some((c) => sets.rnr.has(c));
@@ -196,13 +239,11 @@ export function placeItem(
   if (inRnr) shownOn.push("rnr");
 
   let home: SiteKey = inTes ? "tes" : inRnrCat ? "rnr" : "fia";
-  if (homeOverride) {
-    for (const c of cats) {
-      const o = homeOverride.get(c);
-      if (o && shownOn.includes(o)) {
-        home = o;
-        break;
-      }
+  for (const c of cats) {
+    const o = sets.home.get(c);
+    if (o && shownOn.includes(o)) {
+      home = o;
+      break;
     }
   }
   return { shownOn, home, rnrByFlagOnly: inRnr && !inRnrCat };

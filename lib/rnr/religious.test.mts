@@ -12,6 +12,10 @@ test("religiousCue: things that code religious", () => {
   assert.equal(religiousCue("Sunday School Attendance Pin Lot"), "church");
   assert.equal(religiousCue("Vintage Rosary Beads Sterling"), "devotional");
   assert.equal(religiousCue("Holy Bible KJV Scofield"), "Bible");
+  assert.equal(religiousCue("The Sunliters Vinyl LP Record Religious Gospel Sound of Birmingham"), "hymn");
+  assert.equal(religiousCue("Saint Francis of Assisi Figurine Patron Saint of Animals"), "devotional");
+  assert.equal(religiousCue("1947 St Bernard Church Pittsburgh PA Vintage Bulletin"), "church");
+  assert.equal(religiousCue("Vintage Jesus Good Shepherd Handheld Funeral Fan"), "Christ");
 });
 
 test("religiousCue: things that don't", () => {
@@ -21,6 +25,18 @@ test("religiousCue: things that don't", () => {
   assert.equal(religiousCue("St. Louis World's Fair Postcard"), null);
   assert.equal(religiousCue("Christian Dior Scarf"), null);
   assert.equal(religiousCue("Pyrex Butterprint Mixing Bowl"), null);
+  // Names and places that only sound religious.
+  assert.equal(religiousCue("Lot of 8 Basketball Hall of Fame Star Cards Ewing Pippen Parish"), null);
+  assert.equal(religiousCue("2021 Panini Football Rookie Lot Trey Sermon"), null);
+  assert.equal(religiousCue("1941 Pittsburgh Booklet Cathedral of Learning"), null);
+  assert.equal(religiousCue("Vintage Ink Blotter Saint Paul Mercury Indemnity Co"), null);
+  assert.equal(religiousCue("1977 Simplicity 7933 Teen Boho Peasant Angel Sleeve Top Sewing Pattern"), null);
+  assert.equal(religiousCue("Vintage Egyptian Revival Hand Painted Leather Wallet"), null);
+  assert.equal(religiousCue("Methodist Hospital Dallas Texas Nurses Home Brochure"), null);
+  assert.equal(religiousCue("Devil's Disciple: The Deadly Dr. H. H. Holmes"), null);
+  // Postcards stay with The Ephemeral State.
+  assert.equal(religiousCue("Vintage First Methodist Church Peoria Illinois Linen Postcard"), null);
+  assert.equal(religiousCue("Antique RPPC Cartwright Church Brownstown Illinois"), null);
   assert.equal(religiousCue(""), null);
   assert.equal(religiousCue(null), null);
 });

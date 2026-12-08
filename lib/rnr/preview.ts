@@ -5,7 +5,7 @@
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import { ebayStoreCategories } from "@/db/schema";
-import { placeItem, siteSets, type SiteCategory } from "@/lib/sites";
+import { placeItem, siteSets, SITES, type SiteCategory, type SiteKey } from "@/lib/sites";
 import { proposedSection, religiousCue, SECTION_NAMES, type ProposedSection } from "./religious";
 
 export type PreviewItem = {
@@ -24,8 +24,10 @@ export type PreviewShelf = {
   /** "Parent › Child" for a flagged subcategory. */
   name: string;
   count: number;
-  /** Also a TES category, so its items keep TES as their home. */
-  alsoTes: boolean;
+  /** Where this shelf's items live. */
+  home: SiteKey;
+  /** Listed on R&R as a link to the home site; its items are not in R&R. */
+  linkOnly: boolean;
 };
 
 export type PreviewSection = {
@@ -73,6 +75,8 @@ type Row = {
   registered: boolean;
 };
 
+export const siteShort = (k: SiteKey): string => SITES[k].short;
+
 export async function getRnrPreview(): Promise<RnrPreview> {
   const cats = await db.select().from(ebayStoreCategories);
   const rows =
@@ -90,6 +94,8 @@ export async function getRnrPreview(): Promise<RnrPreview> {
     parentCategoryId: c.parentCategoryId,
     isEphemeralState: c.isEphemeralState,
     isRevelryReverence: c.isRevelryReverence,
+    rnrLinkOut: c.rnrLinkOut,
+    homeSite: c.homeSite,
   }));
   const sets = siteSets(siteCats);
   const nameOf = new Map(cats.map((c) => [c.categoryId, decode(c.name)]));
@@ -101,20 +107,23 @@ export async function getRnrPreview(): Promise<RnrPreview> {
       .join(" / ") || "(no category)";
   const toItem = (r: Row, cue: string | null = null): PreviewItem => ({
     itemId: r.item_id,
-    title: r.title,
+    title: decode(r.title),
     price: r.price,
     imageUrl: r.img,
     categories: catNames(r),
     cue,
   });
 
-  // Shelves: one per flagged category, counting its whole subtree.
+  // Shelves: one per flagged category. An item counts on the nearest
+  // flagged category above it, so a flagged child under a flagged parent
+  // gets its own row and is not counted twice.
   const flaggedCats = cats.filter((c) => c.isRevelryReverence);
+  const flaggedIds = new Set(flaggedCats.map((c) => c.categoryId));
   const shelfOf = (catId: string): string | null => {
     let cur: string | null = catId;
     let hops = 0;
     while (cur != null && hops < 20) {
-      if (flaggedCats.some((f) => f.categoryId === cur)) return cur;
+      if (flaggedIds.has(cur)) return cur;
       cur = parentOf.get(cur) ?? null;
       hops++;
     }
@@ -134,6 +143,12 @@ export async function getRnrPreview(): Promise<RnrPreview> {
     if (!r.registered) unregistered++;
     const place = placeItem({ cats: [r.c1, r.c2], religious: r.religious }, sets);
     const inRnr = place.shownOn.includes("rnr");
+    // Count once per shelf, even when both categories sit on it. Link-only
+    // shelves are counted too, though their items are not in the store.
+    const shelves = new Set(
+      [r.c1, r.c2].filter((c): c is string => !!c).map(shelfOf).filter((s): s is string => !!s)
+    );
+    for (const s of shelves) shelfCount.set(s, (shelfCount.get(s) ?? 0) + 1);
     if (inRnr) {
       totals.inStore++;
       if (place.home === "rnr") totals.homeRnr++;
@@ -142,12 +157,6 @@ export async function getRnrPreview(): Promise<RnrPreview> {
       if (place.rnrByFlagOnly) {
         totals.byFlagOnly++;
         flagged.push(toItem(r));
-      } else {
-        // Count once per shelf, even when both categories sit on it.
-        const shelves = new Set(
-          [r.c1, r.c2].filter((c): c is string => !!c).map(shelfOf).filter((s): s is string => !!s)
-        );
-        for (const s of shelves) shelfCount.set(s, (shelfCount.get(s) ?? 0) + 1);
       }
     } else if (r.religious === false) {
       declined++;
@@ -173,7 +182,8 @@ export async function getRnrPreview(): Promise<RnrPreview> {
         categoryId: c.categoryId,
         name: parent ? `${parent} › ${decode(c.name)}` : decode(c.name),
         count: shelfCount.get(c.categoryId) ?? 0,
-        alsoTes: sets.tes.has(c.categoryId),
+        home: placeItem({ cats: [c.categoryId] }, sets).home,
+        linkOnly: sets.rnrLinks.has(c.categoryId),
       };
     })
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
