@@ -44,6 +44,7 @@ import {
 import { arrangeFolderLot, folderLotOf, folderLotText } from "./folder-lot";
 import { photoFitOf } from "./photo-fit";
 import { carriedFlags } from "./flags";
+import { saveGeneratorFlag } from "@/lib/rnr/flag";
 
 type Row = Record<string, unknown>;
 async function rows(q: ReturnType<typeof sql>): Promise<Row[]> {
@@ -625,6 +626,7 @@ export async function saveClaudeWrite(
         title_normalized = lower(regexp_replace(trim(${out.title}), '\\s+', ' ', 'g')), updated_at = now()
       WHERE id = ${String(d.registry_item_id)} AND status = 'draft'`);
   }
+  await saveGeneratorFlag(d.registry_item_id ? String(d.registry_item_id) : null, out.title, out.religious);
   const [left] = await rows(sql`SELECT count(*)::int AS n FROM listing_drafts WHERE status = ${CLAUDE_STATUS}`);
   return {
     saved: true,

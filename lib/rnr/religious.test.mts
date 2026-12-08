@@ -2,6 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { movedCategories, proposedSection, religiousCue } from "./religious";
+import { generatorFlag } from "./religious";
 
 test("religiousCue: things that code religious", () => {
   assert.equal(religiousCue("Vintage Noah's Ark Ceramic Cookie Jar"), "devotional");
@@ -80,4 +81,14 @@ test("movedCategories: section first, most specific other shelf second", () => {
   assert.deepEqual(movedCategories([null, undefined], "hym", "rel"), { cat1: "hym", cat2: null });
   // Already in the section as second category
   assert.deepEqual(movedCategories(["rel", "hym"], "hym", "rel"), { cat1: "hym", cat2: "rel" });
+});
+
+test("generatorFlag: the writers' answer, with postcards left alone", () => {
+  assert.equal(generatorFlag("1939 Radio and Revival Special Hymn Book", true), true);
+  assert.equal(generatorFlag("Griswold No 8 Cast Iron Skillet", false), false);
+  assert.equal(generatorFlag("Easter Postcard Religious Cross Calla Lilies", true), null);
+  assert.equal(generatorFlag("RPPC First Baptist Church Anniston Alabama", true), null);
+  assert.equal(generatorFlag("Easter Postcard Bunny", false), false);
+  assert.equal(generatorFlag("Family Bible 1880", null), null);
+  assert.equal(generatorFlag("Family Bible 1880", undefined), null);
 });

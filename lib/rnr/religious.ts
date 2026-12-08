@@ -102,3 +102,19 @@ export function movedCategories(
   const specific = others.find((c) => c !== genericId);
   return { cat1: sectionId, cat2: specific ?? others[0] ?? null };
 }
+
+// ─── The listing writers' answer (Stage 6) ──────────────────────────────────
+
+/** What both listing writers are told about the "religious" field. */
+export const RELIGIOUS_RULE =
+  'religious: true when the item itself is religious in subject or use: a hymnal, Bible, devotional, sermon or theology book, church cookbook, church record or directory, gospel or sermon recording, religious figurine, plaque or jewelry. false for everything else, including a photo or view of a church building, a place or person merely named Church, Bishop, Temple or Angel, and Christmas decorations that are not religious (Santa, snowmen). It puts the item in the Revelry & Reverence store whatever shelf it is on. Postcards are never flagged; religious postcards stay on their own shelf.';
+
+/**
+ * What to store from a writer's answer. null = store nothing (no answer, or
+ * a postcard said to be religious: those stay with The Ephemeral State).
+ */
+export function generatorFlag(title: string | null | undefined, religious: boolean | null | undefined): boolean | null {
+  if (religious !== true && religious !== false) return null;
+  if (religious && POSTCARD.test(String(title ?? ""))) return null;
+  return religious;
+}

@@ -35,6 +35,7 @@ import { completeFixes, fixPhotos, fixQueue, hasOpenFix } from "@/lib/listings/f
 import { updateDraft } from "@/lib/listings/drafts";
 import { claudeCreateDraft } from "@/lib/listings/claude-create";
 import { checkSlug, draftHaul, setDraftHaul } from "@/lib/books/books";
+import { RELIGIOUS_RULE } from "@/lib/rnr/religious";
 
 const HAUL_FIELD = {
   type: "string",
@@ -465,6 +466,7 @@ function buildTools(who: string): ToolDef[] {
           ebay_category_id: { type: "string" },
           ebay_category_suggestion: { type: "string", description: "Path you'd use if none of the store's categories fits" },
           store_category_ids: { type: "array", items: { type: "string" }, maxItems: 2 },
+          religious: { type: "boolean", description: RELIGIOUS_RULE },
           item_specifics: { type: "object", additionalProperties: { anyOf: [{ type: "string" }, { type: "array", items: { type: "string" } }] } },
           price: { type: "number" },
           price_low: { type: "number" },

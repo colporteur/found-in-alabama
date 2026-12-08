@@ -558,6 +558,8 @@ export type WriteOutput = {
   ebayCategorySuggestion: string;
   /** Up to two eBay store category ids (from the store's own list). */
   storeCategoryIds: string[];
+  /** Is the item religious (puts it in Revelry & Reverence)? null = not said. */
+  religious: boolean | null;
   itemSpecifics: Record<string, string | string[]>;
   price: number | null;
   priceLow: number | null;
@@ -669,6 +671,7 @@ export function parseWriteOutput(
       ebayCategoryId: catId,
       ebayCategorySuggestion: str(j.ebay_category_suggestion, 300),
       storeCategoryIds: store,
+      religious: j.religious === true ? true : j.religious === false ? false : null,
       itemSpecifics: specs,
       price: money(j.price),
       priceLow: money(j.price_low),

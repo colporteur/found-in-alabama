@@ -51,6 +51,8 @@ import {
   type WriteOutput,
   type WriterSettings,
 } from "./rules";
+import { saveGeneratorFlag } from "@/lib/rnr/flag";
+import { RELIGIOUS_RULE } from "@/lib/rnr/religious";
 
 const APP = "listing-writer";
 const SETTINGS_KEY = "listingWriter";
@@ -322,6 +324,8 @@ STORE CATEGORIES: pick two of the store's own shelves (store_category_ids) from 
 - Otherwise the second is the next-best shelf a buyer might browse for this item (its subject, theme, era, maker or use), different from the first and not a near-duplicate of it. Always try to find a good second shelf; leave it out only when nothing on the list genuinely fits.
 - ${BROAD_SHELF_RULE}
 
+RELIGIOUS: ${RELIGIOUS_RULE}
+
 ITEM SPECIFICS: eBay item specific names and values for that category (follow the guide's item specifics map if it has one). Only values you are sure of; omit the rest. Typical for postcards: Type, Theme, Subject, City, State, Region, Country/Region of Manufacture, Era, Postage Condition, Publisher, Original/Licensed Reprint, Size.
 
 PRICE: a Buy It Now price in USD for eBay, using the guide's pricing rules and the supply snapshot policy. Real comps outrank the guide. Give price_low / price_high for a fair range and price_rationale (one or two sentences naming the evidence).
@@ -335,6 +339,7 @@ Return ONLY this JSON object:
   "ebay_category_id": "",
   "ebay_category_suggestion": "",
   "store_category_ids": ["", ""],
+  "religious": false,
   "item_specifics": { "Name": "value" },
   "price": 0,
   "price_low": 0,
@@ -650,6 +655,7 @@ export async function generateDraft(draftId: string, opts: GenerateOptions): Pro
           title_normalized = lower(regexp_replace(trim(${out.title}), '\\s+', ' ', 'g')), updated_at = now()
         WHERE id = ${String(d.registry_item_id)} AND status = 'draft'`);
     }
+    await saveGeneratorFlag(d.registry_item_id ? String(d.registry_item_id) : null, out.title, out.religious);
     return { ok: true, draftId, status: "review", tier: best.tier, model: best.model, confidence: out.confidence, costUsd: aiMeta.costUsd };
   } catch (err) {
     const msg = (err instanceof Error ? err.message : String(err)).slice(0, 1000);
