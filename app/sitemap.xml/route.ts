@@ -11,6 +11,8 @@ import { ebayListings } from "@/db/schema";
 import { isTesHostName } from "@/lib/tes/host";
 import { getStorefrontCategories } from "@/lib/ebay/storefront";
 import { loadTesCategories, tesQualifyingSet } from "@/lib/tes/item-detail";
+import { SITES, siteForHost } from "@/lib/sites";
+import { getRnrShelves, listRnrHomeItemIds } from "@/lib/rnr/storefront";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -21,9 +23,27 @@ function urlTag(loc: string, changefreq: string, priority: string): string {
 
 export async function GET(req: NextRequest) {
   const tes = isTesHostName(req.headers.get("host"));
+  const rnr = !tes && siteForHost(req.headers.get("host")).key === "rnr";
   const entries: string[] = [];
 
-  if (tes) {
+  if (rnr) {
+    // Revelry & Reverence: nothing until the store is live. Then its
+    // shelves (not the link-only ones, which are pages on another store)
+    // and the items that live here (lib/rnr/canonical has the rule).
+    if (SITES.rnr.live) {
+      const base = SITES.rnr.url;
+      entries.push(urlTag(`${base}/`, "hourly", "1.0"));
+      for (const shelf of await getRnrShelves()) {
+        if (shelf.linkOnly) continue;
+        entries.push(urlTag(`${base}/shop/${shelf.slug}`, "hourly", "0.8"));
+        for (const child of shelf.children) entries.push(urlTag(`${base}/shop/${child.slug}`, "daily", "0.7"));
+      }
+      for (const p of ["about", "we-buy", "contact", "shipping", "returns", "privacy"]) {
+        entries.push(urlTag(`${base}/${p}`, "monthly", "0.3"));
+      }
+      for (const id of await listRnrHomeItemIds()) entries.push(urlTag(`${base}/item/${id}`, "daily", "0.6"));
+    }
+  } else if (tes) {
     const base = "https://theephemeralstate.com";
     entries.push(urlTag(`${base}/`, "hourly", "1.0"));
     entries.push(urlTag(`${base}/states`, "daily", "0.9"));

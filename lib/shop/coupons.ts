@@ -108,19 +108,19 @@ async function stripeCouponFor(stripe: Stripe, percent: number): Promise<string>
   return id;
 }
 
-export type IssuedCode = { code: string; percent: number; expiresAt: string; site: "fia" | "tes" | null };
+export type IssuedCode = { code: string; percent: number; expiresAt: string; site: "fia" | "tes" | "rnr" | null };
 
 /** The code for each package (made now if it has none). Packages whose venue
  *  is switched off get none. Never throws: a Stripe hiccup just means no
  *  code on that invoice. */
-export async function codesForOrders(orders: Array<{ id: string; venue: string; site?: "fia" | "tes" }>): Promise<Map<string, IssuedCode>> {
+export async function codesForOrders(orders: Array<{ id: string; venue: string; site?: "fia" | "tes" | "rnr" }>): Promise<Map<string, IssuedCode>> {
   const out = new Map<string, IssuedCode>();
   if (!orders.length || !(await couponsReady().catch(() => false))) return out;
   const s = await couponSettings();
   if (!s.enabled) return out;
   const [sc] = await rows(sql`SELECT count(*)::int AS n FROM information_schema.columns WHERE table_name = 'coupon_codes' AND column_name = 'site'`);
   const siteCol = Number(sc?.n ?? 0) === 1;
-  const siteOf = (code: string): "fia" | "tes" => (code.startsWith("TES") ? "tes" : "fia");
+  const siteOf = (code: string): "fia" | "tes" | "rnr" => (code.startsWith("TES") ? "tes" : code.startsWith("REV") ? "rnr" : "fia");
   const have = await rows(sql`
     SELECT ship_order_id, code, percent, expires_at FROM coupon_codes
     WHERE ship_order_id IN (${sql.join(orders.map((o) => sql`${o.id}::uuid`), sql`, `)})`);
@@ -138,10 +138,10 @@ export async function codesForOrders(orders: Array<{ id: string; venue: string; 
     return out;
   }
   const expires = new Date(Date.now() + s.days * 86_400_000);
-  const issueOne = async (o: { id: string; venue: string; site?: "fia" | "tes" }) => {
+  const issueOne = async (o: { id: string; venue: string; site?: "fia" | "tes" | "rnr" }) => {
     const site = o.site ?? (o.venue === "tes" ? "tes" : "fia");
     for (let attempt = 0; attempt < 3; attempt++) {
-      const code = newCode(6, site === "tes" ? "TES" : "FIA");
+      const code = newCode(6, site === "tes" ? "TES" : site === "rnr" ? "REV" : "FIA");
       try {
         const promo = await stripe.promotionCodes.create({
           coupon: couponId,

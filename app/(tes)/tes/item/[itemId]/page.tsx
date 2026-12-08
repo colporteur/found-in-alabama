@@ -13,6 +13,7 @@ import { tesHome } from "@/lib/tes/host";
 import AddToCartButton from "@/components/tes/AddToCartButton";
 import ItemGallery from "@/components/tes/ItemGallery";
 import { largeEbayImage } from "@/lib/tes/images";
+import { itemCanonical } from "@/lib/rnr/canonical";
 
 // ISR: served from the cache for STOREFRONT_REVALIDATE_SECONDS (see
 // lib/storefront-cache.ts); sold/ended/repriced items and category
@@ -34,7 +35,8 @@ export async function generateMetadata({
   return {
     title: item.title,
     description,
-    alternates: { canonical: `/item/${item.itemId}` },
+    // Itself, unless the item lives at Revelry & Reverence (once that is live).
+    alternates: { canonical: await itemCanonical(item.itemId, "tes") },
     openGraph: {
       title: item.title,
       description,

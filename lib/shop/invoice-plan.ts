@@ -6,10 +6,10 @@
 //   3. automatic: an Alabama address → FIA; else the priciest item's shelf.
 
 import type { ShipOrder } from "@/lib/fulfillment/queue";
-import { loadPitchContext, orderLines, planPitch, type PitchContext, type PitchLine, type Site } from "@/lib/shop/invoice-pitch";
+import { loadPitchContext, orderLines, planPitch, type PitchContext, type PitchLine, type PitchSite } from "@/lib/shop/invoice-pitch";
 import { searchCounter } from "@/lib/shop/invoice-search-server";
 
-export type PlannedPitch = { site: Site; cat: string | null; exact: boolean };
+export type PlannedPitch = { site: PitchSite; cat: string | null; exact: boolean };
 
 export async function planInvoicePitches(
   orders: Pick<ShipOrder, "id" | "venue" | "pitchCategoryId" | "pitchSearch">[],
@@ -26,7 +26,7 @@ export async function planInvoicePitches(
     orders.map((o) => [
       o.id,
       ctx
-        ? planPitch(o.venue, lineCats.get(o.id) ?? [], o.pitchCategoryId, ctx.tesSet, alabama.has(o.id))
+        ? planPitch(o.venue, lineCats.get(o.id) ?? [], o.pitchCategoryId, ctx.tesSet, alabama.has(o.id), ctx.rnr)
         : { site: o.venue === "tes" && !alabama.has(o.id) ? "tes" : "fia", cat: null, exact: false },
     ])
   );

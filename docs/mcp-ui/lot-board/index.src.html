@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>FIA Lot Builder board</title>
+<style>
+  :root {
+    --bg: var(--color-background-primary, #ffffff);
+    --bg2: var(--color-background-secondary, #f5f4f0);
+    --text: var(--color-text-primary, #1d1c19);
+    --text2: var(--color-text-secondary, #5f5d57);
+    --line: var(--color-border-secondary, rgba(0, 0, 0, 0.14));
+    --warn-bg: var(--color-background-warning, #fbf1d6);
+    --warn-text: var(--color-text-warning, #6b4a00);
+    --pick: var(--color-border-info, #2f6fd0);
+    --danger: var(--color-text-danger, #a12020);
+    --radius: var(--border-radius-md, 8px);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: var(--color-background-primary, #1f1e1c);
+      --bg2: var(--color-background-secondary, #2a2926);
+      --text: var(--color-text-primary, #f0eee8);
+      --text2: var(--color-text-secondary, #b3b0a8);
+      --line: var(--color-border-secondary, rgba(255, 255, 255, 0.16));
+      --warn-bg: var(--color-background-warning, #45360f);
+      --warn-text: var(--color-text-warning, #f3d98a);
+      --pick: var(--color-border-info, #7fb0ff);
+      --danger: var(--color-text-danger, #f09a9a);
+    }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; }
+  body { font: 14px/1.45 var(--font-sans, system-ui, -apple-system, "Segoe UI", sans-serif); color: var(--text); background: var(--bg); padding: 12px; }
+  button, select, input { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius); padding: 5px 10px; }
+  button { cursor: pointer; }
+  button:hover { background: var(--bg2); }
+  button:disabled { opacity: 0.5; cursor: default; }
+  button.primary { background: var(--text); color: var(--bg); border-color: var(--text); }
+  button.link { border: 0; padding: 0; background: none; color: var(--text2); text-decoration: underline; }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .bar h1 { font-size: 15px; margin: 0 auto 0 0; font-weight: 600; overflow-wrap: anywhere; }
+  .muted { color: var(--text2); }
+  .small { font-size: 12px; }
+  .err { color: var(--danger); }
+  .note { border-radius: 6px; padding: 6px 8px; margin: 6px 0 10px; background: var(--bg2); overflow-wrap: anywhere; }
+  #movebar { position: sticky; top: 0; z-index: 5; background: var(--bg2); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px; margin-bottom: 10px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-height: 46px; }
+  #movebar input { flex: 1; min-width: 9em; }
+  .zone { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px; margin-bottom: 10px; background: var(--bg); }
+  .zone.over { outline: 2px dashed var(--pick); outline-offset: -2px; }
+  .zone.pile { background: var(--bg2); }
+  .zhead { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; margin-bottom: 8px; }
+  .zhead h2 { font-size: 14px; margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+  .zhead .grow { flex: 1; }
+  .zhead button { padding: 1px 8px; font-size: 12px; }
+  .lotedit { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
+  .lotedit input.name { flex: 1; min-width: 10em; }
+  .lotedit input.price { width: 7em; }
+  .tiles { display: flex; flex-wrap: wrap; gap: 6px; min-height: 28px; }
+  .tile { position: relative; width: 84px; border: 2px solid transparent; border-radius: 6px; padding: 2px; cursor: grab; user-select: none; background: var(--bg2); }
+  .tile.sel { border-color: var(--pick); }
+  .tile img, .tile .noimg { display: block; width: 76px; height: 76px; object-fit: contain; border-radius: 4px; background: var(--bg); }
+  .tile .noimg { display: grid; place-items: center; }
+  .tile .n { position: absolute; top: 4px; left: 4px; background: var(--text); color: var(--bg); border-radius: 4px; padding: 0 5px; font-size: 11px; font-weight: 600; }
+  .tile .mark { position: absolute; top: 4px; right: 4px; background: var(--warn-bg); color: var(--warn-text); border-radius: 4px; padding: 0 4px; font-size: 10px; }
+  .tile .cap { font-size: 10.5px; line-height: 1.25; margin-top: 2px; height: 2.5em; overflow: hidden; overflow-wrap: anywhere; color: var(--text2); }
+  .tile .est { font-size: 11px; font-weight: 600; }
+  .empty { padding: 4px 2px; }
+  #zoom { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.85); display: none; flex-direction: column; gap: 8px; align-items: center; justify-content: center; padding: 16px; cursor: zoom-out; z-index: 10; color: #fff; text-align: center; }
+  #zoom.on { display: flex; }
+  #zoom .imgs { display: flex; gap: 8px; max-height: 80%; max-width: 100%; }
+  #zoom img { max-width: 100%; max-height: 100%; min-width: 0; object-fit: contain; border-radius: 6px; }
+  .busy { opacity: 0.55; pointer-events: none; }
+</style>
+</head>
+<body>
+<div class="bar">
+  <h1 id="heading">Lot Builder</h1>
+  <select id="sessions" hidden aria-label="Session"></select>
+  <button id="expand" hidden>Expand</button>
+  <button id="openfia">Open in FIA to build</button>
+  <button id="refresh">Refresh</button>
+</div>
+<div id="status" class="muted small" role="status"></div>
+<div id="movebar" hidden>
+  <strong id="selcount"></strong>
+  <select id="dest" aria-label="Where to move them"></select>
+  <input id="movenote" maxlength="400" placeholder="Note (optional)">
+  <button id="move" class="primary">Move</button>
+  <button id="unlock">Let Claude decide again</button>
+  <button id="clear">Clear</button>
+</div>
+<div id="board"><p class="empty muted">Loading…</p></div>
+<div id="foot" class="bar" hidden><span id="done" class="muted small" style="margin-right:auto"></span><button id="tell">Ask Claude to look again</button></div>
+<div id="zoom" role="dialog" aria-label="Piece"><div class="imgs"></div><div id="zoomtext"></div></div>
+<script>/*__APP_JS__*/</script>
+</body>
+</html>

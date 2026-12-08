@@ -1,7 +1,7 @@
 // Run: npx tsx --test lib/shop/invoice-pitch.test.mts
 import test from "node:test";
 import assert from "node:assert/strict";
-import { choosePitch, makeCounter, pickSite, stockNumber, type PitchCat } from "./invoice-pitch";
+import { choosePitch, makeCounter, pickSite, planPitch, shelfOptions, stockNumber, type PitchCat, type RnrPitch } from "./invoice-pitch";
 import { cleanCode, newCode } from "./coupons";
 import { couponFits } from "./coupon-fit";
 
@@ -109,4 +109,104 @@ test("Todd's pick: planPitch and exact shelves", async () => {
   const s = choosePitch({ site: "fia", startCat: null, cats, counter: makeCounter(cats, items, "fia", tesSet), tesSet, min: 25, slugOf: () => null, exact: true });
   assert.equal(s.categoryId, null);
   assert.equal(shelfLabel({ cats }, "pcal", 10), "Postcards › Alabama (10)");
+});
+
+// ─── Revelry & Reverence (pitched only once that store is live) ─────────────
+// Records are an R&R shelf. Sheet music is paper: a TES shelf that R&R also
+// shows, so its home stays TES. Religion books sit under TES Books here but
+// live at R&R (a home override).
+const rCats = [
+  cat("pc", null, "Postcards", true, { invoiceLabel: "postcards" }),
+  cat("rec", null, "Vinyl / Records", false, { invoiceLabel: "records" }),
+  cat("gos", "rec", "Southern Gospel LPs"),
+  cat("sm", null, "Sheet Music", true),
+  cat("rel", null, "Religion", true, { invoiceLabel: "religion books" }),
+  cat("hw", null, "Housewares"),
+];
+const rTes = new Set(["pc", "sm", "rel"]);
+const rnr: RnrPitch = {
+  set: new Set(["rec", "gos", "sm", "rel"]),
+  isHome: (cs) => cs.some((c) => c === "rec" || c === "gos" || c === "rel"),
+};
+const rItems = [
+  ...Array.from({ length: 300 }, () => ({ cats: ["gos"] })),
+  ...Array.from({ length: 195 }, () => ({ cats: ["rec"] })),
+  ...Array.from({ length: 148 }, () => ({ cats: ["sm"] })),
+  ...Array.from({ length: 280 }, () => ({ cats: ["rel"] })),
+  ...Array.from({ length: 900 }, () => ({ cats: ["pc"] })),
+  ...Array.from({ length: 50 }, () => ({ cats: ["hw"] })),
+];
+
+test("pickSite: without R&R nothing changes", () => {
+  const lines = [{ price: 20, cats: ["gos"] }];
+  assert.deepEqual(pickSite("ebay", lines, rTes), { site: "fia", cat: "gos" });
+  assert.deepEqual(pickSite("ebay", lines, rTes, null), { site: "fia", cat: "gos" });
+  // An R&R website order before launch falls back to the old rule.
+  assert.deepEqual(pickSite("rnr", lines, rTes, null), { site: "fia", cat: "gos" });
+});
+
+test("pickSite: with R&R, a package pitches the store its priciest item lives in", () => {
+  assert.deepEqual(pickSite("ebay", [{ price: 20, cats: ["gos"] }, { price: 5, cats: ["pc"] }], rTes, rnr), { site: "rnr", cat: "gos" });
+  // Religion books: a TES category, but home R&R.
+  assert.deepEqual(pickSite("mercari", [{ price: 12, cats: ["rel"] }], rTes, rnr), { site: "rnr", cat: "rel" });
+  // Sheet music is shown on R&R but lives at TES.
+  assert.deepEqual(pickSite("ebay", [{ price: 9, cats: ["sm"] }], rTes, rnr), { site: "tes", cat: "sm" });
+  // The priciest item decides.
+  assert.deepEqual(pickSite("ebay", [{ price: 30, cats: ["pc"] }, { price: 5, cats: ["gos"] }], rTes, rnr), { site: "tes", cat: "pc" });
+  assert.deepEqual(pickSite("ebay", [{ price: 30, cats: ["hw"] }], rTes, rnr), { site: "fia", cat: "hw" });
+  // Website orders pitch their own store.
+  assert.deepEqual(pickSite("rnr", [{ price: 30, cats: ["hw"] }], rTes, rnr), { site: "rnr", cat: null });
+  assert.deepEqual(pickSite("rnr", [{ price: 30, cats: ["gos"] }], rTes, rnr), { site: "rnr", cat: "gos" });
+  assert.deepEqual(pickSite("tes", [{ price: 30, cats: ["gos"] }], rTes, rnr), { site: "tes", cat: null });
+  assert.deepEqual(pickSite("fia", [{ price: 30, cats: ["gos"] }], rTes, rnr), { site: "fia", cat: "gos" });
+});
+
+test("planPitch: Alabama buyers and picks, with R&R", () => {
+  const lines = [{ price: 20, cats: ["gos"] }];
+  assert.deepEqual(planPitch("ebay", lines, null, rTes, false, rnr), { site: "rnr", cat: "gos", exact: false });
+  // An Alabama address still pitches Found in Alabama.
+  assert.deepEqual(planPitch("ebay", lines, null, rTes, true, rnr), { site: "fia", cat: "gos", exact: false });
+  assert.deepEqual(planPitch("ebay", lines, "rnr:rec", rTes, true, rnr), { site: "rnr", cat: "rec", exact: true });
+  // "rnr:" on a shelf that is not in the store, or before launch, is FIA.
+  assert.deepEqual(planPitch("ebay", lines, "rnr:hw", rTes, false, rnr), { site: "fia", cat: "hw", exact: true });
+  assert.deepEqual(planPitch("ebay", lines, "rnr:rec", rTes, false, null), { site: "fia", cat: "rec", exact: true });
+  assert.deepEqual(planPitch("ebay", lines, "store", rTes, false, rnr), { site: "rnr", cat: null, exact: true });
+});
+
+test("choosePitch + makeCounter: an R&R shelf, its link and its REV code", () => {
+  const counter = makeCounter(rCats, rItems, "rnr", rTes, rnr.set);
+  assert.equal(counter.total, 923);
+  assert.equal(counter.of("rec"), 495);
+  assert.equal(counter.of("pc"), 0);
+  const slugOf = (_s: string, id: string) => (id === "rec" ? "records" : id === "gos" ? "southern-gospel-lps" : null);
+  const p = choosePitch({ site: "rnr", startCat: "gos", cats: rCats, counter, tesSet: rTes, rnrSet: rnr.set, min: 400, slugOf, code: "REVAB12CD" });
+  assert.equal(p.site, "rnr");
+  assert.equal(p.categoryId, "rec");
+  assert.equal(p.text, "revelryandreverence.com has over 490 records in stock today");
+  assert.equal(p.url, "https://revelryandreverence.com/shop/records?code=REVAB12CD");
+  // A shelf outside the store falls back to the whole store.
+  const whole = choosePitch({ site: "rnr", startCat: "hw", cats: rCats, counter, tesSet: rTes, rnrSet: rnr.set, min: 25, slugOf });
+  assert.equal(whole.categoryId, null);
+  assert.equal(whole.text, "revelryandreverence.com has over 920 items in stock today");
+});
+
+test("shelfOptions: R&R is offered only when the store is live and stocks the shelf", () => {
+  const counters = {
+    fia: makeCounter(rCats, rItems, "fia", rTes),
+    tes: makeCounter(rCats, rItems, "tes", rTes),
+    rnr: makeCounter(rCats, rItems, "rnr", rTes, rnr.set),
+  };
+  const before = shelfOptions({ cats: rCats, tesSet: rTes, counters }, "rec", true);
+  assert.deepEqual(before.map((o) => o.value), ["rec"]);
+  assert.equal(before[0].label, "Vinyl / Records (495) — all subshelves");
+  const after = shelfOptions({ cats: rCats, tesSet: rTes, counters, rnr }, "rec", true);
+  assert.deepEqual(after.map((o) => o.value), ["rec", "rnr:rec"]);
+  assert.match(after[1].label, /· R&R$/);
+  assert.deepEqual(shelfOptions({ cats: rCats, tesSet: rTes, counters, rnr }, "sm", false).map((o) => o.value), ["sm", "fia:sm", "rnr:sm"]);
+  assert.deepEqual(shelfOptions({ cats: rCats, tesSet: rTes, counters, rnr }, "hw", false).map((o) => o.value), ["hw"]);
+});
+
+test("coupon codes: REV is one of ours", () => {
+  assert.equal(cleanCode(" revab12cd "), "REVAB12CD");
+  assert.match(newCode(6, "REV"), /^REV[A-Z0-9]{6}$/);
 });

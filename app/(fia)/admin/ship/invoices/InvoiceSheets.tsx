@@ -8,6 +8,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { planInvoiceExtras, type CouponLayout } from "@/lib/shop/coupon-fit";
+import { SITES } from "@/lib/sites";
 
 const PICK_ORDER_KEY = "fia.invoices.pickOrder";
 
@@ -38,7 +39,7 @@ export type InvoiceData = {
     percent: number;
     expires: string;
     /** The site the buyer is pitched (COUPON-2); the code works on both. */
-    site?: "fia" | "tes";
+    site?: "fia" | "tes" | "rnr";
     /** "theephemeralstate.com has over 4,300 postcards in stock today" */
     stock?: string | null;
     /** QR code (SVG) to that shelf, with the code filled in. */
@@ -112,8 +113,14 @@ function Invoice({ inv, photos, onFit }: { inv: InvoiceData; photos: boolean; on
     : null;
   const total = totalOverride ?? computed;
 
-  const [mainSite, otherSite] =
-    inv.coupon?.site === "tes" ? ["theephemeralstate.com", "foundinalabama.com"] : ["foundinalabama.com", "theephemeralstate.com"];
+  // The coupon line names the store the buyer is pitched. With two stores
+  // it names the other one too; once Revelry & Reverence is live there are
+  // three, and the line says "and our sister shops" instead.
+  const mainSite =
+    inv.coupon?.site === "tes" ? "theephemeralstate.com" : inv.coupon?.site === "rnr" ? "revelryandreverence.com" : "foundinalabama.com";
+  const alsoAt = SITES.rnr.live
+    ? "and our sister shops"
+    : `or ${mainSite === "theephemeralstate.com" ? "foundinalabama.com" : "theephemeralstate.com"}`;
 
   // The code prints only when it fits in the room left on the last label.
   // When the traditional box (with the QR code) doesn't fit, the same box
@@ -210,7 +217,7 @@ function Invoice({ inv, photos, onFit }: { inv: InvoiceData; photos: boolean; on
           <p className="inv-coupon-code">{c.code}</p>
           <p className="inv-coupon-sites">
             {/* The stock line already names the main site. */}
-            {stockOn ? `Good at ${mainSite} or ${otherSite}` : `${mainSite} or ${otherSite}`}
+            {stockOn ? `Good at ${mainSite} ${alsoAt}` : `${mainSite} ${alsoAt}`}
           </p>
           {c.stock && <p className={`inv-coupon-stock ${stockOn ? "" : "inv-stock-skip"}`}>{c.stock}</p>}
           <p className="inv-coupon-fine">
@@ -356,7 +363,7 @@ function Invoice({ inv, photos, onFit }: { inv: InvoiceData; photos: boolean; on
           <p className="inv-coupon-sm-head">Thank you! {inv.coupon.percent}% OFF your next order</p>
           <p className="inv-coupon-code">{inv.coupon.code}</p>
           <p className="inv-coupon-sm-fine">
-            {mainSite} or {otherSite} · enter at checkout · one use · good through {inv.coupon.expires}
+            {mainSite} {alsoAt} · enter at checkout · one use · good through {inv.coupon.expires}
           </p>
         </div>
       )}

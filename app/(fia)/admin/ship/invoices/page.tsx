@@ -20,7 +20,7 @@ import { addressLabels } from "@/lib/labels/address";
 import { isAlabamaAddress } from "@/lib/shop/alabama";
 import { pickOrder } from "@/lib/fulfillment/sku";
 import { codesForOrders, couponSettings } from "@/lib/shop/coupons";
-import { choosePitch, type Site } from "@/lib/shop/invoice-pitch";
+import { choosePitch, SITE_DOMAIN, type PitchSite } from "@/lib/shop/invoice-pitch";
 import { planInvoicePitches } from "@/lib/shop/invoice-plan";
 import QRCode from "qrcode";
 import { searchPitchText, searchPitchUrl } from "@/lib/shop/invoice-search";
@@ -88,7 +88,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: { i
     return new Map();
   });
   // The stock line and QR code for each package that has a code.
-  const pitches = new Map<string, { text: string | null; qr: string | null; site: Site }>();
+  const pitches = new Map<string, { text: string | null; qr: string | null; site: PitchSite }>();
   for (const o of orders) {
     const c = codes.get(o.id);
     if (!c) continue;
@@ -97,9 +97,9 @@ export default async function InvoicesPage({ searchParams }: { searchParams: { i
     const p = o.pitchSearch && sCount > 0
       ? { text: searchPitchText(o.pitchSearch, sCount), url: searchPitchUrl(o.pitchSearch, c.code) }
       : ctx
-      ? choosePitch({ site, startCat: cat, cats: ctx.cats, counter: ctx.counters[site], tesSet: ctx.tesSet, min: settings?.stockMin ?? 25, slugOf: ctx.slugOf, code: c.code, exact })
+      ? choosePitch({ site, startCat: cat, cats: ctx.cats, counter: ctx.counters[site], tesSet: ctx.tesSet, rnrSet: ctx.rnr?.set, min: settings?.stockMin ?? 25, slugOf: ctx.slugOf, code: c.code, exact })
       : null;
-    const url = p?.url ?? `https://${site === "tes" ? "theephemeralstate.com" : "foundinalabama.com"}/?code=${c.code}`;
+    const url = p?.url ?? `https://${SITE_DOMAIN[site]}/?code=${c.code}`;
     const qr =
       settings?.qr !== false
         ? await QRCode.toString(url, { type: "svg", margin: 0, errorCorrectionLevel: "M" }).catch(() => null)

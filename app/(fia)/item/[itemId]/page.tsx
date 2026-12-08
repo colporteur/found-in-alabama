@@ -10,6 +10,7 @@ import { getFiaItemDetail } from "@/lib/fia/item-detail";
 import { sanitizeListingHtml, plainTextFromHtml } from "@/lib/tes/sanitize";
 import { largeEbayImage } from "@/lib/tes/images";
 import { serviceLabel } from "@/lib/fia/shipping";
+import { itemCanonical } from "@/lib/rnr/canonical";
 import ItemGallery from "@/components/tes/ItemGallery";
 import FiaAddToCartButton from "@/components/fia/FiaAddToCartButton";
 
@@ -32,7 +33,8 @@ export async function generateMetadata({
   return {
     title: item.title,
     description,
-    alternates: { canonical: `/item/${item.itemId}` },
+    // Itself, unless the item lives at Revelry & Reverence (once that is live).
+    alternates: { canonical: await itemCanonical(item.itemId, "fia") },
     openGraph: {
       title: item.title,
       description,

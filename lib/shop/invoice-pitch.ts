@@ -25,7 +25,25 @@ async function rows(q: ReturnType<typeof sql>): Promise<Row[]> {
 }
 
 export type Site = "fia" | "tes";
-export const SITE_DOMAIN: Record<Site, string> = { fia: "foundinalabama.com", tes: "theephemeralstate.com" };
+/** A store an invoice can pitch. Revelry & Reverence ("rnr") joins once it
+ *  is live (SITES.rnr.live in lib/sites.ts); saved searches and the "We
+ *  buy" line still know only the two older stores (Site). */
+export type PitchSite = Site | "rnr";
+export const SITE_DOMAIN: Record<PitchSite, string> = {
+  fia: "foundinalabama.com",
+  tes: "theephemeralstate.com",
+  rnr: "revelryandreverence.com",
+};
+export const SITE_TAG: Record<PitchSite, string> = { fia: "FIA", tes: "TES", rnr: "R&R" };
+
+/** What the planner needs to know about Revelry & Reverence. Null while
+ *  that store is not live, which leaves every pitch exactly as before. */
+export type RnrPitch = {
+  /** Categories whose items are in the R&R store. */
+  set: Set<string>;
+  /** True when an item with these categories has R&R as its home site. */
+  isHome: (cats: string[]) => boolean;
+};
 
 export type PitchCat = {
   categoryId: string;
@@ -41,7 +59,7 @@ export type StockItem = { cats: string[] };
 export type PitchLine = { price: number | null; cats: string[] };
 
 export type Pitch = {
-  site: Site;
+  site: PitchSite;
   count: number;
   /** The shelf counted; null = the whole store. */
   categoryId: string | null;
@@ -53,8 +71,20 @@ const decode = (s: string) =>
   s.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").trim();
 
 /** Pure: which site to pitch. */
-export function pickSite(venue: string, lines: PitchLine[], tesSet: Set<string>): { site: Site; cat: string | null } {
+export function pickSite(
+  venue: string,
+  lines: PitchLine[],
+  tesSet: Set<string>,
+  rnr?: RnrPitch | null
+): { site: PitchSite; cat: string | null } {
   const best = [...lines].filter((l) => l.cats.length).sort((a, b) => (b.price ?? 0) - (a.price ?? 0))[0];
+  if (rnr) {
+    const rnrCat = best ? best.cats.find((c) => rnr.set.has(c)) ?? null : null;
+    // An R&R website order pitches R&R; so does a marketplace package whose
+    // priciest item lives there (a gospel LP, a hymnal).
+    if (venue === "rnr") return { site: "rnr", cat: rnrCat };
+    if (venue !== "tes" && venue !== "fia" && best && rnr.isHome(best.cats)) return { site: "rnr", cat: rnrCat };
+  }
   if (venue === "tes" || venue === "fia") {
     const cat = best ? (venue === "tes" ? best.cats.find((c) => tesSet.has(c)) ?? null : best.cats[0]) : null;
     return { site: venue, cat };
@@ -72,9 +102,14 @@ export function stockNumber(n: number): string {
 }
 
 /** Pure: the counter for one site — in-stock items per category subtree. */
-export function makeCounter(cats: PitchCat[], items: StockItem[], site: Site, tesSet: Set<string>) {
+export function makeCounter(cats: PitchCat[], items: StockItem[], site: PitchSite, tesSet: Set<string>, rnrSet?: Set<string>) {
   const parent = new Map(cats.map((c) => [c.categoryId, c.parentCategoryId]));
-  const pool = site === "tes" ? items.filter((i) => i.cats.some((c) => tesSet.has(c))) : items;
+  const pool =
+    site === "tes"
+      ? items.filter((i) => i.cats.some((c) => tesSet.has(c)))
+      : site === "rnr"
+      ? items.filter((i) => i.cats.some((c) => rnrSet?.has(c)))
+      : items;
   // Every ancestor of each item's categories gets the item (once).
   const counts = new Map<string, number>();
   for (const it of pool) {
@@ -95,13 +130,15 @@ export function makeCounter(cats: PitchCat[], items: StockItem[], site: Site, te
 
 /** Pure: choose the shelf and write the line. */
 export function choosePitch(opts: {
-  site: Site;
+  site: PitchSite;
   startCat: string | null;
   cats: PitchCat[];
   counter: { total: number; of: (id: string) => number };
   tesSet: Set<string>;
+  /** Needed only when site is "rnr". */
+  rnrSet?: Set<string>;
   min: number;
-  slugOf: (site: Site, id: string) => string | null;
+  slugOf: (site: PitchSite, id: string) => string | null;
   code?: string | null;
   /** Todd picked this shelf on the Ship page: use it as is (no parent
    *  setting, no minimum) — or the whole store when startCat is null. */
@@ -109,7 +146,7 @@ export function choosePitch(opts: {
 }): Pitch {
   const { site, cats, counter, tesSet, min } = opts;
   const byId = new Map(cats.map((c) => [c.categoryId, c]));
-  const onSite = (id: string) => site === "fia" || tesSet.has(id);
+  const onSite = (id: string) => site === "fia" || (site === "rnr" ? opts.rnrSet?.has(id) === true : tesSet.has(id));
   let cur: string | null = opts.startCat && byId.has(opts.startCat) ? opts.startCat : null;
   if (opts.exact) {
     const pick = cur && onSite(cur) && counter.of(cur) > 0 ? byId.get(cur)! : null;
@@ -131,10 +168,10 @@ export function choosePitch(opts: {
 }
 
 function pitchText(
-  site: Site,
+  site: PitchSite,
   chosen: PitchCat | null,
   counter: { total: number; of: (id: string) => number },
-  slugOf: (site: Site, id: string) => string | null,
+  slugOf: (site: PitchSite, id: string) => string | null,
   code?: string | null
 ): Pitch {
   const domain = SITE_DOMAIN[site];
@@ -157,8 +194,10 @@ function pitchText(
 export type PitchContext = {
   cats: PitchCat[];
   tesSet: Set<string>;
-  counters: Record<Site, ReturnType<typeof makeCounter>>;
-  slugOf: (site: Site, id: string) => string | null;
+  /** Revelry & Reverence, once live; null before (nothing pitches it). */
+  rnr: RnrPitch | null;
+  counters: Record<PitchSite, ReturnType<typeof makeCounter>>;
+  slugOf: (site: PitchSite, id: string) => string | null;
 };
 
 export async function loadPitchContext(): Promise<PitchContext> {
@@ -198,11 +237,48 @@ export async function loadPitchContext(): Promise<PitchContext> {
     }
     return m;
   };
-  const slugs = { fia: slugMap(fiaShelves), tes: slugMap(tesShelves) };
+  // Revelry & Reverence: only once the store is live. Its shelf pages use
+  // their own slugs (lib/rnr/storefront), not the eBay category slugs.
+  let rnr: RnrPitch | null = null;
+  const rnrSlugs = new Map<string, string>();
+  const { SITES, siteSets, placeItem } = await import("@/lib/sites");
+  if (SITES.rnr.live) {
+    try {
+      const flagRows = await rows(sql`
+        SELECT category_id, parent_category_id, is_ephemeral_state, is_revelry_reverence, rnr_link_out, home_site
+        FROM ebay_store_categories`);
+      const sets = siteSets(
+        flagRows.map((c) => ({
+          categoryId: String(c.category_id),
+          parentCategoryId: c.parent_category_id ? String(c.parent_category_id) : null,
+          isEphemeralState: c.is_ephemeral_state === true,
+          isRevelryReverence: c.is_revelry_reverence === true,
+          rnrLinkOut: c.rnr_link_out === true,
+          homeSite: (c.home_site as string | null) ?? null,
+        }))
+      );
+      rnr = { set: sets.rnr, isHome: (cs) => placeItem({ cats: cs }, sets).home === "rnr" };
+      const { getRnrShelves } = await import("@/lib/rnr/storefront");
+      for (const shelf of await getRnrShelves()) {
+        if (shelf.linkOnly) continue;
+        for (const id of shelf.categoryIds) rnrSlugs.set(id, shelf.slug);
+        for (const child of shelf.children) rnrSlugs.set(child.categoryId, child.slug);
+      }
+    } catch (err) {
+      console.error("[invoice-pitch] R&R context failed; pitching the two older stores only", err);
+      rnr = null;
+    }
+  }
+  const slugs = { fia: slugMap(fiaShelves), tes: slugMap(tesShelves), rnr: rnrSlugs };
   return {
     cats,
     tesSet,
-    counters: { fia: makeCounter(cats, items, "fia", tesSet), tes: makeCounter(cats, items, "tes", tesSet) },
+    rnr,
+    counters: {
+      fia: makeCounter(cats, items, "fia", tesSet),
+      tes: makeCounter(cats, items, "tes", tesSet),
+      rnr: makeCounter(cats, items, "rnr", tesSet, rnr?.set ?? new Set()),
+    },
     slugOf: (site, id) => slugs[site].get(id) ?? null,
   };
 }
@@ -239,15 +315,21 @@ export function planPitch(
   tesSet: Set<string>,
   /** COUPON-3: an Alabama address — pitch foundinalabama.com (FIA… code),
    *  same starting shelf (FIA counts every listing). A pick still wins. */
-  alabama = false
-): { site: Site; cat: string | null; exact: boolean } {
-  const auto = pickSite(venue, lines, tesSet);
+  alabama = false,
+  /** Revelry & Reverence, once live (PitchContext.rnr). */
+  rnr?: RnrPitch | null
+): { site: PitchSite; cat: string | null; exact: boolean } {
+  const auto = pickSite(venue, lines, tesSet, rnr);
   if (!choice) return { ...auto, site: alabama ? "fia" : auto.site, exact: false };
   if (choice === "store") return { site: auto.site, cat: null, exact: true };
-  // "fia:<id>" / "tes:<id>": the shelf counted on that site (a TES shelf
-  // like Postcards can be pitched for foundinalabama.com too).
-  const m = /^(fia|tes):(.+)$/.exec(choice);
-  if (m) return { site: m[1] === "tes" && tesSet.has(m[2]) ? "tes" : "fia", cat: m[2], exact: true };
+  // "fia:<id>" / "tes:<id>" / "rnr:<id>": the shelf counted on that site (a
+  // TES shelf like Postcards can be pitched for foundinalabama.com too).
+  const m = /^(fia|tes|rnr):(.+)$/.exec(choice);
+  if (m) {
+    const site: PitchSite =
+      m[1] === "tes" && tesSet.has(m[2]) ? "tes" : m[1] === "rnr" && rnr?.set.has(m[2]) ? "rnr" : "fia";
+    return { site, cat: m[2], exact: true };
+  }
   return { site: tesSet.has(choice) ? "tes" : "fia", cat: choice, exact: true };
 }
 
@@ -256,15 +338,24 @@ export type ShelfChoice = { value: string; label: string };
 /** Pure: menu entries for one shelf. A shelf with subshelves says so and
  *  counts all of them; a TES shelf is offered for TES and, as "fia:<id>",
  *  for foundinalabama.com (which counts every listing on it). */
-export function shelfOptions(ctx: Pick<PitchContext, "cats" | "tesSet" | "counters">, id: string, hasKids: boolean): ShelfChoice[] {
+export function shelfOptions(
+  ctx: Pick<PitchContext, "cats" | "tesSet" | "counters"> & { rnr?: RnrPitch | null },
+  id: string,
+  hasKids: boolean
+): ShelfChoice[] {
   const all = hasKids ? " — all subshelves" : "";
+  // An R&R shelf is also offered for revelryandreverence.com, once live.
+  const forRnr: ShelfChoice[] = ctx.rnr?.set.has(id)
+    ? [{ value: `rnr:${id}`, label: `${shelfLabel(ctx, id, ctx.counters.rnr.of(id))}${all} · R&R` }]
+    : [];
   if (ctx.tesSet.has(id)) {
     return [
       { value: id, label: `${shelfLabel(ctx, id, ctx.counters.tes.of(id))}${all} · TES` },
       { value: `fia:${id}`, label: `${shelfLabel(ctx, id, ctx.counters.fia.of(id))}${all} · FIA` },
+      ...forRnr,
     ];
   }
-  return [{ value: id, label: `${shelfLabel(ctx, id, ctx.counters.fia.of(id))}${all}` }];
+  return [{ value: id, label: `${shelfLabel(ctx, id, ctx.counters.fia.of(id))}${all}${forRnr.length ? " · FIA" : ""}` }, ...forRnr];
 }
 
 /** Pure: shelf labels "Parent › Child (1,234)" for a site's counts. */
@@ -287,15 +378,15 @@ export async function shelfChoices(
   orders: Array<{ id: string; venue: string; pitchCategoryId?: string | null }>,
   min: number,
   alabama: Set<string> = new Set()
-): Promise<{ perOrder: Record<string, { auto: string; site: Site; options: ShelfChoice[] }>; all: ShelfChoice[] }> {
-  const perOrder: Record<string, { auto: string; site: Site; options: ShelfChoice[] }> = {};
+): Promise<{ perOrder: Record<string, { auto: string; site: PitchSite; options: ShelfChoice[] }>; all: ShelfChoice[] }> {
+  const perOrder: Record<string, { auto: string; site: PitchSite; options: ShelfChoice[] }> = {};
   if (!orders.length) return { perOrder, all: [] };
   const ctx = await loadPitchContext();
   const lines = await orderLines(orders.map((o) => o.id));
   for (const o of orders) {
     const ls = lines.get(o.id) ?? [];
-    const plan = planPitch(o.venue, ls, null, ctx.tesSet, alabama.has(o.id));
-    const p = choosePitch({ site: plan.site, startCat: plan.cat, cats: ctx.cats, counter: ctx.counters[plan.site], tesSet: ctx.tesSet, min, slugOf: ctx.slugOf });
+    const plan = planPitch(o.venue, ls, null, ctx.tesSet, alabama.has(o.id), ctx.rnr);
+    const p = choosePitch({ site: plan.site, startCat: plan.cat, cats: ctx.cats, counter: ctx.counters[plan.site], tesSet: ctx.tesSet, rnrSet: ctx.rnr?.set, min, slugOf: ctx.slugOf });
     const autoLabel = p.categoryId ? shelfLabel(ctx, p.categoryId, p.count) : `whole store (${p.count.toLocaleString("en-US")})`;
     const seen = new Set<string>();
     const options: ShelfChoice[] = [];
@@ -317,7 +408,7 @@ export async function shelfChoices(
         }
       }
     }
-    perOrder[o.id] = { auto: `${p.site === "tes" ? "TES" : "FIA"}: ${autoLabel}${alabama.has(o.id) ? " · Alabama buyer" : ""}`, site: p.site, options };
+    perOrder[o.id] = { auto: `${SITE_TAG[p.site]}: ${autoLabel}${alabama.has(o.id) ? " · Alabama buyer" : ""}`, site: p.site, options };
   }
   const parents = new Set(ctx.cats.map((c) => c.parentCategoryId).filter(Boolean) as string[]);
   const all = ctx.cats

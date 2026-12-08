@@ -163,7 +163,7 @@ const when = (s: string | null) =>
 const money = (n: number) => `$${n.toFixed(2)}`;
 
 type Shelves = {
-  perOrder: Record<string, { auto: string; site: "fia" | "tes"; options: Array<{ value: string; label: string }> }>;
+  perOrder: Record<string, { auto: string; site: "fia" | "tes" | "rnr"; options: Array<{ value: string; label: string }> }>;
   all: Array<{ value: string; label: string }>;
 } | null;
 type PSearch = { site: "fia" | "tes"; q: string; category?: string | null; min?: number | null; max?: number | null; label?: string | null };
@@ -533,7 +533,7 @@ export function ShipTable({
                         id={o.id}
                         value={o.pitchCategoryId}
                         auto={shelves.perOrder[o.id]?.auto ?? "automatic"}
-                        site={shelves.perOrder[o.id]?.site ?? "fia"}
+                        site={shelves.perOrder[o.id]?.site === "tes" ? "tes" : "fia"}
                         options={shelves.perOrder[o.id]?.options ?? []}
                         all={shelves.all}
                         printed={!!o.invoicePrintedAt}

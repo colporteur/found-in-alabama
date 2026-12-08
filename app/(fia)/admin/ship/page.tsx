@@ -83,7 +83,9 @@ export default async function ShipPage({ searchParams }: { searchParams: { tab?:
         orders.map((o) => ({
           id: o.id,
           titles: o.lines.map((l) => l.title ?? ""),
-          site: shelves.perOrder[o.id]?.site ?? (o.venue === "tes" ? "tes" : "fia"),
+          // Saved searches run on the two older stores' search; a package
+          // pitched to Revelry & Reverence is offered Found in Alabama searches.
+          site: shelves.perOrder[o.id]?.site === "tes" || (!shelves.perOrder[o.id] && o.venue === "tes") ? "tes" : "fia",
           pitchSearch: o.pitchSearch,
         }))
       ).catch((err) => (console.error("[ship] search choices failed", err), null))

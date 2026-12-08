@@ -4,7 +4,9 @@
 //  - foundinalabama.com: as before, but ALSO disallow /tes — that's the
 //    TES preview path, and letting Google index it would create duplicate
 //    content competing with the real TES domain (which pages also guard
-//    against via canonical tags).
+//    against via canonical tags). /rnr is the same for Revelry & Reverence.
+//  - revelryandreverence.com: like TES once the store is live
+//    (SITES.rnr.live); before that, nothing is to be crawled.
 //
 // Blocked crawlers (Aug 2026, Fluid CPU overage): SEO-tool scrapers and
 // other freeloaders that re-render every page but send us nothing.
@@ -16,6 +18,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { isTesHostName } from "@/lib/tes/host";
+import { SITES, siteForHost } from "@/lib/sites";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -33,9 +36,19 @@ const BLOCKED_BOTS = [
 
 export function GET(req: NextRequest) {
   const tes = isTesHostName(req.headers.get("host"));
+  const rnr = !tes && siteForHost(req.headers.get("host")).key === "rnr";
   const base = tes
     ? "https://theephemeralstate.com"
+    : rnr
+    ? SITES.rnr.url
     : "https://www.foundinalabama.com";
+
+  // Revelry & Reverence before launch: keep every crawler out.
+  if (rnr && !SITES.rnr.live) {
+    return new NextResponse("User-agent: *\nDisallow: /\n", {
+      headers: { "Content-Type": "text/plain", "Cache-Control": "public, s-maxage=300" },
+    });
+  }
 
   const lines = [
     ...BLOCKED_BOTS.flatMap((bot) => [
@@ -47,7 +60,7 @@ export function GET(req: NextRequest) {
     "Disallow: /admin",
     "Disallow: /api",
     "Disallow: /signin",
-    ...(tes ? [] : ["Disallow: /tes"]),
+    ...(tes || rnr ? [] : ["Disallow: /tes", "Disallow: /rnr"]),
     "",
     `Sitemap: ${base}/sitemap.xml`,
     "",

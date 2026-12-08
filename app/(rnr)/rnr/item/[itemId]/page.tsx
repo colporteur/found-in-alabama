@@ -4,8 +4,8 @@
 // listings that are part of the R&R store. Items over the weight/size cap
 // are eBay-only: no Add to cart.
 //
-// Canonical URLs by home site (a TES-homed sheet music page pointing at
-// TES) are Stage 5 work; until launch every R&R page is noindex anyway.
+// The canonical URL is the item's home store (lib/rnr/canonical): a sheet
+// music page here points at The Ephemeral State.
 
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -16,6 +16,7 @@ import { largeEbayImage } from "@/lib/tes/images";
 import { serviceLabel } from "@/lib/fia/shipping";
 import { isRnrItem } from "@/lib/rnr/storefront";
 import { rnrHome } from "@/lib/rnr/host";
+import { itemCanonical } from "@/lib/rnr/canonical";
 import { SITES } from "@/lib/sites";
 import ItemGallery from "@/components/tes/ItemGallery";
 import RnrAddToCartButton from "@/components/rnr/RnrAddToCartButton";
@@ -38,7 +39,7 @@ export async function generateMetadata({ params }: { params: { itemId: string } 
   return {
     title: item.title,
     description,
-    alternates: { canonical: `/item/${item.itemId}` },
+    alternates: { canonical: await itemCanonical(item.itemId, "rnr") },
     openGraph: {
       title: item.title,
       description,

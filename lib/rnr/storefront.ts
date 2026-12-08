@@ -12,7 +12,7 @@ import {
   type StorefrontCategory,
   type StorefrontItem,
 } from "@/lib/ebay/storefront";
-import { placeItem, siteSets, SITES, type SiteCategory, type SiteKey } from "@/lib/sites";
+import { placeItem, siteSets, SITES, type Placement, type SiteCategory, type SiteKey, type SiteSets } from "@/lib/sites";
 
 /** How R&R names a shelf when the eBay category name is not the one to show. */
 const DISPLAY_NAME: Record<string, string> = {
@@ -199,20 +199,10 @@ export async function resolveRnrShelf(slug: string): Promise<ResolvedShelf | nul
   return null;
 }
 
-/** Is this listing part of the R&R store (by category or by its own flag)? */
-export async function isRnrItem(itemId: string): Promise<boolean> {
-  if (!/^\d{6,20}$/.test(itemId)) return false;
-  const [cats, res] = await Promise.all([
-    db.select().from(ebayStoreCategories),
-    db.execute(sql`
-      SELECT e.store_category_1_id AS c1, e.store_category_2_id AS c2, r.is_religious AS religious
-      FROM ebay_listings e
-      LEFT JOIN registry_items r ON r.primary_ebay_item_id = e.item_id
-      WHERE e.item_id = ${itemId} LIMIT 1`),
-  ]);
-  const row = ((res as unknown as { rows?: Array<{ c1: string | null; c2: string | null; religious: boolean | null }> }).rows ?? [])[0];
-  if (!row) return false;
-  const sets = siteSets(
+/** The category sets that decide which store shows and houses an item. */
+async function loadSiteSets(): Promise<SiteSets> {
+  const cats = await db.select().from(ebayStoreCategories);
+  return siteSets(
     cats.map((c) => ({
       categoryId: c.categoryId,
       parentCategoryId: c.parentCategoryId,
@@ -222,7 +212,48 @@ export async function isRnrItem(itemId: string): Promise<boolean> {
       homeSite: c.homeSite,
     }))
   );
-  return placeItem({ cats: [row.c1, row.c2], religious: row.religious }, sets).shownOn.includes("rnr");
+}
+
+/** Every in-stock listing whose home site is Revelry & Reverence (the
+ *  ones its sitemap lists; a sheet-music page shown here lives at TES). */
+export async function listRnrHomeItemIds(): Promise<string[]> {
+  const [sets, res] = await Promise.all([
+    loadSiteSets(),
+    db.execute(sql`
+      SELECT e.item_id AS id, e.store_category_1_id AS c1, e.store_category_2_id AS c2, r.is_religious AS religious
+      FROM ebay_listings e
+      LEFT JOIN registry_items r ON r.primary_ebay_item_id = e.item_id
+      WHERE e.quantity > 0`),
+  ]);
+  const rows =
+    (res as unknown as { rows?: Array<{ id: string; c1: string | null; c2: string | null; religious: boolean | null }> }).rows ?? [];
+  const ids = new Set<string>();
+  for (const r of rows) {
+    const p = placeItem({ cats: [r.c1, r.c2], religious: r.religious }, sets);
+    if (p.home === "rnr" && p.shownOn.includes("rnr")) ids.add(String(r.id));
+  }
+  return [...ids];
+}
+
+/** Is this listing part of the R&R store (by category or by its own flag)? */
+export async function isRnrItem(itemId: string): Promise<boolean> {
+  return (await itemPlacement(itemId))?.shownOn.includes("rnr") ?? false;
+}
+
+/** Which stores show this listing, and which one is its home. */
+export async function itemPlacement(itemId: string): Promise<Placement | null> {
+  if (!/^\d{6,20}$/.test(itemId)) return null;
+  const [sets, res] = await Promise.all([
+    loadSiteSets(),
+    db.execute(sql`
+      SELECT e.store_category_1_id AS c1, e.store_category_2_id AS c2, r.is_religious AS religious
+      FROM ebay_listings e
+      LEFT JOIN registry_items r ON r.primary_ebay_item_id = e.item_id
+      WHERE e.item_id = ${itemId} LIMIT 1`),
+  ]);
+  const row = ((res as unknown as { rows?: Array<{ c1: string | null; c2: string | null; religious: boolean | null }> }).rows ?? [])[0];
+  if (!row) return null;
+  return placeItem({ cats: [row.c1, row.c2], religious: row.religious }, sets);
 }
 
 export type RnrSearchResult = { items: StorefrontItem[]; total: number };

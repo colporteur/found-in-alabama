@@ -7,7 +7,7 @@
 
 import { db } from "@/db";
 import { sql } from "drizzle-orm";
-import type { PitchLine, Site } from "@/lib/shop/invoice-pitch";
+import type { PitchLine, PitchSite, Site } from "@/lib/shop/invoice-pitch";
 
 export type WeBuyLine = { site: Site; text: string; url: string };
 
@@ -49,7 +49,9 @@ export function pickWeBuy(
   lines: PitchLine[],
   tesSet: Set<string>,
   alabamaSet: Set<string>,
-  pitch?: { site: Site; cat: string | null; alabamaAddress?: boolean }
+  // A package pitched to Revelry & Reverence gets no "We buy" line of its
+  // own yet (that page has no form); the Alabama and paper rules still apply.
+  pitch?: { site: PitchSite; cat: string | null; alabamaAddress?: boolean }
 ): Site | null {
   const any = (set: Set<string>) => lines.some((l) => l.cats.some((c) => set.has(c)));
   if (any(alabamaSet) || (pitch?.cat && alabamaSet.has(pitch.cat))) return "fia";

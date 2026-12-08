@@ -5,16 +5,27 @@
 // Black on white, heavy type, no QR code. The code shrinks to fit the width.
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { SITES as ALL_SITES } from "@/lib/sites";
 
 export type CouponLabel = {
   key: string;
   /** "@buyer · eBay" — on screen only, to match a label to its package. */
   who: string;
   alabama: boolean;
-  coupon: { code: string; percent: number; site: "fia" | "tes"; expires: string } | null;
+  coupon: { code: string; percent: number; site: "fia" | "tes" | "rnr"; expires: string } | null;
 };
 
-const SITES = { fia: ["foundinalabama.com", "theephemeralstate.com"], tes: ["theephemeralstate.com", "foundinalabama.com"] } as const;
+// The store the buyer is pitched, then the second line. With two stores the
+// second line names the other one; once Revelry & Reverence is live there
+// are three, and it reads "and our sister shops".
+const SISTERS = "and our sister shops";
+const SITES: Record<"fia" | "tes" | "rnr", readonly [string, string]> = ALL_SITES.rnr.live
+  ? { fia: ["foundinalabama.com", SISTERS], tes: ["theephemeralstate.com", SISTERS], rnr: ["revelryandreverence.com", SISTERS] }
+  : {
+      fia: ["foundinalabama.com", "or theephemeralstate.com"],
+      tes: ["theephemeralstate.com", "or foundinalabama.com"],
+      rnr: ["revelryandreverence.com", SISTERS],
+    };
 
 function fit(root: HTMLElement | null) {
   root?.querySelectorAll<HTMLElement>(".cpn").forEach((label) => {
@@ -102,7 +113,7 @@ export function CouponSheets({ labels }: { labels: CouponLabel[] }) {
                 <p className="cpn-sites">
                   {main}
                   <br />
-                  or {other}
+                  {other}
                 </p>
                 <p className="cpn-fine">Enter the code at checkout · one use · good through {c.expires}</p>
               </div>
