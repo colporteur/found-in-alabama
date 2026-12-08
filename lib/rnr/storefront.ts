@@ -235,6 +235,25 @@ export async function listRnrHomeItemIds(): Promise<string[]> {
   return [...ids];
 }
 
+/** Every in-stock listing shown in the R&R store, whatever its home. */
+export async function listRnrItemIds(): Promise<string[]> {
+  const [sets, res] = await Promise.all([
+    loadSiteSets(),
+    db.execute(sql`
+      SELECT e.item_id AS id, e.store_category_1_id AS c1, e.store_category_2_id AS c2, r.is_religious AS religious
+      FROM ebay_listings e
+      LEFT JOIN registry_items r ON r.primary_ebay_item_id = e.item_id
+      WHERE e.quantity > 0`),
+  ]);
+  const rows =
+    (res as unknown as { rows?: Array<{ id: string; c1: string | null; c2: string | null; religious: boolean | null }> }).rows ?? [];
+  const ids = new Set<string>();
+  for (const r of rows) {
+    if (placeItem({ cats: [r.c1, r.c2], religious: r.religious }, sets).shownOn.includes("rnr")) ids.add(String(r.id));
+  }
+  return [...ids];
+}
+
 /** Is this listing part of the R&R store (by category or by its own flag)? */
 export async function isRnrItem(itemId: string): Promise<boolean> {
   return (await itemPlacement(itemId))?.shownOn.includes("rnr") ?? false;

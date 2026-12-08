@@ -13,6 +13,7 @@ import Link from "next/link";
 import { getRnrPreview, siteShort } from "@/lib/rnr/preview";
 import ReligiousReview from "./ReligiousReview";
 import SectionMover from "./SectionMover";
+import SpecificsFetcher from "./SpecificsFetcher";
 
 export const dynamic = "force-dynamic";
 
@@ -121,6 +122,18 @@ export default async function RnrPreviewPage() {
           <SectionMover key={s.key} section={s} />
         ))}
       </div>
+
+      {/* Item details from eBay */}
+      <h2 className="font-medium text-lg mt-12 mb-3">Record, disc and book details</h2>
+      <p className="text-sm text-brand-ink/70 mb-4 max-w-prose">
+        The store&rsquo;s product pages can show artist, label, catalog
+        number, speed, author, publisher and the like, taken from each eBay
+        listing&rsquo;s item specifics. They are fetched one listing at a
+        time, and each one is a call against eBay&rsquo;s daily limit, so
+        this runs in small batches and can be stopped. New listings show up
+        here as not yet looked up.
+      </p>
+      <SpecificsFetcher />
 
       <div className="mt-10">
         <Link href="/admin" className="text-sm text-brand-ink/60 hover:text-brand-ink">

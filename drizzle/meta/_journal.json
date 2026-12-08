@@ -519,6 +519,13 @@
       "when": 1796692000000,
       "tag": "0072_rnr_home_link",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1796698000000,
+      "tag": "0073_listing_item_specifics",
+      "breakpoints": true
     }
   ]
 }

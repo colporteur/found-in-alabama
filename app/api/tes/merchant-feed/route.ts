@@ -23,6 +23,8 @@ import {
 } from "@/lib/tes/discount";
 import { loadTesCategories, tesQualifyingSet } from "@/lib/tes/item-detail";
 import { plainTextFromHtml } from "@/lib/tes/sanitize";
+import { listRnrHomeItemIds } from "@/lib/rnr/storefront";
+import { SITES } from "@/lib/sites";
 import {
   SHIP_SCHEDULE,
   itemShipClass,
@@ -87,7 +89,12 @@ export async function GET(req: Request) {
       : [];
 
   const items: string[] = [];
+  // Once Revelry & Reverence is live, the items that live there (religion
+  // books, hymnals...) go in its feed only, so one piece is not submitted
+  // by two Merchant Center accounts.
+  const rnrHome = new Set(SITES.rnr.live ? await listRnrHomeItemIds().catch(() => [] as string[]) : []);
   for (const row of inPart(rows, part)) {
+    if (rnrHome.has(String(row.itemId))) continue;
     const price = row.price != null ? parseFloat(row.price) : NaN;
     if (!Number.isFinite(price) || price <= 0) continue;
 

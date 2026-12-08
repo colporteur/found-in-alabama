@@ -17,6 +17,7 @@ import { serviceLabel } from "@/lib/fia/shipping";
 import { isRnrItem } from "@/lib/rnr/storefront";
 import { rnrHome } from "@/lib/rnr/host";
 import { itemCanonical } from "@/lib/rnr/canonical";
+import { itemDetailRows } from "@/lib/rnr/specifics";
 import { SITES } from "@/lib/sites";
 import ItemGallery from "@/components/tes/ItemGallery";
 import RnrAddToCartButton from "@/components/rnr/RnrAddToCartButton";
@@ -56,6 +57,8 @@ export default async function RnrItemPage({ params }: { params: { itemId: string
   if (!item) notFound();
 
   const est = item.shippingEstimate;
+  // Artist, label, speed, author... from the eBay listing, when fetched.
+  const details = await itemDetailRows(item.itemId);
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "Product",
@@ -172,6 +175,20 @@ export default async function RnrItemPage({ params }: { params: { itemId: string
           </div>
         </aside>
       </div>
+
+      {details.length > 0 && (
+        <div className="mt-10 max-w-3xl">
+          <h2 className="font-display uppercase text-2xl mb-4">Details</h2>
+          <dl className="bg-white rounded-xl border border-rnr-ink/15 p-6 grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-[15px]">
+            {details.map((d) => (
+              <div key={d.label} className="contents">
+                <dt className="text-rnr-ink/60">{d.label}</dt>
+                <dd className="text-rnr-ink/90">{d.value}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      )}
 
       {item.descriptionHtml && (
         <div className="mt-10 max-w-3xl">

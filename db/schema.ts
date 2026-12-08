@@ -179,6 +179,11 @@ export const ebayListings = pgTable(
     // sweep for the TES product-page gallery. primaryImageUrl stays the
     // single-thumbnail fast path.
     imageUrls: jsonb("image_urls"),
+    // eBay item specifics (name -> values), fetched per listing by the
+    // "Fetch details from eBay" tool on /admin/rnr (lib/rnr/specifics.ts).
+    // itemSpecificsAt is stamped once a listing has been looked up.
+    itemSpecifics: jsonb("item_specifics").$type<Record<string, string[]>>(),
+    itemSpecificsAt: timestamp("item_specifics_at"),
     // Listing start date from GetSellerList ListingDetails.StartTime —
     // the age reference for stale-inventory sale tiers.
     startTime: timestamp("start_time"),
