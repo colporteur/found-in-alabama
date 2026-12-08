@@ -6,7 +6,9 @@
 // (fiaItemFacts().directSale — not over the weight/size cap), EXCEPT items
 // in The Ephemeral State's segment. Those go in the TES feed only, so the
 // same piece isn't submitted by two Merchant Center accounts (Google treats
-// that as duplicate/misrepresented offers).
+// that as duplicate/misrepresented offers). Once Revelry & Reverence is
+// live (SITES.rnr.live) the items that live there go in its feed only, for
+// the same reason.
 //
 // Prices: g:price is what this site charges (fiaItemFacts().price, the
 // discount already applied) — the same number as the product page, its
@@ -23,6 +25,8 @@ import { ebayListings } from "@/db/schema";
 import { decodeEntities } from "@/lib/ebay/entities";
 import { plainTextFromHtml } from "@/lib/tes/sanitize";
 import { loadTesCategories, tesQualifyingSet } from "@/lib/tes/item-detail";
+import { listRnrHomeItemIds } from "@/lib/rnr/storefront";
+import { SITES } from "@/lib/sites";
 import {
   fiaItemFacts,
   fiaListingColumns,
@@ -51,11 +55,13 @@ function tag(name: string, value: string): string {
 
 export async function GET(req: Request) {
   const part = feedPart(req.url);
-  const [ctx, tesCats] = await Promise.all([
+  const [ctx, tesCats, rnrHomeIds] = await Promise.all([
     loadFiaPricingContext(),
     loadTesCategories(),
+    SITES.rnr.live ? listRnrHomeItemIds() : Promise.resolve([] as string[]),
   ]);
   const tesSet = tesQualifyingSet(tesCats);
+  const rnrHome = new Set(rnrHomeIds);
 
   const rows = await db
     .select({
@@ -77,6 +83,7 @@ export async function GET(req: Request) {
     }
     const facts = fiaItemFacts(row, ctx);
     if (!facts || !facts.directSale || facts.price <= 0) continue;
+    if (rnrHome.has(String(facts.itemId))) continue; // R&R feed's item
 
     const gallery = Array.isArray(row.imageUrls)
       ? (row.imageUrls as string[]).filter(
