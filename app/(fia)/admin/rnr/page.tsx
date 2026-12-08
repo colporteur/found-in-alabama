@@ -10,8 +10,9 @@
 //      Church Cookbooks): which listings would move, and from where.
 
 import Link from "next/link";
-import { getRnrPreview, siteShort, type PreviewItem } from "@/lib/rnr/preview";
+import { getRnrPreview, siteShort } from "@/lib/rnr/preview";
 import ReligiousReview from "./ReligiousReview";
+import SectionMover from "./SectionMover";
 
 export const dynamic = "force-dynamic";
 
@@ -106,49 +107,18 @@ export default async function RnrPreviewPage() {
       <ReligiousReview flagged={p.flagged} candidates={p.candidates} candidatesTotal={p.candidatesTotal} />
 
       {/* New eBay store categories */}
-      <h2 className="font-medium text-lg mt-12 mb-3">Proposed eBay store categories</h2>
+      <h2 className="font-medium text-lg mt-12 mb-3">Fill the new eBay store categories</h2>
       <p className="text-sm text-brand-ink/70 mb-4 max-w-prose">
-        Hymnals, Bibles and Church Cookbooks do not exist in the eBay store
-        yet. These are the in-stock listings whose titles suggest each one,
-        and where they sit today. Use it to decide where each new category
-        goes and whether it is worth creating. Nothing is moved from here.
+        In-stock listings whose titles suggest Hymnals, Bibles or Church
+        Cookbooks and are not in that category yet. Untick anything that
+        does not belong, then move the rest. Each move changes the store
+        category on the live eBay listing: the new category becomes the
+        first, and the listing keeps its most specific other shelf as the
+        second.
       </p>
       <div className="space-y-6">
         {p.sections.map((s) => (
-          <div key={s.key} className="bg-white border border-brand-ink/15 rounded-lg p-5">
-            <div className="flex items-baseline justify-between gap-3 mb-3">
-              <h3 className="font-medium">{s.name}</h3>
-              <span className="text-sm text-brand-ink/60">{s.count.toLocaleString()} listings</span>
-            </div>
-            {s.count === 0 ? (
-              <p className="text-sm text-brand-ink/50">No titles matched.</p>
-            ) : (
-              <>
-                <p className="text-xs uppercase tracking-wider text-brand-ink/50 mb-1">Where they are now</p>
-                <ul className="text-sm mb-4">
-                  {s.from.slice(0, 12).map((f) => (
-                    <li key={f.name} className="flex justify-between gap-3">
-                      <span className="truncate">{f.name}</span>
-                      <span className="tabular-nums text-brand-ink/60">{f.count}</span>
-                    </li>
-                  ))}
-                  {s.from.length > 12 && (
-                    <li className="text-brand-ink/50">and {s.from.length - 12} more categories</li>
-                  )}
-                </ul>
-                <details>
-                  <summary className="text-sm cursor-pointer text-brand-ink/70">
-                    Show {Math.min(s.examples.length, s.count)} of {s.count.toLocaleString()} titles
-                  </summary>
-                  <ul className="mt-2 divide-y divide-brand-ink/5">
-                    {s.examples.map((it) => (
-                      <ItemRow key={it.itemId} item={it} />
-                    ))}
-                  </ul>
-                </details>
-              </>
-            )}
-          </div>
+          <SectionMover key={s.key} section={s} />
         ))}
       </div>
 
@@ -168,23 +138,5 @@ function Stat({ label, value, note }: { label: string; value: number; note: stri
       <p className="font-marker text-3xl">{value.toLocaleString()}</p>
       <p className="text-xs text-brand-ink/50 mt-1">{note}</p>
     </div>
-  );
-}
-
-function ItemRow({ item }: { item: PreviewItem }) {
-  return (
-    <li className="flex items-center gap-3 py-2 text-sm">
-      <a
-        href={`https://www.ebay.com/itm/${item.itemId}`}
-        target="_blank"
-        rel="noreferrer"
-        className="flex-1 min-w-0 truncate hover:underline"
-        title={item.title}
-      >
-        {item.title}
-      </a>
-      <span className="hidden md:inline text-xs text-brand-ink/50 truncate max-w-[16rem]">{item.categories}</span>
-      {item.price && <span className="tabular-nums text-brand-ink/60">${item.price}</span>}
-    </li>
   );
 }

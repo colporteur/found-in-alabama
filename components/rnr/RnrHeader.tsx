@@ -1,0 +1,60 @@
+// Revelry & Reverence header: the window-and-record lockup, then the
+// two-line list of what the store sells (the store has no tagline).
+
+import Link from "next/link";
+import { rnrHome, rnrPrefix } from "@/lib/rnr/host";
+
+const LINE_1 = ["Records", "CDs", "Movies", "Sheet Music"];
+const LINE_2 = [
+  "Hymnals",
+  "Bibles",
+  "Theology",
+  "Church History",
+  "Church Cookbooks",
+  "Church Ephemera",
+  "Religious Tchotchkes",
+];
+
+export default function RnrHeader() {
+  const prefix = rnrPrefix();
+  return (
+    <header className="border-b-4 border-rnr-ink bg-rnr-paper">
+      <div className="container-content py-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <Link href={rnrHome()} className="inline-flex items-center shrink-0">
+          {/* The name is part of the artwork, so no separate text wordmark. */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/rnr/logo-full.png"
+            alt="Revelry & Reverence"
+            width={1600}
+            height={620}
+            className="h-24 w-auto sm:h-28"
+          />
+        </Link>
+        <nav className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm font-display uppercase tracking-wide">
+          <Link href={`${prefix}/#shelves`} className="hover:underline underline-offset-4 decoration-rnr-yellow decoration-4">
+            Shop the shelves
+          </Link>
+          <a
+            href="https://theephemeralstate.com"
+            className="text-rnr-ink/60 hover:text-rnr-ink hover:underline underline-offset-4 decoration-rnr-yellow decoration-4"
+          >
+            The Ephemeral State
+          </a>
+          <a
+            href="https://www.foundinalabama.com"
+            className="text-rnr-ink/60 hover:text-rnr-ink hover:underline underline-offset-4 decoration-rnr-yellow decoration-4"
+          >
+            Found in Alabama
+          </a>
+        </nav>
+      </div>
+      <div className="bg-rnr-ink text-rnr-paper">
+        <div className="container-content py-2.5 text-sm leading-relaxed">
+          <p className="font-display uppercase tracking-wide">{LINE_1.join(" · ")}</p>
+          <p className="text-rnr-paper/80">{LINE_2.join(" · ")}</p>
+        </div>
+      </div>
+    </header>
+  );
+}

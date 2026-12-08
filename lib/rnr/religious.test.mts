@@ -1,7 +1,7 @@
 // Run: npx tsx --test lib/rnr/religious.test.mts
 import test from "node:test";
 import assert from "node:assert/strict";
-import { proposedSection, religiousCue } from "./religious";
+import { movedCategories, proposedSection, religiousCue } from "./religious";
 
 test("religiousCue: things that code religious", () => {
   assert.equal(religiousCue("Vintage Noah's Ark Ceramic Cookie Jar"), "devotional");
@@ -66,4 +66,18 @@ test("proposedSection: Bibles, not books about the Bible", () => {
   assert.equal(proposedSection("Vacation Bible School Certificate 1955"), null);
   assert.equal(proposedSection("The Bible on Cassette Tape Set"), null);
   assert.equal(proposedSection(null), null);
+});
+
+test("movedCategories: section first, most specific other shelf second", () => {
+  // Religion + Sheet Music -> Hymnals + Sheet Music
+  assert.deepEqual(movedCategories(["rel", "sheet"], "hym", "rel"), { cat1: "hym", cat2: "sheet" });
+  assert.deepEqual(movedCategories(["sheet", "rel"], "hym", "rel"), { cat1: "hym", cat2: "sheet" });
+  // Religion only -> Hymnals + Religion (still on the Religion shelf)
+  assert.deepEqual(movedCategories(["rel", null], "hym", "rel"), { cat1: "hym", cat2: "rel" });
+  // Cookbooks + Alabama -> Church Cookbooks + Alabama
+  assert.deepEqual(movedCategories(["cook", "al"], "cc", "cook"), { cat1: "cc", cat2: "al" });
+  // No categories at all
+  assert.deepEqual(movedCategories([null, undefined], "hym", "rel"), { cat1: "hym", cat2: null });
+  // Already in the section as second category
+  assert.deepEqual(movedCategories(["rel", "hym"], "hym", "rel"), { cat1: "hym", cat2: "rel" });
 });

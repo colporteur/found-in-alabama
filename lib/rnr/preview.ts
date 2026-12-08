@@ -34,9 +34,15 @@ export type PreviewSection = {
   key: ProposedSection;
   name: string;
   count: number;
-  /** Where those items sit today. */
+  /** The eBay store category for this section, once it exists. */
+  categoryId: string | null;
+  /** Listings whose title suggests the section and are not in it yet. */
+  toMove: number;
+  /** Already in the section's category. */
+  alreadyIn: number;
+  /** Where the ones still to move sit today. */
   from: Array<{ name: string; count: number }>;
-  examples: PreviewItem[];
+  items: PreviewItem[];
 };
 
 export type RnrPreview = {
@@ -62,7 +68,7 @@ export type RnrPreview = {
 };
 
 const CANDIDATE_LIMIT = 300;
-const EXAMPLE_LIMIT = 40;
+const SECTION_ITEM_LIMIT = 300;
 
 type Row = {
   item_id: string;
@@ -189,7 +195,9 @@ export async function getRnrPreview(): Promise<RnrPreview> {
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 
   const sections: PreviewSection[] = (Object.keys(SECTION_NAMES) as ProposedSection[]).map((key) => {
-    const items = sectionItems.get(key) ?? [];
+    const all = sectionItems.get(key) ?? [];
+    const categoryId = cats.find((c) => decode(c.name).trim() === SECTION_NAMES[key])?.categoryId ?? null;
+    const items = all.filter((r) => !categoryId || (r.c1 !== categoryId && r.c2 !== categoryId));
     const from = new Map<string, number>();
     for (const r of items) {
       const n = catNames(r);
@@ -198,9 +206,12 @@ export async function getRnrPreview(): Promise<RnrPreview> {
     return {
       key,
       name: SECTION_NAMES[key],
-      count: items.length,
+      count: all.length,
+      categoryId,
+      toMove: items.length,
+      alreadyIn: all.length - items.length,
       from: [...from.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count),
-      examples: items.slice(0, EXAMPLE_LIMIT).map((r) => toItem(r)),
+      items: items.slice(0, SECTION_ITEM_LIMIT).map((r) => toItem(r)),
     };
   });
 

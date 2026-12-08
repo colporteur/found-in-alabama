@@ -26,11 +26,20 @@ const config: Config = {
           ink: "#332A1F",           // dark brown headlines/body
           stamp: "#5C5346",         // postmark-ink grey-brown accent
         },
+        // Revelry & Reverence palette — the stained-glass window logo:
+        // FIA yellow glass, near-black leading, warm paper.
+        rnr: {
+          yellow: "#F3B716",
+          "yellow-dark": "#D99F0A",
+          ink: "#161616",
+          paper: "#FBF8F1",
+        },
       },
       fontFamily: {
         sans: ["var(--font-inter)", "ui-sans-serif", "system-ui", "sans-serif"],
         marker: ["var(--font-marker)", "Permanent Marker", "Comic Sans MS", "cursive"],
         typewriter: ["var(--font-typewriter)", "Special Elite", "Courier New", "monospace"],
+        display: ["var(--font-oswald)", "Oswald", "Arial Narrow", "sans-serif"],
       },
       maxWidth: {
         prose: "65ch",

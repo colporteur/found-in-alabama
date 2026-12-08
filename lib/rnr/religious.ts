@@ -78,3 +78,27 @@ export function proposedSection(title: string | null | undefined): ProposedSecti
   if (BIBLE.test(t) && !NOT_A_BIBLE.test(t) && !RECORDING.test(t) && !COOKBOOK.test(t)) return "bibles";
   return null;
 }
+
+/** The generic category each new section grows out of. */
+export const SECTION_PARENT_NAME: Record<ProposedSection, string> = {
+  hymnals: "Religion",
+  bibles: "Religion",
+  "church-cookbooks": "Cookbooks",
+};
+
+/**
+ * The two store categories a listing should carry after moving into a
+ * section. The section becomes the first category. The second keeps the
+ * listing's most specific other shelf (Sheet Music, Alabama, a state), and
+ * falls back to the generic one it came from (Religion, Cookbooks) so it
+ * stays findable there. Pure.
+ */
+export function movedCategories(
+  current: Array<string | null | undefined>,
+  sectionId: string,
+  genericId: string | null
+): { cat1: string; cat2: string | null } {
+  const others = current.filter((c): c is string => !!c && c !== sectionId);
+  const specific = others.find((c) => c !== genericId);
+  return { cat1: sectionId, cat2: specific ?? others[0] ?? null };
+}

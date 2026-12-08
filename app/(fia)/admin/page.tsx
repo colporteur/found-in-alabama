@@ -164,6 +164,11 @@ export default async function AdminDashboard() {
 
       <Group title="Revelry & Reverence (not live yet)">
         <Tool
+          href="/rnr"
+          title="Storefront preview"
+          desc="The storefront as it is being built. Only visible while you are signed in; shoppers get a not-found page until launch."
+        />
+        <Tool
           href="/admin/rnr"
           title="Store preview"
           desc="What the store would contain from the flags so far: counts per shelf, religious-flag suggestions to approve, and the proposed Hymnals, Bibles and Church Cookbooks sections."
