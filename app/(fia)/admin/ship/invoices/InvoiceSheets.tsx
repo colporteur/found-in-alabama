@@ -232,9 +232,17 @@ function Invoice({ inv, photos, onFit }: { inv: InvoiceData; photos: boolean; on
   return (
     <div className="invoice">
       <div ref={bodyRef}>
-      <div className={`inv-brands ${inv.brand === "both" ? "" : "inv-brands-single"}`}>
+      <div className={`inv-brands ${inv.brand === "both" ? (SITES.rnr.live ? "inv-brands-three" : "") : "inv-brands-single"}`}>
         {inv.brand === "rnr" ? (
           <Brand which="rnr" />
+        ) : inv.brand === "both" && SITES.rnr.live ? (
+          // A marketplace order: all three shops, since the coupon may be
+          // for any of them. Logo over name over site, in three columns.
+          <>
+            <Brand which="tes" />
+            <Brand which="rnr" />
+            <Brand which="fia" />
+          </>
         ) : (
           <>
             {inv.brand !== "fia" && <Brand which="tes" />}
@@ -533,6 +541,16 @@ const INVOICE_CSS = `
   .inv-brands:not(.inv-brands-single) .inv-brand { gap: 5px; }
   .inv-brands:not(.inv-brands-single) .inv-logo-tes { width: 0.8in; height: 0.55in; }
   .inv-brands:not(.inv-brands-single) .inv-brand-site { font-size: 9px; white-space: nowrap; }
+  /* Three shops across the top (marketplace orders, once Revelry &
+     Reverence is live): each is a centered column, logo over name over
+     site, sized so the longest site name fits its third of the label. */
+  .inv-brands.inv-brands-three { gap: 0.06in; justify-content: space-between; align-items: flex-end; }
+  .inv-brands.inv-brands-three .inv-brand,
+  .inv-brands.inv-brands-three .inv-brand-fia { flex: 1 1 0; flex-direction: column; align-items: center; text-align: center; gap: 2px; min-width: 0; }
+  .inv-brands.inv-brands-three .inv-logo,
+  .inv-brands.inv-brands-three .inv-logo-tes { width: 0.7in; height: 0.42in; }
+  .inv-brands.inv-brands-three .inv-brand-name { font-size: 9px; white-space: nowrap; }
+  .inv-brands.inv-brands-three .inv-brand-site { margin-top: 1px; font-size: 7.5px; white-space: nowrap; }
   .inv-brand-name { margin: 0; font-size: 12px; font-weight: 700; line-height: 1.2; }
   .inv-brand-site { margin: 2px 0 0; font-size: 10px; }
   .inv-shipto { margin-top: 3px; font-size: 8px; line-height: 1.25; font-weight: 700; color: #000; overflow-wrap: anywhere; }
