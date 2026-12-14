@@ -1,6 +1,7 @@
 import Link from "next/link";
 import FiaCartLink from "@/components/fia/FiaCartLink";
 import SearchBox from "@/components/search/SearchBox";
+import { giftEnabled } from "@/lib/gift/settings";
 
 const navLinks = [
   { href: "/shop", label: "Shop" },
@@ -12,9 +13,18 @@ const navLinks = [
   { href: "/contact", label: "Contact" },
 ];
 
-export default function Header() {
+export default async function Header() {
+  // GIFT-1: the strip and the nav link show once gift certificates are on.
+  const giftOn = await giftEnabled();
   return (
     <header className="border-b border-brand-ink/10 bg-brand-paper">
+      {giftOn && (
+        <Link href="/gift-cards" className="block bg-brand-ink text-brand-paper text-sm text-center py-2 px-4 hover:bg-brand-ink/90">
+          <span aria-hidden>🎁 </span>
+          <span className="font-semibold">Gift certificates</span>, delivered by email within minutes{" "}
+          <span className="underline underline-offset-4 decoration-brand-yellow decoration-2">Send one →</span>
+        </Link>
+      )}
       <div className="container-content py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <Link href="/" className="inline-flex items-center gap-3 group">
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -36,6 +46,11 @@ export default function Header() {
               {link.label}
             </Link>
           ))}
+          {giftOn && (
+            <Link href="/gift-cards" className="hover:underline underline-offset-4 decoration-brand-yellow decoration-2">
+              Gift certificates
+            </Link>
+          )}
           <FiaCartLink />
         </nav>
       </div>

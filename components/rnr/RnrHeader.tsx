@@ -4,6 +4,7 @@
 import Link from "next/link";
 import { rnrHome, rnrPrefix } from "@/lib/rnr/host";
 import RnrCartLink from "@/components/rnr/RnrCartLink";
+import { giftEnabled } from "@/lib/gift/settings";
 
 const LINE_1 = ["Records", "CDs", "Movies", "Sheet Music"];
 const LINE_2 = [
@@ -16,10 +17,19 @@ const LINE_2 = [
   "Religious Tchotchkes",
 ];
 
-export default function RnrHeader() {
+export default async function RnrHeader() {
   const prefix = rnrPrefix();
+  // GIFT-1: the strip and the nav link show once gift certificates are on.
+  const giftOn = await giftEnabled();
   return (
     <header className="border-b-4 border-rnr-ink bg-rnr-paper">
+      {giftOn && (
+        <Link href={`${prefix}/gift-cards`} className="block bg-rnr-yellow text-rnr-ink text-sm text-center py-2 px-4 hover:bg-rnr-yellow-dark">
+          <span aria-hidden>🎁 </span>
+          <span className="font-semibold">Gift certificates</span>, delivered by email within minutes{" "}
+          <span className="underline underline-offset-4 decoration-2">Send one →</span>
+        </Link>
+      )}
       <div className="container-content py-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <Link href={rnrHome()} className="inline-flex items-center shrink-0">
           {/* The name is part of the artwork, so no separate text wordmark. */}
@@ -51,6 +61,11 @@ export default function RnrHeader() {
           <Link href={`${prefix}/we-buy`} className="hover:underline underline-offset-4 decoration-rnr-yellow decoration-4">
             We buy collections
           </Link>
+          {giftOn && (
+            <Link href={`${prefix}/gift-cards`} className="hover:underline underline-offset-4 decoration-rnr-yellow decoration-4">
+              Gift certificates
+            </Link>
+          )}
           <a
             href="https://theephemeralstate.com"
             className="text-rnr-ink/60 hover:text-rnr-ink hover:underline underline-offset-4 decoration-rnr-yellow decoration-4"

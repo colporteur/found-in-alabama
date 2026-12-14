@@ -6,13 +6,23 @@ import Link from "next/link";
 import { tesHome, tesPrefix } from "@/lib/tes/host";
 import CartLink from "@/components/tes/CartLink";
 import SearchBox from "@/components/search/SearchBox";
+import { giftEnabled } from "@/lib/gift/settings";
 
-export default function TesHeader() {
+export default async function TesHeader() {
   const prefix = tesPrefix();
   const home = tesHome();
+  // GIFT-1: the strip and the nav link show once gift certificates are on.
+  const giftOn = await giftEnabled();
 
   return (
     <header className="border-b border-tes-ink/10 bg-tes-cream">
+      {giftOn && (
+        <Link href={`${prefix}/gift-cards`} className="block bg-tes-ink text-tes-cream text-sm text-center py-2 px-4 hover:bg-tes-ink/90">
+          <span aria-hidden>🎁 </span>
+          <span className="font-semibold">Gift certificates</span>, delivered by email within minutes{" "}
+          <span className="underline underline-offset-4 decoration-tes-kraft decoration-2">Send one →</span>
+        </Link>
+      )}
       <div className="container-content py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <Link href={home} className="inline-flex items-center shrink-0">
           {/* Map + postmark logo — the name is part of the artwork, so no
@@ -52,6 +62,14 @@ export default function TesHeader() {
           >
             We buy collections
           </Link>
+          {giftOn && (
+            <Link
+              href={`${prefix}/gift-cards`}
+              className="hover:underline underline-offset-4 decoration-tes-kraft decoration-2"
+            >
+              Gift certificates
+            </Link>
+          )}
           <a
             href="https://www.foundinalabama.com"
             target="_blank"
