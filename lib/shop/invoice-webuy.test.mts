@@ -46,3 +46,15 @@ test("nothing matched: no line", () => {
   assert.equal(pickWeBuy([line("clothing")], tes, al), null);
   assert.equal(pickWeBuy([], tes, al), null);
 });
+
+test("a package pitched to Revelry & Reverence: its own line in Alabama and Georgia, paper elsewhere", () => {
+  const gospel = [line("gospel-lps")];
+  assert.equal(pickWeBuy(gospel, tes, al, { site: "rnr", cat: "gospel-lps", nearAddress: true }), "rnr");
+  assert.equal(pickWeBuy(gospel, tes, al, { site: "rnr", cat: "gospel-lps", alabamaAddress: true }), "rnr");
+  assert.equal(pickWeBuy(gospel, tes, al, { site: "rnr", cat: "gospel-lps" }), "tes");
+  assert.equal(pickWeBuy(gospel, tes, al, { site: "rnr", cat: null, nearAddress: false }), "tes");
+  // An Alabama-shelf record pitched to R&R follows the R&R rule too.
+  assert.equal(pickWeBuy([line("al-football")], tes, al, { site: "rnr", cat: "al-football" }), "tes");
+  // The same records not pitched to R&R are untouched by this rule.
+  assert.equal(pickWeBuy(gospel, tes, al, { site: "fia", cat: "gospel-lps", nearAddress: true }), null);
+});
