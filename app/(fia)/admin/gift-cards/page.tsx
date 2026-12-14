@@ -48,6 +48,18 @@ export default async function GiftCardsAdminPage() {
         </form>
       </div>
 
+      <p className="text-sm mb-8 max-w-3xl">
+        <span className="font-semibold">Blank certificates to print</span> (three to a sheet of cardstock, for the ones you mail):{" "}
+        {(["fia", "tes", "rnr"] as const).map((k, i) => (
+          <span key={k}>
+            {i > 0 && " · "}
+            <a href={`/admin/gift-cards/print?site=${k}`} className="underline">
+              {SITES[k].name}
+            </a>
+          </span>
+        ))}
+      </p>
+
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-8 max-w-3xl text-sm">
         <Stat label="Owed to holders" value={dollars(totals.outstandingCents)} />
         <Stat label="Sold" value={`${dollars(totals.soldCents)} (${totals.sold})`} />
