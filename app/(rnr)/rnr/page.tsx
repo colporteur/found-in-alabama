@@ -1,7 +1,9 @@
 // Revelry & Reverence home: the shelves.
 
 import Link from "next/link";
+import { getNewArrivals } from "@/lib/ebay/storefront";
 import { getRnrShelves, type RnrShelf } from "@/lib/rnr/storefront";
+import RnrItemCard from "@/components/rnr/RnrItemCard";
 import { rnrPrefix } from "@/lib/rnr/host";
 import { SITES } from "@/lib/sites";
 
@@ -11,10 +13,19 @@ import { SITES } from "@/lib/sites";
 export const revalidate = 600;
 
 export default async function RnrHomePage() {
-  const shelves = await getRnrShelves();
+  const [shelves, newest] = await Promise.all([
+    getRnrShelves(),
+    // A few spare, so the row can prefer pieces that have a photo.
+    getNewArrivals(12, { site: "rnr" }),
+  ]);
+  const newArrivals = newest
+    .filter((i) => i.imageUrl)
+    .concat(newest.filter((i) => !i.imageUrl))
+    .slice(0, 4);
   const total = shelves.filter((s) => !s.linkOnly).reduce((n, s) => n + s.count, 0);
 
   return (
+    <>
     <section className="container-content py-10">
       <h1 id="shelves" className="font-display uppercase text-3xl md:text-5xl leading-tight mb-2 scroll-mt-6">
         The shelves
@@ -34,6 +45,28 @@ export default async function RnrHomePage() {
         </div>
       )}
     </section>
+
+    {/* New Arrivals — the newest listings the store shows (Dec 2026). One
+        row under the shelves; the full list is /shop/new-arrivals. */}
+    {newArrivals.length > 0 && (
+      <section className="container-content pb-12">
+        <div className="flex flex-wrap items-baseline justify-between gap-3 mb-5">
+          <h2 className="font-display uppercase text-2xl md:text-4xl leading-tight">New arrivals</h2>
+          <Link
+            href={`${rnrPrefix()}/shop/new-arrivals`}
+            className="text-sm font-display uppercase tracking-wide hover:underline underline-offset-4 decoration-rnr-yellow decoration-4"
+          >
+            All new arrivals →
+          </Link>
+        </div>
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          {newArrivals.map((item) => (
+            <RnrItemCard key={item.itemId} item={item} />
+          ))}
+        </div>
+      </section>
+    )}
+    </>
   );
 }
 

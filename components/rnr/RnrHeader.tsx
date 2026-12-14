@@ -45,6 +45,9 @@ export default function RnrHeader() {
           <Link href={`${prefix}/#shelves`} className="hover:underline underline-offset-4 decoration-rnr-yellow decoration-4">
             Shop the shelves
           </Link>
+          <Link href={`${prefix}/shop/new-arrivals`} className="hover:underline underline-offset-4 decoration-rnr-yellow decoration-4">
+            New arrivals
+          </Link>
           <Link href={`${prefix}/we-buy`} className="hover:underline underline-offset-4 decoration-rnr-yellow decoration-4">
             We buy collections
           </Link>

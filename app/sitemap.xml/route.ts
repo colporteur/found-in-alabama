@@ -33,6 +33,7 @@ export async function GET(req: NextRequest) {
     if (SITES.rnr.live) {
       const base = SITES.rnr.url;
       entries.push(urlTag(`${base}/`, "hourly", "1.0"));
+      entries.push(urlTag(`${base}/shop/new-arrivals`, "hourly", "0.9"));
       for (const shelf of await getRnrShelves()) {
         if (shelf.linkOnly) continue;
         entries.push(urlTag(`${base}/shop/${shelf.slug}`, "hourly", "0.8"));
@@ -48,6 +49,7 @@ export async function GET(req: NextRequest) {
     entries.push(urlTag(`${base}/`, "hourly", "1.0"));
     entries.push(urlTag(`${base}/states`, "daily", "0.9"));
     entries.push(urlTag(`${base}/types`, "daily", "0.9"));
+    entries.push(urlTag(`${base}/shop/new-arrivals`, "hourly", "0.9"));
     for (const p of ["about", "contact", "shipping", "returns", "privacy"]) {
       entries.push(urlTag(`${base}/${p}`, "monthly", "0.3"));
     }
