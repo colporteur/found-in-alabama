@@ -6,9 +6,9 @@
 import { adminCards, adminTotals } from "@/lib/gift/admin";
 import { dollars, longDate, showGiftCode } from "@/lib/gift/core";
 import { giftReady } from "@/lib/gift/ledger";
-import { giftEnabled } from "@/lib/gift/settings";
+import { deliveryCheckProblem, giftEnabled, giftReview } from "@/lib/gift/settings";
 import { SITES } from "@/lib/sites";
-import { markMailedAction, resendAction, setEnabledAction, voidAction } from "./actions";
+import { holdAction, markMailedAction, releaseAction, resendAction, saveReviewAction, setEnabledAction, voidAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -26,7 +26,8 @@ export default async function GiftCardsAdminPage() {
       </section>
     );
   }
-  const [on, totals, cards] = await Promise.all([giftEnabled(), adminTotals(), adminCards({ limit: 200 })]);
+  const [on, totals, cards, review, deliveryProblem] = await Promise.all([giftEnabled(), adminTotals(), adminCards({ limit: 200 }), giftReview(), deliveryCheckProblem()]);
+  const held = cards.filter((c) => c.status === "held").length;
   return (
     <section className="container-content py-12">
       <h1 className="font-marker text-4xl md:text-5xl mb-2">Gift certificates</h1>
@@ -47,6 +48,36 @@ export default async function GiftCardsAdminPage() {
           <button className="px-4 py-2 rounded-md bg-brand-ink text-white text-sm font-medium">{on ? "Switch off" : "Switch on for customers"}</button>
         </form>
       </div>
+
+      <form action={saveReviewAction} className="rounded-lg p-4 mb-8 max-w-3xl bg-white ring-1 ring-brand-ink/10 text-sm space-y-2">
+        <p className="font-semibold">Hold a purchase for a look before the certificate is emailed</p>
+        <label className="flex items-center gap-2">
+          <input type="checkbox" name="holdRisk" defaultChecked={review.holdRisk} />
+          When Stripe rates the payment&rsquo;s risk above normal
+        </label>
+        <label className="flex items-center gap-2">
+          When a certificate is $
+          <input name="holdAt" inputMode="decimal" defaultValue={review.holdAtCents != null ? (review.holdAtCents / 100).toFixed(0) : ""} placeholder="never" className="border border-brand-ink/25 rounded px-2 py-1 w-24" />
+          or more (leave empty for never)
+        </label>
+        <p className="text-brand-ink/60">
+          A held certificate has its money on it but can&rsquo;t be spent, and neither email goes out until you press
+          Release. Your sale email says HELD FOR REVIEW.
+        </p>
+        <button className="px-3 py-1.5 rounded border border-brand-ink/30 text-xs">Save</button>
+      </form>
+
+      {held > 0 && (
+        <p className="rounded-lg p-3 mb-6 max-w-3xl bg-amber-50 ring-1 ring-amber-700/30 text-sm font-semibold">
+          {held} certificate{held === 1 ? " is" : "s are"} held for review below. Release or void {held === 1 ? "it" : "them"}.
+        </p>
+      )}
+      {deliveryProblem && (
+        <p className="rounded-lg p-3 mb-6 max-w-3xl bg-red-50 ring-1 ring-red-700/30 text-sm">
+          <strong>Bounce checking is not working.</strong> {deliveryProblem} In Resend, make an API key with full access
+          and put it in Vercel as RESEND_API_KEY.
+        </p>
+      )}
 
       <p className="text-sm mb-8 max-w-3xl">
         <span className="font-semibold">Blank certificates to print</span> (three to a sheet of cardstock, for the ones you mail):{" "}
@@ -82,13 +113,42 @@ export default async function GiftCardsAdminPage() {
                     {dollars(c.balanceCents)} left of {dollars(c.amountCents)}
                   </span>
                   <span className="text-xs uppercase tracking-wider text-brand-ink/50">{SITES[c.site].short}</span>
-                  <span className={`text-xs font-semibold ${c.status === "active" ? "text-green-700" : "text-red-700"}`}>{c.status}</span>
+                  <span className={`text-xs font-semibold ${c.status === "active" ? "text-green-700" : c.status === "held" ? "text-amber-700" : "text-red-700"}`}>
+                    {c.status === "held" ? "HELD FOR REVIEW" : c.status}
+                  </span>
+                  {c.bouncedAt && <span className="text-xs font-semibold text-red-700">EMAIL BOUNCED</span>}
+                  {!c.bouncedAt && c.deliveryStatus && ["delivered", "opened", "clicked"].includes(c.deliveryStatus) && <span className="text-xs text-green-700">email delivered</span>}
                   {c.expiresAt && <span className="text-xs text-brand-ink/50">good through {longDate(new Date(c.expiresAt))}</span>}
                 </div>
                 <p className="mt-1">
                   For <strong>{c.recipientName}</strong>, from {c.fromName} · bought {day(c.issuedAt)} by {c.buyerName ?? "?"} &lt;{c.buyerEmail ?? "?"}&gt;
                 </p>
                 {c.message && <p className="text-brand-ink/60 italic mt-1">&ldquo;{c.message}&rdquo;</p>}
+                {c.note && c.status !== "active" && <p className="mt-1 text-amber-800">Why: {c.note}</p>}
+                {c.bouncedAt && (
+                  <p className="mt-1 text-red-700">
+                    The email to {c.recipientEmail} came back undelivered on {day(c.bouncedAt)}. The buyer has been asked for the right
+                    address; send it again below when you have it.
+                  </p>
+                )}
+                {c.status === "held" && (
+                  <div className="flex flex-wrap gap-3 mt-3 items-end">
+                    <form action={releaseAction}>
+                      <input type="hidden" name="id" value={c.id} />
+                      <button className="px-3 py-1.5 rounded bg-green-700 text-white text-xs">Release and send</button>
+                    </form>
+                    <form action={voidAction} className="flex gap-2 items-end">
+                      <input type="hidden" name="id" value={c.id} />
+                      <input type="hidden" name="note" value="voided after review" />
+                      <label className="text-xs">
+                        Void: type VOID
+                        <input name="sure" autoComplete="off" className="block border border-brand-ink/25 rounded px-2 py-1 mt-1 w-24" />
+                      </label>
+                      <button className="px-3 py-1.5 rounded border border-red-700 text-red-700 text-xs">Void</button>
+                    </form>
+                    <span className="text-xs text-brand-ink/60">Voiding does not refund the buyer; do that in Stripe.</span>
+                  </div>
+                )}
                 <p className="mt-1">
                   {c.delivery === "mail" ? (
                     <>
@@ -114,12 +174,22 @@ export default async function GiftCardsAdminPage() {
                       </label>
                       <button className="px-3 py-1.5 rounded border border-brand-ink/30 text-xs">Send</button>
                     </form>
+                    {c.delivery === "mail" && (
+                      <span className="flex gap-3 text-xs">
+                        <a href={`/admin/gift-cards/label?id=${c.id}`} className="underline">Code label</a>
+                        <a href={`/admin/labels/address?gift=${c.id}`} className="underline">Address label</a>
+                      </span>
+                    )}
                     {needsMail && (
                       <form action={markMailedAction}>
                         <input type="hidden" name="id" value={c.id} />
                         <button className="px-3 py-1.5 rounded bg-brand-ink text-white text-xs">Mark as mailed</button>
                       </form>
                     )}
+                    <form action={holdAction}>
+                      <input type="hidden" name="id" value={c.id} />
+                      <button className="px-3 py-1.5 rounded border border-amber-700 text-amber-800 text-xs">Hold</button>
+                    </form>
                     <form action={voidAction} className="flex gap-2 items-end ml-auto">
                       <input type="hidden" name="id" value={c.id} />
                       <label className="text-xs">

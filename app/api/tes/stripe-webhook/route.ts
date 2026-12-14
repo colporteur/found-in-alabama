@@ -72,7 +72,8 @@ async function notifyTodd(orderId: string): Promise<void> {
     // GIFT-1: certificates bought in this order, and what certificates paid.
     const bought = await cardsForOrder(orderId).catch(() => []);
     const { paid: giftPaid, bought: giftBought } = await giftAmountsForOrder(orderId);
-    const toMail = bought.filter((c) => c.delivery === "mail");
+    const toMail = bought.filter((c) => c.delivery === "mail" && c.status !== "held");
+    const heldTag = bought.some((c) => c.status === "held") ? " — HELD FOR REVIEW" : "";
     const giftHtml =
       (bought.length
         ? `<p><strong>Gift certificate${bought.length === 1 ? "" : "s"} sold:</strong><br/>${bought
@@ -84,7 +85,8 @@ async function notifyTodd(orderId: string): Promise<void> {
                   : c.sendOn
                   ? `emails to ${esc(c.recipientEmail ?? "")} on ${c.sendOn}`
                   : `emailed to ${esc(c.recipientEmail ?? "")}`;
-              return `${dollars(c.amountCents)} for ${esc(c.recipientName ?? "")} — ${where} — ${showGiftCode(c.code)}`;
+              const held = c.status === "held" ? ` — <strong>HELD FOR REVIEW, nothing sent yet</strong> (${esc(c.note ?? "")})` : "";
+              return `${dollars(c.amountCents)} for ${esc(c.recipientName ?? "")} — ${where} — ${showGiftCode(c.code)}${held}`;
             })
             .join("<br/>")}<br/><a href="https://www.foundinalabama.com/admin/gift-cards">/admin/gift-cards</a></p>`
         : "") + (giftPaid > 0 ? `<p>Paid with a gift certificate: <strong>$${giftPaid.toFixed(2)}</strong> of the total (the card was charged the rest).</p>` : "");
@@ -107,8 +109,8 @@ async function notifyTodd(orderId: string): Promise<void> {
         to,
         subject:
           items.length === 0
-            ? `${siteTag} gift certificate sold — $${giftBought.toFixed(2)}${toMail.length ? " — PRINT AND MAIL" : ""}`
-            : `${siteTag} order — $${order.total} (${items.length} item${items.length === 1 ? "" : "s"}) — DELIST IN NIFTY${toMail.length ? " — AND MAIL A GIFT CERTIFICATE" : ""}`,
+            ? `${siteTag} gift certificate sold — $${giftBought.toFixed(2)}${toMail.length ? " — PRINT AND MAIL" : ""}${heldTag}`
+            : `${siteTag} order — $${order.total} (${items.length} item${items.length === 1 ? "" : "s"}) — DELIST IN NIFTY${toMail.length ? " — AND MAIL A GIFT CERTIFICATE" : ""}${heldTag}`,
         html:
           items.length === 0
             ? `<h2>${siteName}: gift certificate sold</h2>

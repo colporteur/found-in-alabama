@@ -130,3 +130,47 @@ ${lines.map((l) => `<div style="border:1px solid #ccc;border-radius:8px;padding:
     : `Your ${cards.length} gift certificates from ${store.name}`;
   return { subject, text, html };
 }
+
+/** To the buyer when a printed certificate goes in the mail. */
+export function mailedMail(c: GiftMailCard, buyerName: string | null): GiftMail {
+  const store = SITES[c.site];
+  const hello = buyerName?.trim() ? `Hello ${buyerName.trim()},` : "Hello,";
+  const who = c.recipientName?.trim() || "your recipient";
+  const m = c.mailTo ?? {};
+  const where = [m.line1, m.line2, [m.city, m.state].filter(Boolean).join(", "), m.zip].filter(Boolean).join(", ");
+  const line = `Your ${dollars(c.amountCents)} gift certificate for ${who} went in the mail today${where ? `, addressed to ${where}` : ""}. It travels by First-Class Mail, which usually takes two to five days.`;
+  const text = [hello, "", line, "", `Code (hidden, it is printed on the certificate): ${maskGiftCode(c.code)}`, "", "If it hasn't arrived in ten days, reply to this email and we'll make it right.", "", store.name].join("\n");
+  const html = `<div style="font-family:Georgia,serif;max-width:560px;margin:0 auto;color:#222">
+<p>${esc(hello)}</p>
+<p>${esc(line)}</p>
+<p style="font-size:13px;color:#666">Code (hidden, it is printed on the certificate): <span style="font-family:Consolas,Menlo,monospace">${maskGiftCode(c.code)}</span></p>
+<p style="font-size:13px">If it hasn't arrived in ten days, reply to this email and we'll make it right.</p>
+<p style="font-size:13px">${esc(store.name)}</p>
+</div>`;
+  return { subject: `Your gift certificate for ${who} is in the mail`, text, html };
+}
+
+/** To the buyer when the recipient's email could not be delivered. */
+export function bounceBuyerMail(c: GiftMailCard, buyerName: string | null): GiftMail {
+  const store = SITES[c.site];
+  const hello = buyerName?.trim() ? `Hello ${buyerName.trim()},` : "Hello,";
+  const who = c.recipientName?.trim() || "your recipient";
+  const lines = [
+    `We tried to email your ${dollars(c.amountCents)} gift certificate to ${who} at ${c.recipientEmail}, and the message came back undelivered.`,
+    "The certificate is safe and has not been used. Reply to this email with the right address and we'll send it again, or tell us to mail a printed one instead.",
+  ];
+  const text = [hello, "", ...lines.flatMap((l) => [l, ""]), store.name].join("\n");
+  const html = `<div style="font-family:Georgia,serif;max-width:560px;margin:0 auto;color:#222"><p>${esc(hello)}</p>${lines.map((l) => `<p>${esc(l)}</p>`).join("")}<p style="font-size:13px">${esc(store.name)}</p></div>`;
+  return { subject: `We couldn't deliver your gift certificate to ${who}`, text, html };
+}
+
+/** To Todd for the same bounce. */
+export function bounceAdminMail(c: GiftMailCard, buyer: { name: string | null; email: string | null }, status: string): GiftMail {
+  const line = `The ${dollars(c.amountCents)} gift certificate for ${c.recipientName ?? "?"} could not be delivered to ${c.recipientEmail} (Resend says: ${status}).`;
+  const next = `Bought by ${buyer.name ?? "?"} <${buyer.email ?? "?"}>, who has been told and asked for the right address. Send it again from https://www.foundinalabama.com/admin/gift-cards`;
+  return {
+    subject: `${SITES[c.site].short} gift certificate email BOUNCED — ${c.recipientEmail}`,
+    text: [line, "", next].join("\n"),
+    html: `<p><strong>${esc(line)}</strong></p><p>${esc(next)}</p>`,
+  };
+}

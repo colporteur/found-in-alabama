@@ -2390,7 +2390,15 @@ export const giftCards = pgTable(
     recipientSentAt: timestamp("recipient_sent_at"),
     buyerSentAt: timestamp("buyer_sent_at"),
     mailedAt: timestamp("mailed_at"),
+    /** Why it is held or was voided. */
     note: text("note"),
+    /** Migration 0075: the Resend email that carried the code, and what
+     *  became of it (delivered, bounced, …), checked by /api/cron/gift. */
+    recipientEmailId: text("recipient_email_id"),
+    deliveryStatus: text("delivery_status"),
+    deliveryCheckedAt: timestamp("delivery_checked_at"),
+    bouncedAt: timestamp("bounced_at"),
+    bounceAlertAt: timestamp("bounce_alert_at"),
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (t) => ({
