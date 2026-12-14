@@ -106,6 +106,9 @@ export default async function ShipPage({ searchParams }: { searchParams: { tab?:
           <Link href="/admin/ship/coupons" className="text-sm underline text-brand-ink/70 hover:text-brand-ink">
             Invoice coupons
           </Link>
+          <Link href="/admin/gift-cards" className="text-sm underline text-brand-ink/70 hover:text-brand-ink">
+            Gift certificates
+          </Link>
           <SyncButton />
         </div>
       </div>

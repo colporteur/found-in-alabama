@@ -5,8 +5,6 @@
 // whatever is left, and can be used alongside an invoice coupon code (the
 // code lowers the price of the items; the certificate pays).
 
-import { randomInt } from "node:crypto";
-
 export type GiftSite = "fia" | "tes" | "rnr";
 export const GIFT_SITES: readonly GiftSite[] = ["fia", "tes", "rnr"];
 
@@ -30,8 +28,18 @@ const CODE_RE = new RegExp(`^GIFT[${ALPHABET}]{${CODE_BODY}}$`);
 /** A new code as stored: GIFT + 12 characters, no dashes. An invoice coupon
  *  code is FIA/TES/REV + 4 to 12, so the two can never be mistaken. */
 export function newGiftCode(): string {
+  // Web Crypto, so this file also loads in the browser (the purchase form
+  // uses cleanGiftPurchase). Bytes at or above the largest multiple of the
+  // alphabet's length are thrown away, so every character is equally likely.
+  const limit = 256 - (256 % ALPHABET.length);
   let s = "GIFT";
-  for (let i = 0; i < CODE_BODY; i++) s += ALPHABET[randomInt(ALPHABET.length)];
+  while (s.length < 4 + CODE_BODY) {
+    const bytes = new Uint8Array(32);
+    globalThis.crypto.getRandomValues(bytes);
+    for (const b of bytes) {
+      if (b < limit && s.length < 4 + CODE_BODY) s += ALPHABET[b % ALPHABET.length];
+    }
+  }
   return s;
 }
 

@@ -1,10 +1,13 @@
 import Link from "next/link";
+import { giftEnabled } from "@/lib/gift/settings";
 import { BUSINESS, FIA_EMAIL } from "@/lib/business";
 import { marketplaces, socials, comingSoonSocials } from "@/lib/links";
 import NewsletterSignup from "./NewsletterSignup";
 import { SITES } from "@/lib/sites";
 
-export default function Footer() {
+export default async function Footer() {
+  // GIFT-1: the link shows once gift certificates are switched on.
+  const giftOn = await giftEnabled();
   return (
     <footer className="border-t border-brand-ink/10 bg-brand-ink text-brand-paper mt-16">
       <div className="container-content py-12">
@@ -118,6 +121,7 @@ export default function Footer() {
                 ["Shipping", "/shipping"],
                 ["Returns", "/returns"],
                 ["Privacy", "/privacy"],
+                ...(giftOn ? [["Gift certificates", "/gift-cards"]] : []),
               ].map(([label, href]) => (
                 <Link key={href} href={href} className="hover:text-brand-yellow transition-colors">
                   {label}

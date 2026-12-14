@@ -4,9 +4,12 @@ import Link from "next/link";
 import { BUSINESS } from "@/lib/business";
 import { rnrPrefix } from "@/lib/rnr/host";
 import { SITES } from "@/lib/sites";
+import { giftEnabled } from "@/lib/gift/settings";
 
-export default function RnrFooter() {
+export default async function RnrFooter() {
   const prefix = rnrPrefix();
+  // GIFT-1: the link shows once gift certificates are switched on.
+  const giftOn = await giftEnabled();
   const pages: [string, string][] = [
     ["About", "/about"],
     ["Contact", "/contact"],
@@ -14,6 +17,7 @@ export default function RnrFooter() {
     ["Returns", "/returns"],
     ["Privacy", "/privacy"],
     ["We buy", "/we-buy"],
+    ...(giftOn ? ([["Gift certificates", "/gift-cards"]] as [string, string][]) : []),
   ];
   return (
     <footer className="border-t border-rnr-ink/15 mt-16">

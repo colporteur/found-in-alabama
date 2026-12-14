@@ -4,6 +4,7 @@
 
 import type { Metadata } from "next";
 import CartView from "./CartView";
+import { giftOpen } from "@/lib/gift/settings";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +13,6 @@ export const metadata: Metadata = {
   robots: { index: false },
 };
 
-export default function CartPage() {
-  return <CartView />;
+export default async function CartPage() {
+  return <CartView giftOn={await giftOpen()} />;
 }

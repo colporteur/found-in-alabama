@@ -1080,6 +1080,11 @@ export const tesOrders = pgTable(
     /** Coupon discount Stripe took off at checkout (invoice coupon codes). */
     discount: numeric("discount", { precision: 10, scale: 2 }),
     couponCode: text("coupon_code"),
+    // GIFT-1 (migration 0074) adds gift_paid and gift_bought to this table.
+    // They are deliberately NOT declared here: drizzle names every declared
+    // column in its INSERTs and SELECTs, so declaring them would break the
+    // ordinary checkout if the code were ever deployed before the migration.
+    // lib/gift/checkout.ts reads and writes them with plain SQL.
     /** pending | done — has every item been delisted from Nifty? */
     delistStatus: text("delist_status").default("pending").notNull(),
     /**

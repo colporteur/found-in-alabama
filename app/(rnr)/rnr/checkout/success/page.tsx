@@ -3,6 +3,7 @@
 
 import type { Metadata } from "next";
 import Link from "next/link";
+import GiftSuccessNote from "@/components/gift/GiftSuccessNote";
 import ClearCart from "@/app/(tes)/tes/checkout/success/ClearCart";
 import { BUSINESS } from "@/lib/business";
 import { rnrHome } from "@/lib/rnr/host";
@@ -15,7 +16,7 @@ export const metadata: Metadata = {
   robots: { index: false },
 };
 
-export default function RnrCheckoutSuccessPage() {
+export default function RnrCheckoutSuccessPage({ searchParams }: { searchParams?: { gift?: string } }) {
   return (
     <section className="container-content py-20 text-center max-w-2xl">
       <ClearCart />
@@ -30,6 +31,7 @@ export default function RnrCheckoutSuccessPage() {
         statement carry those names: the receipt comes from &ldquo;The Ephemeral State / Found In Alabama&rdquo;
         and the charge reads FOUNDINAL* REVELRY.
       </p>
+      <GiftSuccessNote show={searchParams?.gift === "1"} className="text-sm text-rnr-ink/70 leading-relaxed mb-3" />
       <p className="text-sm text-rnr-ink/55 mb-10">Questions about your order? Text us at {BUSINESS.phone}.</p>
       <Link
         href={rnrHome()}

@@ -7,9 +7,12 @@ import Link from "next/link";
 import { tesPrefix } from "@/lib/tes/host";
 import { BUSINESS, TES_EMAIL } from "@/lib/business";
 import { SITES } from "@/lib/sites";
+import { giftEnabled } from "@/lib/gift/settings";
 
-export default function TesFooter() {
+export default async function TesFooter() {
   const prefix = tesPrefix();
+  // GIFT-1: the link shows once gift certificates are switched on.
+  const giftOn = await giftEnabled();
   return (
     <footer className="border-t border-tes-ink/10 bg-tes-ink text-tes-cream mt-16">
       <div className="container-content py-10">
@@ -73,6 +76,7 @@ export default function TesFooter() {
                 ["Shipping", "/shipping"],
                 ["Returns & refunds", "/returns"],
                 ["Privacy", "/privacy"],
+                ...(giftOn ? [["Gift certificates", "/gift-cards"]] : []),
               ].map(([label, href]) => (
                 <Link
                   key={href}

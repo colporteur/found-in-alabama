@@ -44,3 +44,6 @@ CREATE INDEX IF NOT EXISTS "gift_cards_send_idx" ON "gift_cards" USING btree ("s
 CREATE INDEX IF NOT EXISTS "gift_card_tx_card_idx" ON "gift_card_tx" USING btree ("card_id","at");--> statement-breakpoint
 CREATE INDEX IF NOT EXISTS "gift_card_tx_order_idx" ON "gift_card_tx" USING btree ("order_id");--> statement-breakpoint
 CREATE INDEX IF NOT EXISTS "gift_card_tx_hold_idx" ON "gift_card_tx" USING btree ("hold_expires_at") WHERE "kind" = 'hold';
+--> statement-breakpoint
+ALTER TABLE "tes_orders" ADD COLUMN IF NOT EXISTS "gift_paid" numeric(10, 2);--> statement-breakpoint
+ALTER TABLE "tes_orders" ADD COLUMN IF NOT EXISTS "gift_bought" numeric(10, 2);

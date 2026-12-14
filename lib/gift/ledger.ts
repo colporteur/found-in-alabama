@@ -48,7 +48,7 @@ export type GiftCard = {
   mailedAt: string | null;
 };
 
-function toCard(r: Row): GiftCard {
+export function toCard(r: Row): GiftCard {
   return {
     id: String(r.id),
     code: String(r.code),
