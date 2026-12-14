@@ -9,7 +9,7 @@ import { db } from "@/db";
 import { SITES } from "@/lib/sites";
 import { brandFor } from "@/lib/tes/ship-notice";
 import { centralDay } from "./core";
-import { bounceAdminMail, bounceBuyerMail, buyerMail, mailedMail, recipientMail, type GiftMail } from "./mail-core";
+import { bounceAdminMail, bounceBuyerMail, buyerMail, mailedMail, recipientMail, refundMail, type GiftMail } from "./mail-core";
 import type { GiftCard } from "./ledger";
 
 type Row = Record<string, unknown>;
@@ -103,4 +103,9 @@ export async function sendBounceAlerts(card: GiftCard, status: string): Promise<
   if (card.buyerEmail) await send(card.site, card.buyerEmail, bounceBuyerMail(card, card.buyerName));
   const admin = process.env.ADMIN_EMAIL;
   if (admin) await send(card.site, admin, bounceAdminMail(card, { name: card.buyerName, email: card.buyerEmail }, status));
+}
+
+/** Tells whoever spent the certificate that money went back onto it. */
+export async function sendRefundNotice(card: GiftCard, to: string, name: string | null, refundCents: number): Promise<boolean> {
+  return send(card.site, to, refundMail(card, refundCents, card.balanceCents, name));
 }

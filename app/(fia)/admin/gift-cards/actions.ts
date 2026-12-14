@@ -7,8 +7,8 @@ import { sql } from "drizzle-orm";
 import { auth } from "@/auth";
 import { db } from "@/db";
 import { cleanEmail } from "@/lib/gift/core";
-import { cardsForOrder, holdCard, markMailed, releaseCard, voidCard, type GiftCard } from "@/lib/gift/ledger";
-import { sendBuyerMail, sendMailedNotice, sendRecipientMail } from "@/lib/gift/mail";
+import { cardsForOrder, holdCard, markMailed, refundToCard, releaseCard, voidCard, type GiftCard } from "@/lib/gift/ledger";
+import { sendBuyerMail, sendMailedNotice, sendRecipientMail, sendRefundNotice } from "@/lib/gift/mail";
 import { saveGiftReview, setGiftEnabled } from "@/lib/gift/settings";
 import { parseCents } from "@/lib/gift/core";
 import { revalidateStorefront } from "@/lib/storefront-cache";
@@ -95,3 +95,18 @@ export async function voidAction(form: FormData): Promise<void> {
   revalidatePath("/admin/gift-cards");
 }
 
+
+/** Put money an order took from a certificate back onto it. The Stripe
+ *  side of a refund (whatever the card paid) is still done in Stripe. */
+export async function refundAction(form: FormData): Promise<void> {
+  await admin();
+  const cents = parseCents(String(form.get("amount") ?? ""));
+  if (!cents) return;
+  const r = await refundToCard(String(form.get("tx") ?? ""), cents, "order refunded");
+  if (r.ok && form.get("tell") === "on" && r.orderId) {
+    const res = (await db.execute(sql`SELECT email, shipping_name FROM tes_orders WHERE id = ${r.orderId}::uuid`)) as { rows?: Record<string, unknown>[] };
+    const o = res.rows?.[0];
+    if (o?.email) await sendRefundNotice(r.card, String(o.email), (o.shipping_name as string | null) ?? null, cents).catch((err) => console.error("[gift] refund notice failed", err));
+  }
+  revalidatePath("/admin/gift-cards");
+}

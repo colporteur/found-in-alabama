@@ -242,6 +242,71 @@ export async function giftPaidOnOrder(orderId: string): Promise<number> {
   return Number(r?.cents ?? 0);
 }
 
+// ─── refunds ────────────────────────────────────────────────────────────────
+
+export type RefundResult = { ok: true; card: GiftCard; orderId: string | null } | { ok: false; reason: "too_much" | "bad_amount" };
+
+/**
+ * Puts money an order took from a certificate back onto it (the order was
+ * refunded or partly refunded). txId is the redemption row. The amount is
+ * counted on that row, so the total put back can never pass what the order
+ * took, however many times this runs. Refused (too_much) when it would,
+ * and also when the certificate has been voided. Needs migration 0076.
+ */
+export async function refundToCard(txId: string, cents: number, note: string | null = null): Promise<RefundResult> {
+  if (!(Number.isInteger(cents) && cents > 0)) return { ok: false, reason: "bad_amount" };
+  const done = await rows(sql`
+    WITH r AS (
+      UPDATE gift_card_tx t SET refunded_cents = t.refunded_cents + ${cents}::int
+      FROM gift_cards g
+      WHERE t.id = ${txId}::uuid AND t.kind = 'redeem' AND g.id = t.card_id AND g.status IN ('active', 'held')
+        AND t.refunded_cents + ${cents}::int <= t.amount_cents
+      RETURNING t.card_id, t.order_id
+    ), c AS (
+      UPDATE gift_cards g SET balance_cents = g.balance_cents + ${cents}::int FROM r WHERE g.id = r.card_id RETURNING g.*
+    ), i AS (
+      INSERT INTO gift_card_tx (card_id, kind, amount_cents, order_id, note)
+      SELECT card_id, 'refund', ${cents}::int, order_id, ${note}::text FROM r
+    )
+    SELECT c.*, (SELECT order_id FROM r) AS refund_order_id FROM c`);
+  if (!done.length) return { ok: false, reason: "too_much" };
+  return { ok: true, card: toCard(done[0]), orderId: (done[0].refund_order_id as string | null) ?? null };
+}
+
+export type GiftRedemption = {
+  txId: string;
+  at: string | null;
+  amountCents: number;
+  refundedCents: number;
+  card: { id: string; code: string; status: GiftCard["status"]; balanceCents: number };
+  order: { id: string; source: string; email: string | null; name: string | null; total: number; giftPaid: number; paymentIntent: string | null } | null;
+};
+
+/** Recent orders that a certificate paid for (or part paid), newest first.
+ *  Empty before migration 0076. */
+export async function recentRedemptions(limit = 40): Promise<GiftRedemption[]> {
+  let found: Row[];
+  try {
+    found = await rows(sql`
+      SELECT t.id, t.at, t.amount_cents, t.refunded_cents, g.id AS card_id, g.code, g.status, g.balance_cents,
+             o.id AS order_id, o.source, o.email, o.shipping_name, o.total, o.gift_paid, o.stripe_payment_intent_id
+      FROM gift_card_tx t JOIN gift_cards g ON g.id = t.card_id LEFT JOIN tes_orders o ON o.id = t.order_id
+      WHERE t.kind = 'redeem' ORDER BY t.at DESC LIMIT ${limit}`);
+  } catch {
+    return [];
+  }
+  return found.map((r) => ({
+    txId: String(r.id),
+    at: iso(r.at),
+    amountCents: Number(r.amount_cents),
+    refundedCents: Number(r.refunded_cents),
+    card: { id: String(r.card_id), code: String(r.code), status: r.status as GiftCard["status"], balanceCents: Number(r.balance_cents) },
+    order: r.order_id
+      ? { id: String(r.order_id), source: String(r.source), email: (r.email as string | null) ?? null, name: (r.shipping_name as string | null) ?? null, total: Number(r.total), giftPaid: Number(r.gift_paid ?? 0), paymentIntent: (r.stripe_payment_intent_id as string | null) ?? null }
+      : null,
+  }));
+}
+
 // ─── admin ──────────────────────────────────────────────────────────────────
 
 /** Voids a certificate (chargeback, lost in the mail and reissued, fraud).

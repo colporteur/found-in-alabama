@@ -174,3 +174,17 @@ export function bounceAdminMail(c: GiftMailCard, buyer: { name: string | null; e
     html: `<p><strong>${esc(line)}</strong></p><p>${esc(next)}</p>`,
   };
 }
+
+/** To the person who spent a certificate, when money goes back onto it. */
+export function refundMail(c: Pick<GiftMailCard, "code" | "site" | "expiresAt">, refundCents: number, balanceCents: number, name: string | null): GiftMail {
+  const store = SITES[c.site];
+  const hello = name?.trim() ? `Hello ${name.trim()},` : "Hello,";
+  const lines = [
+    `We've put ${dollars(refundCents)} back on the gift certificate you used (${maskGiftCode(c.code)}).`,
+    `It now has ${dollars(balanceCents)} on it${c.expiresAt ? ` and is good through ${longDate(new Date(c.expiresAt))}` : ""}. Use the same code in your cart at ${host(store.url)} or either of our other shops.`,
+    "If you no longer have the code, reply to this email and we'll help.",
+  ];
+  const text = [hello, "", ...lines.flatMap((l) => [l, ""]), store.name].join("\n");
+  const html = `<div style="font-family:Georgia,serif;max-width:560px;margin:0 auto;color:#222"><p>${esc(hello)}</p>${lines.map((l) => `<p>${esc(l)}</p>`).join("")}<p style="font-size:13px">${esc(store.name)}</p></div>`;
+  return { subject: `${dollars(refundCents)} is back on your gift certificate`, text, html };
+}

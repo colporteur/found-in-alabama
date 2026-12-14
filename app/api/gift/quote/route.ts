@@ -8,6 +8,7 @@ import { PROMO_COOKIE } from "@/lib/shop/coupons";
 import { GIFT_SITES, type GiftSite } from "@/lib/gift/core";
 import { priceGiftCart, pricingForCart, type GiftCartBody } from "@/lib/gift/checkout";
 import { giftOpen } from "@/lib/gift/settings";
+import { visitorOf } from "@/lib/gift/limit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -22,7 +23,7 @@ export async function POST(req: NextRequest) {
   }
   const site = GIFT_SITES.find((s) => s === body.site) as GiftSite | undefined;
   if (!site) return NextResponse.json({ ok: false, error: "Unknown store." }, { status: 400 });
-  const priced = await priceGiftCart(site, body, req.cookies.get(PROMO_COOKIE)?.value);
+  const priced = await priceGiftCart(site, body, req.cookies.get(PROMO_COOKIE)?.value, visitorOf(req.headers));
   if (!priced.ok) {
     const { status, ...rest } = priced;
     return NextResponse.json(rest, { status });

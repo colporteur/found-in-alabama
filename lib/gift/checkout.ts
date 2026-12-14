@@ -39,6 +39,7 @@ import {
 } from "./ledger";
 import { sendBuyerMail, sendRecipientMail } from "./mail";
 import { giftReview } from "./settings";
+import { TOO_MANY, noteBadCode, tooManyBadCodes, visitorOf } from "./limit";
 
 type Row = Record<string, unknown>;
 async function rows(q: ReturnType<typeof sql>): Promise<Row[]> {
@@ -142,15 +143,21 @@ const WHY: Record<string, string> = {
 };
 
 /** What kind of code is this, and is it good? For the cart's code box. */
-export async function identifyCode(raw: unknown): Promise<
+export async function identifyCode(
+  raw: unknown,
+  /** Who is asking (lib/gift/limit visitorOf), for the wrong-code limit. */
+  visitor: string | null = null
+): Promise<
   | { ok: true; kind: "gift"; code: string; masked: string; balanceCents: number }
   | { ok: true; kind: "coupon"; code: string; percent: number }
-  | { ok: false; error: string }
+  | { ok: false; error: string; limited?: boolean }
 > {
   const typed = typeof raw === "string" ? raw : "";
+  if (await tooManyBadCodes(visitor)) return { ok: false, error: TOO_MANY, limited: true };
   const gift = cleanGiftCode(typed);
   if (gift) {
     const found = await lookupGiftCode(gift);
+    if (!found.ok && found.reason === "unknown") await noteBadCode(visitor);
     if (!found.ok) return { ok: false, error: `That code ${WHY[found.reason]}` };
     return { ok: true, kind: "gift", code: gift, masked: maskGiftCode(gift), balanceCents: found.card.balanceCents };
   }
@@ -159,6 +166,7 @@ export async function identifyCode(raw: unknown): Promise<
     if (!c) return { ok: false, error: "That coupon code has been used or has expired." };
     return { ok: true, kind: "coupon", code: c.code, percent: c.percent };
   }
+  await noteBadCode(visitor);
   return { ok: false, error: "That doesn't look like one of our codes. Gift certificate codes start with GIFT." };
 }
 
@@ -171,7 +179,7 @@ export type GiftPricing =
 /** Everything checkout will charge, rebuilt from the database. Nothing the
  *  browser says about money is used. cookieCode is a coupon code carried
  *  in from an invoice QR; unlike a typed one, a bad one is just ignored. */
-export async function priceGiftCart(site: GiftSite, body: GiftCartBody, cookieCode: string | null | undefined): Promise<GiftPricing> {
+export async function priceGiftCart(site: GiftSite, body: GiftCartBody, cookieCode: string | null | undefined, visitor: string | null = null): Promise<GiftPricing> {
   const rawGifts = Array.isArray(body.gifts) ? body.gifts : [];
   if (rawGifts.length > MAX_GIFTS_PER_ORDER) return { ok: false, status: 400, error: `Up to ${MAX_GIFTS_PER_ORDER} gift certificates per order.` };
   const purchases: GiftPurchase[] = [];
@@ -196,9 +204,11 @@ export async function priceGiftCart(site: GiftSite, body: GiftCartBody, cookieCo
     return { ok: false, status: 409, error: "One of the gift certificate codes isn't right. Remove it and enter it again.", badGiftCodes: typedCodes.filter((c) => !cleanGiftCode(typeof c === "string" ? c : null)).map(String) };
   }
   if (codes.length > MAX_CODES_PER_ORDER) return { ok: false, status: 400, error: `Up to ${MAX_CODES_PER_ORDER} gift certificates can pay for one order.` };
+  if (codes.length && (await tooManyBadCodes(visitor))) return { ok: false, status: 429, error: TOO_MANY, badGiftCodes: codes };
   const cards: GiftCard[] = [];
   for (const code of codes) {
     const found = await lookupGiftCode(code);
+    if (!found.ok && found.reason === "unknown") await noteBadCode(visitor);
     if (!found.ok) return { ok: false, status: 409, error: `Gift certificate ${maskGiftCode(code)} ${WHY[found.reason]}`, badGiftCodes: [code] };
     cards.push(found.card);
   }
@@ -249,7 +259,7 @@ export async function giftCheckout(req: NextRequest, site: GiftSite, body: GiftC
   const secretKey = process.env.STRIPE_SECRET_KEY;
   if (!secretKey) return NextResponse.json({ error: "Checkout is not configured yet." }, { status: 503 });
 
-  const priced = await priceGiftCart(site, body, req.cookies.get(PROMO_COOKIE)?.value);
+  const priced = await priceGiftCart(site, body, req.cookies.get(PROMO_COOKIE)?.value, visitorOf(req.headers));
   if (!priced.ok) {
     const { status, ok: _ok, ...rest } = priced;
     return NextResponse.json(rest, { status });

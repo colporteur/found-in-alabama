@@ -5,6 +5,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { identifyCode } from "@/lib/gift/checkout";
 import { giftOpen } from "@/lib/gift/settings";
+import { visitorOf } from "@/lib/gift/limit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -17,6 +18,6 @@ export async function POST(req: NextRequest) {
   } catch {
     return NextResponse.json({ ok: false, error: "Invalid request." }, { status: 400 });
   }
-  const r = await identifyCode(code);
-  return NextResponse.json(r, { status: r.ok ? 200 : 409 });
+  const r = await identifyCode(code, visitorOf(req.headers));
+  return NextResponse.json(r, { status: r.ok ? 200 : "limited" in r && r.limited ? 429 : 409 });
 }
