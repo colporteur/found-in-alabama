@@ -19,6 +19,7 @@ import { ebayListings, ebayStoreCategories, items } from "@/db/schema";
 import { getOnSaleLookup, type SaleBadge } from "@/lib/ebay/active-sales";
 import { ebayItemIdFromUrl } from "@/lib/ebay/store-url";
 import { itemShipClass, type ShipClass } from "@/lib/tes/shipping";
+import { siteSets, type SiteKey } from "@/lib/sites";
 
 /** Other marketplaces we cross-link to (eBay is the card's main link). */
 export const OTHER_MARKETPLACES: { key: string; label: string }[] = [
@@ -535,16 +536,48 @@ export async function getCategoryItems(
 const RELIST_GRACE_DAYS = 3;
 
 /**
- * The newest listings across the whole store, newest first — the
- * /shop/new-arrivals page and the home-page shelf. Not a category: it
- * ignores store categories altogether. Relisted older stock is left out
- * unless includeRelists is set.
+ * The newest listings, newest first — each store's /shop/new-arrivals
+ * page and home-page row. Not a category. Relisted older stock is left
+ * out unless includeRelists is set.
+ *
+ * `site` limits it to what that store shows (lib/sites placeItem):
+ *   fia (default) — everything
+ *   tes — items in a TES category
+ *   rnr — items in an R&R category (not a link-only one), plus any item
+ *         flagged religious in the registry
  */
 export async function getNewArrivals(
   limit = NEW_ARRIVALS_LIMIT,
-  opts: { includeRelists?: boolean } = {}
+  opts: { includeRelists?: boolean; site?: SiteKey } = {}
 ): Promise<StorefrontItem[]> {
   const conds = [inStock(), isNotNull(ebayListings.startTime)];
+  const site = opts.site ?? "fia";
+  if (site !== "fia") {
+    const cats = await db.select().from(ebayStoreCategories);
+    const sets = siteSets(
+      cats.map((c) => ({
+        categoryId: c.categoryId,
+        parentCategoryId: c.parentCategoryId,
+        isEphemeralState: c.isEphemeralState,
+        isRevelryReverence: c.isRevelryReverence,
+        rnrLinkOut: c.rnrLinkOut,
+        homeSite: c.homeSite,
+      }))
+    );
+    const ids = [...(site === "tes" ? sets.tes : sets.rnr)];
+    const inCats =
+      ids.length > 0
+        ? or(inArray(ebayListings.storeCategory1Id, ids), inArray(ebayListings.storeCategory2Id, ids))
+        : sql`false`;
+    conds.push(
+      site === "rnr"
+        ? sql`(${inCats} OR EXISTS (
+            SELECT 1 FROM registry_items rr
+            WHERE rr.primary_ebay_item_id = ${ebayListings.itemId} AND rr.is_religious IS TRUE
+          ))`
+        : inCats!
+    );
+  }
   if (!opts.includeRelists) {
     // The title is normalized the way registry titles are (lib/sales/parse
     // normalizeTitle), near enough: entity-decoded "&", single spaces, lower.

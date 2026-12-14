@@ -4,7 +4,8 @@
 
 import type { Metadata } from "next";
 import Link from "next/link";
-import { getStorefrontCategoryTree } from "@/lib/ebay/storefront";
+import { getNewArrivals, getStorefrontCategoryTree } from "@/lib/ebay/storefront";
+import TesItemCard from "@/components/tes/TesItemCard";
 import { getTesDiscountPercent } from "@/lib/tes/discount";
 import { tesPrefix } from "@/lib/tes/host";
 import { CategoryGrid } from "@/components/tes/TesCategoryCards";
@@ -27,10 +28,16 @@ export const metadata: Metadata = {
 
 export default async function TesHomePage() {
   const prefix = tesPrefix();
-  const [groups, discountPct] = await Promise.all([
+  const [groups, discountPct, newest] = await Promise.all([
     getStorefrontCategoryTree({ segment: "tes" }),
     getTesDiscountPercent(),
+    // A few spare, so the row can prefer pieces that have a photo.
+    getNewArrivals(12, { site: "tes" }),
   ]);
+  const newArrivals = newest
+    .filter((i) => i.imageUrl)
+    .concat(newest.filter((i) => !i.imageUrl))
+    .slice(0, 4);
   const states = groups.filter((g) => g.isState);
   const types = groups.filter((g) => !g.isState);
   const totalItems = groups.reduce(
@@ -75,6 +82,27 @@ export default async function TesHomePage() {
           />
         </div>
       </section>
+
+      {/* New Arrivals — the newest TES listings (Dec 2026). One row under
+          the hero; the full list is /shop/new-arrivals. */}
+      {newArrivals.length > 0 && (
+        <section className="container-content pt-12">
+          <div className="flex items-baseline justify-between gap-3 mb-6">
+            <h2 className="font-typewriter text-2xl md:text-3xl">New arrivals</h2>
+            <Link
+              href={`${prefix}/shop/new-arrivals`}
+              className="text-sm text-tes-ink/60 hover:text-tes-ink underline underline-offset-4 decoration-tes-kraft"
+            >
+              All new arrivals →
+            </Link>
+          </div>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            {newArrivals.map((item) => (
+              <TesItemCard key={item.itemId} item={item} flatDiscountPercent={discountPct} />
+            ))}
+          </div>
+        </section>
+      )}
 
       {groups.length === 0 ? (
         <section className="container-content py-12">

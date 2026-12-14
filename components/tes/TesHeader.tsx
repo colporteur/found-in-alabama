@@ -29,6 +29,12 @@ export default function TesHeader() {
         <SearchBox site="tes" placeholder="Search the collection…" className="order-last sm:order-none w-full sm:w-64" />
         <nav className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
           <Link
+            href={`${prefix}/shop/new-arrivals`}
+            className="hover:underline underline-offset-4 decoration-tes-kraft decoration-2"
+          >
+            New arrivals
+          </Link>
+          <Link
             href={`${prefix}/states`}
             className="hover:underline underline-offset-4 decoration-tes-kraft decoration-2"
           >
