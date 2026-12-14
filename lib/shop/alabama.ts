@@ -44,6 +44,23 @@ export function isAlabamaAddress(addr: string[] | string | null | undefined): bo
   return false;
 }
 
+// Georgia ZIP codes are 300xx–319xx and 398xx–399xx.
+const GA_ZIP = /^(3[01]\d|39[89])\d{2}$/;
+const GA_STATE_ZIP = /(?:^|[\s,])(GA|GEORGIA)\.?\s+(\d{5})(?:-\d{4})?\b/i;
+
+/** Pure: is this address in Georgia? Stricter than the Alabama check: the
+ *  state (GA / Georgia) and a Georgia ZIP must both be written, which also
+ *  keeps the country Georgia out. Used for the Revelry & Reverence "We
+ *  buy" line, which goes to Alabama and Georgia buyers only. */
+export function isGeorgiaAddress(addr: string[] | string | null | undefined): boolean {
+  const lines = (Array.isArray(addr) ? addr : [addr ?? ""]).map((l) => String(l ?? "").trim()).filter(Boolean);
+  for (const raw of lines) {
+    const m = raw.replace(/\s+/g, " ").match(GA_STATE_ZIP);
+    if (m) return GA_ZIP.test(m[2]);
+  }
+  return false;
+}
+
 /** The ship_orders ids (of those given) whose package goes to Alabama. */
 export async function alabamaOrderIds(shipIds: string[]): Promise<Set<string>> {
   const out = new Set<string>();

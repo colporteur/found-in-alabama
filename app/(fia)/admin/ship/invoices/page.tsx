@@ -17,7 +17,7 @@
 
 import { loadShipOrders } from "@/lib/fulfillment/queue";
 import { addressLabels } from "@/lib/labels/address";
-import { isAlabamaAddress } from "@/lib/shop/alabama";
+import { isAlabamaAddress, isGeorgiaAddress } from "@/lib/shop/alabama";
 import { pickOrder } from "@/lib/fulfillment/sku";
 import { codesForOrders, couponSettings } from "@/lib/shop/coupons";
 import { choosePitch, SITE_DOMAIN, type PitchSite } from "@/lib/shop/invoice-pitch";
@@ -58,10 +58,13 @@ export default async function InvoicesPage({ searchParams }: { searchParams: { i
   // whether it's in Alabama (COUPON-3).
   const shipTo = new Map<string, string>();
   const alabama = new Set<string>();
+  // Georgia too: the Revelry & Reverence "We buy" line goes to both states.
+  const georgia = new Set<string>();
   for (const a of await addressLabels([], orders.map((o) => o.id)).catch(() => [])) {
     if (a.lines.length < 2) continue;
     shipTo.set(a.key.slice(2), a.lines.join(", "));
     if (isAlabamaAddress(a.lines)) alabama.add(a.key.slice(2));
+    else if (isGeorgiaAddress(a.lines)) georgia.add(a.key.slice(2));
   }
   // COUPON-1: each package's code for a next order on either site (made the
   // first time its invoice is shown; reprints show the same one).
@@ -79,7 +82,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: { i
     const pitch = picked.get(id);
     const site =
       ctx && buying
-        ? pickWeBuy(lineCats.get(id) ?? [], ctx.tesSet, alabamaCats, pitch && { site: pitch.site, cat: pitch.cat, alabamaAddress: alabama.has(id) })
+        ? pickWeBuy(lineCats.get(id) ?? [], ctx.tesSet, alabamaCats, pitch && { site: pitch.site, cat: pitch.cat, alabamaAddress: alabama.has(id), nearAddress: alabama.has(id) || georgia.has(id) })
         : null;
     return site && buying?.[site].on ? { text: WE_BUY[site].text, url: WE_BUY[site].url } : null;
   };
