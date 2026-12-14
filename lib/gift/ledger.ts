@@ -46,6 +46,11 @@ export type GiftCard = {
   recipientSentAt: string | null;
   buyerSentAt: string | null;
   mailedAt: string | null;
+  /** Why it is held or was voided. */
+  note: string | null;
+  /** How the code's email fared (migration 0075): delivered, bounced, … */
+  deliveryStatus: string | null;
+  bouncedAt: string | null;
 };
 
 export function toCard(r: Row): GiftCard {
@@ -71,6 +76,9 @@ export function toCard(r: Row): GiftCard {
     recipientSentAt: iso(r.recipient_sent_at),
     buyerSentAt: iso(r.buyer_sent_at),
     mailedAt: iso(r.mailed_at),
+    note: (r.note as string | null) ?? null,
+    deliveryStatus: (r.delivery_status as string | null) ?? null,
+    bouncedAt: iso(r.bounced_at),
   };
 }
 
@@ -102,7 +110,14 @@ export async function createPendingCard(p: GiftPurchase, orderId: string): Promi
 /** The order was paid: every pending certificate it bought becomes real
  *  money. Safe to call twice (a Stripe webhook can repeat): only pending
  *  rows change. Expiry runs from the send date when one was chosen. */
-export async function activateCardsForOrder(orderId: string, buyer: { name: string | null; email: string | null }, now: Date = new Date()): Promise<GiftCard[]> {
+export async function activateCardsForOrder(
+  orderId: string,
+  buyer: { name: string | null; email: string | null },
+  now: Date = new Date(),
+  /** A reason puts the certificates on hold for Todd to look at: the money
+   *  is on them, but they cannot be spent and nothing is emailed yet. */
+  holdReason: string | null = null
+): Promise<GiftCard[]> {
   const pending = await rows(sql`SELECT id, send_on FROM gift_cards WHERE source_order_id = ${orderId}::uuid AND status = 'pending'`);
   const out: GiftCard[] = [];
   for (const p of pending) {
@@ -110,7 +125,8 @@ export async function activateCardsForOrder(orderId: string, buyer: { name: stri
     const from = day ? new Date(Math.max(now.getTime(), Date.parse(`${day}T12:00:00Z`))) : now;
     const done = await rows(sql`
       WITH c AS (
-        UPDATE gift_cards SET status = 'active', balance_cents = amount_cents, issued_at = ${now.toISOString()}::timestamptz,
+        UPDATE gift_cards SET status = ${holdReason ? "held" : "active"}, note = ${holdReason}, balance_cents = amount_cents,
+               issued_at = ${now.toISOString()}::timestamptz,
                expires_at = ${giftExpiry(from).toISOString()}::timestamptz, buyer_name = ${buyer.name}, buyer_email = ${buyer.email}
         WHERE id = ${String(p.id)}::uuid AND status = 'pending' RETURNING *
       ), t AS (
@@ -236,6 +252,37 @@ export async function voidCard(cardId: string, note: string): Promise<boolean> {
     c AS (UPDATE gift_cards g SET status = 'void', balance_cents = 0, note = ${note} FROM old WHERE g.id = old.id RETURNING g.id)
     INSERT INTO gift_card_tx (card_id, kind, amount_cents, note) SELECT old.id, 'void', old.balance_cents, ${note}::text FROM old, c RETURNING id`);
   return done.length > 0;
+}
+
+/** Puts a certificate on hold: it keeps its money but cannot be spent, and
+ *  its email (if it has not gone) waits. */
+export async function holdCard(cardId: string, note: string): Promise<boolean> {
+  const done = await rows(sql`UPDATE gift_cards SET status = 'held', note = ${note} WHERE id = ${cardId}::uuid AND status = 'active' RETURNING id`);
+  return done.length > 0;
+}
+
+/** Takes a certificate off hold. The caller sends any email that waited. */
+export async function releaseCard(cardId: string): Promise<GiftCard | null> {
+  const done = await rows(sql`UPDATE gift_cards SET status = 'active', note = NULL WHERE id = ${cardId}::uuid AND status = 'held' RETURNING *`);
+  return done.length ? toCard(done[0]) : null;
+}
+
+/** A printed certificate went in the mail. Null when it already had, or
+ *  is not a mailed one. */
+export async function markMailed(cardId: string): Promise<GiftCard | null> {
+  const done = await rows(sql`UPDATE gift_cards SET mailed_at = now() WHERE id = ${cardId}::uuid AND delivery = 'mail' AND status = 'active' AND mailed_at IS NULL RETURNING *`);
+  return done.length ? toCard(done[0]) : null;
+}
+
+/** Printed certificates waiting to be mailed, oldest first. */
+export async function cardsToMail(): Promise<GiftCard[]> {
+  return (await rows(sql`SELECT * FROM gift_cards WHERE status = 'active' AND delivery = 'mail' AND mailed_at IS NULL ORDER BY issued_at`)).map(toCard);
+}
+
+export async function cardsByIds(ids: string[]): Promise<GiftCard[]> {
+  const ok = ids.filter((i) => /^[0-9a-f-]{36}$/i.test(i)).slice(0, 60);
+  if (!ok.length) return [];
+  return (await rows(sql`SELECT * FROM gift_cards WHERE id IN (${sql.join(ok.map((i) => sql`${i}::uuid`), sql`, `)}) AND status <> 'pending' ORDER BY issued_at`)).map(toCard);
 }
 
 /** Money owed to certificate holders right now, holds included. */

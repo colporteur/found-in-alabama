@@ -62,3 +62,32 @@ test("the fine print names the store it was bought on first", () => {
   assert.ok(s.startsWith("Good for merchandise and shipping at revelryandreverence.com, and also at our other shops: Found in Alabama (foundinalabama.com) and The Ephemeral State (theephemeralstate.com)."));
   assert.ok(s.includes("No fees, ever."));
 });
+
+import { bounceAdminMail, bounceBuyerMail, mailedMail } from "./mail-core";
+import { deliveryVerdict } from "./due";
+import { parseGiftReview } from "./settings";
+
+test("mailed and bounce notes keep the code hidden from the buyer", () => {
+  const mailed = mailedMail({ ...card, delivery: "mail", recipientEmail: null, mailTo: { name: "Pat Example", line1: "12 Sample St", line2: null, city: "Ashland", state: "AL", zip: "36251" } }, "Lee Sample");
+  assert.equal(mailed.subject, "Your gift certificate for Pat Example is in the mail");
+  assert.ok(mailed.text.includes("addressed to 12 Sample St, Ashland, AL, 36251"));
+  const bounce = bounceBuyerMail(card, "Lee Sample");
+  assert.equal(bounce.subject, "We couldn't deliver your gift certificate to Pat Example");
+  assert.ok(bounce.text.includes("pat@example.org") && bounce.text.includes("has not been used"));
+  for (const m of [mailed, bounce]) for (const body of [m.text, m.html]) assert.ok(!body.includes("7K3Q") && !body.includes("X9BM"));
+  const admin = bounceAdminMail(card, { name: "Lee Sample", email: "lee@example.com" }, "bounced");
+  assert.equal(admin.subject, "TES gift certificate email BOUNCED — pat@example.org");
+  assert.ok(admin.text.includes("lee@example.com"));
+});
+
+test("what Resend's last event means", () => {
+  for (const e of ["bounced", "failed", "suppressed", "Bounced"]) assert.equal(deliveryVerdict(e), "dead");
+  for (const e of ["delivered", "opened", "clicked", "complained"]) assert.equal(deliveryVerdict(e), "arrived");
+  for (const e of ["sent", "queued", "delivery_delayed", "", null, undefined]) assert.equal(deliveryVerdict(e), "waiting");
+});
+
+test("review rules", () => {
+  assert.deepEqual(parseGiftReview(null), { holdRisk: true, holdAtCents: null });
+  assert.deepEqual(parseGiftReview({ holdRisk: false, holdAtCents: 10000, enabled: true }), { holdRisk: false, holdAtCents: 10000 });
+  assert.deepEqual(parseGiftReview({ holdAtCents: -5 }), { holdRisk: true, holdAtCents: null });
+});

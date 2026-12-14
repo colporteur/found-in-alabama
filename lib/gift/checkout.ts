@@ -38,6 +38,7 @@ import {
   type GiftCard,
 } from "./ledger";
 import { sendBuyerMail, sendRecipientMail } from "./mail";
+import { giftReview } from "./settings";
 
 type Row = Record<string, unknown>;
 async function rows(q: ReturnType<typeof sql>): Promise<Row[]> {
@@ -449,12 +450,36 @@ export async function giftOnPaid(stripe: Stripe, session: Stripe.Checkout.Sessio
       WHERE id = ${orderId}::uuid AND NOT EXISTS (SELECT 1 FROM tes_order_items i WHERE i.order_id = tes_orders.id)`)
   );
 
+  let hold: string | null = null;
+  await step("review", async () => {
+    hold = await reviewReason(stripe, session, orderId);
+  });
   let cards: GiftCard[] = [];
   await step("activate", async () => {
-    cards = await activateCardsForOrder(orderId, { name: session.customer_details?.name ?? null, email: session.customer_details?.email ?? null });
+    cards = await activateCardsForOrder(orderId, { name: session.customer_details?.name ?? null, email: session.customer_details?.email ?? null }, new Date(), hold);
   });
+  // (Held certificates are skipped by both sends; they go out on release.)
   for (const c of cards) await step("recipient email", () => sendRecipientMail(c));
   if (cards.length) await step("buyer email", () => sendBuyerMail(cards));
+}
+
+/** Should the certificates this order bought wait for Todd? Returns the
+ *  reason, or null to send them straight away. Rules from /admin/gift-cards. */
+async function reviewReason(stripe: Stripe, session: Stripe.Checkout.Session, orderId: string): Promise<string | null> {
+  const [p] = await rows(sql`SELECT COALESCE(max(amount_cents), 0)::int AS top, count(*)::int AS n FROM gift_cards WHERE source_order_id = ${orderId}::uuid AND status = 'pending'`);
+  if (!Number(p?.n ?? 0)) return null;
+  const rules = await giftReview();
+  if (rules.holdAtCents != null && Number(p.top) >= rules.holdAtCents) return `${dollars(Number(p.top))} is at or over your review amount of ${dollars(rules.holdAtCents)}`;
+  if (rules.holdRisk) {
+    const pi = typeof session.payment_intent === "string" ? session.payment_intent : session.payment_intent?.id;
+    if (pi) {
+      const intent = await stripe.paymentIntents.retrieve(pi, { expand: ["latest_charge"] });
+      const charge = intent.latest_charge && typeof intent.latest_charge === "object" ? intent.latest_charge : null;
+      const risk = charge?.outcome?.risk_level;
+      if (risk === "elevated" || risk === "highest") return `Stripe rated this payment's risk as ${risk}`;
+    }
+  }
+  return null;
 }
 
 /** gift_paid and gift_bought for an order, in dollars (0 when none, or

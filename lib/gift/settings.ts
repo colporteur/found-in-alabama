@@ -34,10 +34,60 @@ export async function giftEnabled(): Promise<boolean> {
 }
 
 export async function setGiftEnabled(on: boolean): Promise<void> {
+  await merge({ enabled: on });
+}
+
+/** Keeps whatever else is stored under the key. */
+async function merge(patch: Record<string, unknown>): Promise<void> {
   await db.execute(sql`
-    INSERT INTO app_settings (key, value, updated_at) VALUES ('gift_cards', ${JSON.stringify({ enabled: on })}::jsonb, now())
-    ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`);
+    INSERT INTO app_settings (key, value, updated_at) VALUES ('gift_cards', ${JSON.stringify(patch)}::jsonb, now())
+    ON CONFLICT (key) DO UPDATE SET value = app_settings.value || EXCLUDED.value, updated_at = now()`);
   memo = null;
+}
+
+/** When a purchase waits for Todd before its certificate is emailed. */
+export type GiftReview = {
+  /** Hold when Stripe rates the payment's risk above normal. */
+  holdRisk: boolean;
+  /** Hold certificates of this amount or more; null = no amount rule. */
+  holdAtCents: number | null;
+};
+export const DEFAULT_GIFT_REVIEW: GiftReview = { holdRisk: true, holdAtCents: null };
+
+/** Pure: clean review rules from storage or the form. */
+export function parseGiftReview(raw: unknown): GiftReview {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const at = Number(r.holdAtCents);
+  return { holdRisk: r.holdRisk !== false, holdAtCents: Number.isInteger(at) && at > 0 ? at : null };
+}
+
+export async function giftReview(): Promise<GiftReview> {
+  try {
+    const [r] = await rows(sql`SELECT value FROM app_settings WHERE key = 'gift_cards'`);
+    return parseGiftReview(r?.value ?? null);
+  } catch {
+    return DEFAULT_GIFT_REVIEW;
+  }
+}
+
+export async function saveGiftReview(raw: unknown): Promise<void> {
+  const r = parseGiftReview(raw);
+  await merge({ holdRisk: r.holdRisk, holdAtCents: r.holdAtCents });
+}
+
+/** A note the cron leaves when it cannot read delivery results from
+ *  Resend (the key on Vercel can send but not read). */
+export async function deliveryCheckProblem(): Promise<string | null> {
+  try {
+    const [r] = await rows(sql`SELECT value FROM app_settings WHERE key = 'gift_cards'`);
+    const v = (r?.value ?? {}) as { deliveryProblem?: unknown };
+    return typeof v.deliveryProblem === "string" && v.deliveryProblem ? v.deliveryProblem : null;
+  } catch {
+    return null;
+  }
+}
+export async function setDeliveryCheckProblem(problem: string | null): Promise<void> {
+  await merge({ deliveryProblem: problem });
 }
 
 /** May this request use gift certificates? Everyone once switched on;

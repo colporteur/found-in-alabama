@@ -2,6 +2,7 @@
 // since the start date, one row per package, from pick → packed → shipped.
 // Replaces the Nifty Pick List's "Include up to here"; Nifty is not read.
 
+import GiftToMail from "@/app/(fia)/admin/gift-cards/ToMail";
 import Link from "next/link";
 import {
   SHIP_TABS,
@@ -112,6 +113,8 @@ export default async function ShipPage({ searchParams }: { searchParams: { tab?:
           <SyncButton />
         </div>
       </div>
+
+      <GiftToMail />
 
       {!ebayAccess && (
         <div className="mb-6 rounded border border-amber-300 bg-amber-50 p-4 text-sm">
