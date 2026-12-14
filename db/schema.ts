@@ -2419,6 +2419,8 @@ export const giftCardTx = pgTable(
     /** tes_orders.id the hold / redemption / refund belongs to. */
     orderId: uuid("order_id"),
     holdExpiresAt: timestamp("hold_expires_at"),
+    /** On a redeem row (migration 0076): how much of it has been put back. */
+    refundedCents: integer("refunded_cents").default(0).notNull(),
     note: text("note"),
     at: timestamp("at").defaultNow().notNull(),
   },
@@ -2426,4 +2428,16 @@ export const giftCardTx = pgTable(
     cardIdx: index("gift_card_tx_card_idx").on(t.cardId, t.at),
     orderIdx: index("gift_card_tx_order_idx").on(t.orderId),
   })
+);
+
+/** GIFT-1 (migration 0076): wrong gift certificate codes typed, by visitor
+ *  (a hash of the address), so guessing can be slowed. lib/gift/limit.ts. */
+export const giftCodeTries = pgTable(
+  "gift_code_tries",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ipHash: text("ip_hash").notNull(),
+    at: timestamp("at").defaultNow().notNull(),
+  },
+  (t) => ({ ipIdx: index("gift_code_tries_ip_idx").on(t.ipHash, t.at) })
 );

@@ -10,6 +10,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { giftReady, releaseExpiredHolds } from "@/lib/gift/ledger";
+import { forgetOldTries } from "@/lib/gift/limit";
 import { checkGiftDeliveries, sendDueGiftMail } from "@/lib/gift/due";
 import { deliveryCheckProblem, setDeliveryCheckProblem } from "@/lib/gift/settings";
 
@@ -29,6 +30,7 @@ export async function GET(req: NextRequest) {
   if (!(await authorized(req))) return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
   if (!(await giftReady().catch(() => false))) return NextResponse.json({ ok: true, ready: false });
   await releaseExpiredHolds();
+  await forgetOldTries();
   const sent = await sendDueGiftMail();
   // Bounce alerts: ask Resend what became of recent emails.
   const delivery = await checkGiftDeliveries().catch((err) => (console.error("[gift cron] delivery check failed", err), { checked: 0, bounced: 0, blocked: false }));

@@ -5,10 +5,10 @@
 
 import { adminCards, adminTotals } from "@/lib/gift/admin";
 import { dollars, longDate, showGiftCode } from "@/lib/gift/core";
-import { giftReady } from "@/lib/gift/ledger";
+import { giftReady, recentRedemptions } from "@/lib/gift/ledger";
 import { deliveryCheckProblem, giftEnabled, giftReview } from "@/lib/gift/settings";
 import { SITES } from "@/lib/sites";
-import { holdAction, markMailedAction, releaseAction, resendAction, saveReviewAction, setEnabledAction, voidAction } from "./actions";
+import { holdAction, markMailedAction, refundAction, releaseAction, resendAction, saveReviewAction, setEnabledAction, voidAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -28,6 +28,7 @@ export default async function GiftCardsAdminPage() {
   }
   const [on, totals, cards, review, deliveryProblem] = await Promise.all([giftEnabled(), adminTotals(), adminCards({ limit: 200 }), giftReview(), deliveryCheckProblem()]);
   const held = cards.filter((c) => c.status === "held").length;
+  const spent = await recentRedemptions(40);
   return (
     <section className="container-content py-12">
       <h1 className="font-marker text-4xl md:text-5xl mb-2">Gift certificates</h1>
@@ -98,6 +99,64 @@ export default async function GiftCardsAdminPage() {
         <Stat label="To print and mail" value={String(totals.toMail)} />
       </div>
 
+      {spent.length > 0 && (
+        <div className="mb-10">
+          <h2 className="font-semibold mb-1">Orders paid with a gift certificate</h2>
+          <p className="text-sm text-brand-ink/60 mb-3 max-w-3xl">
+            When you refund one of these, put the certificate&rsquo;s share back on the certificate here. Whatever the
+            buyer&rsquo;s card paid is refunded in Stripe as usual.
+          </p>
+          <ul className="space-y-2">
+            {spent.map((r) => {
+              const left = r.amountCents - r.refundedCents;
+              const cardPaid = r.order ? Math.round(r.order.total * 100) - Math.round(r.order.giftPaid * 100) : 0;
+              const usable = r.card.status === "active" || r.card.status === "held";
+              return (
+                <li key={r.txId} className="bg-white rounded-lg ring-1 ring-brand-ink/10 p-3 text-sm flex flex-wrap items-end gap-x-6 gap-y-2">
+                  <span className="flex-1 min-w-[18rem]">
+                    {day(r.at)} · {r.order ? (SITES[r.order.source as "fia" | "tes" | "rnr"]?.short ?? r.order.source) : "?"} · {r.order?.name ?? "?"} &lt;{r.order?.email ?? "?"}&gt;
+                    <span className="block">
+                      <span className="font-mono">{showGiftCode(r.card.code)}</span> paid <strong>{dollars(r.amountCents)}</strong>
+                      {r.order && <> of a {dollars(Math.round(r.order.total * 100))} order</>}
+                      {r.refundedCents > 0 && <span className="text-green-700"> · {dollars(r.refundedCents)} already put back</span>}
+                    </span>
+                    {cardPaid > 0 && (
+                      <span className="block text-brand-ink/60">
+                        The card paid {dollars(cardPaid)}
+                        {r.order?.paymentIntent && (
+                          <>
+                            {" · "}
+                            <a href={`https://dashboard.stripe.com/payments/${r.order.paymentIntent}`} target="_blank" rel="noopener noreferrer" className="underline">
+                              refund that part in Stripe
+                            </a>
+                          </>
+                        )}
+                      </span>
+                    )}
+                  </span>
+                  {left > 0 && usable ? (
+                    <form action={refundAction} className="flex flex-wrap gap-3 items-end">
+                      <input type="hidden" name="tx" value={r.txId} />
+                      <label className="text-xs">
+                        Put back $
+                        <input name="amount" inputMode="decimal" defaultValue={(left / 100).toFixed(2)} className="block border border-brand-ink/25 rounded px-2 py-1 mt-1 w-24" />
+                      </label>
+                      <label className="text-xs flex items-center gap-1 pb-1.5">
+                        <input type="checkbox" name="tell" defaultChecked /> email the buyer
+                      </label>
+                      <button className="px-3 py-1.5 rounded border border-brand-ink/30 text-xs">Put back on certificate</button>
+                    </form>
+                  ) : (
+                    <span className="text-xs text-brand-ink/50">{left <= 0 ? "All of it has been put back" : `The certificate is ${r.card.status}, so nothing can go back on it`}</span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+
+      <h2 className="font-semibold mb-2">Certificates</h2>
       {cards.length === 0 ? (
         <p className="text-sm text-brand-ink/60">None sold yet.</p>
       ) : (

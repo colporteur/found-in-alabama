@@ -91,3 +91,13 @@ test("review rules", () => {
   assert.deepEqual(parseGiftReview({ holdRisk: false, holdAtCents: 10000, enabled: true }), { holdRisk: false, holdAtCents: 10000 });
   assert.deepEqual(parseGiftReview({ holdAtCents: -5 }), { holdRisk: true, holdAtCents: null });
 });
+
+import { refundMail } from "./mail-core";
+test("the refund note gives the new balance, not the code", () => {
+  const m = refundMail(card, 1250, 3750, "Pat Example");
+  assert.equal(m.subject, "$12.50 is back on your gift certificate");
+  for (const body of [m.text, m.html]) {
+    assert.ok(body.includes("$37.50") && body.includes("GIFT-••••-••••-2TRW") && body.includes("December 14, 2031"));
+    assert.ok(!body.includes("7K3Q"));
+  }
+});
