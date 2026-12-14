@@ -57,7 +57,7 @@ export default async function ShopCategoryPage({
       <p className="text-brand-ink/70 mb-8">
         {category.count} {category.count === 1 ? "piece" : "pieces"}
         {category.isNewArrivals
-          ? " — freshly listed and not yet sorted into a category."
+          ? " — listed, but not yet sorted into a category."
           : "."}
       </p>
 

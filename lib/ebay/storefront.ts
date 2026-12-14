@@ -5,8 +5,10 @@
 // Categories come from ebay_store_categories; item membership and counts
 // come from ebay_listings (a listing belongs to a category if either of
 // its two store-category slots matches). The "Other" bucket — items the
-// categorizer hasn't sorted yet — is surfaced as "New Arrivals" (they
-// genuinely are the newest, uncategorized stock).
+// categorizer hasn't sorted yet — is surfaced as "Not Yet Sorted". (It
+// was called "New Arrivals" until Dec 2026; that name now belongs to the
+// /shop/new-arrivals page, the newest listings across the whole store —
+// see getNewArrivals below. The flag is still called isNewArrivals.)
 //
 // Every "Buy" link points at the real eBay listing; this is a discovery
 // layer, not a checkout. On-sale badges reuse lib/ebay/active-sales.
@@ -29,8 +31,13 @@ export const OTHER_MARKETPLACES: { key: string; label: string }[] = [
 
 export type MarketplaceLink = { label: string; url: string };
 
+/** The New Arrivals page: newest listings store-wide, not a category. */
 export const NEW_ARRIVALS_SLUG = "new-arrivals";
 export const NEW_ARRIVALS_NAME = "New Arrivals";
+export const NEW_ARRIVALS_LIMIT = 300;
+/** Display name and slug of the Other bucket (uncategorized stock). */
+export const UNSORTED_SLUG = "not-yet-sorted";
+export const UNSORTED_NAME = "Not Yet Sorted";
 
 /**
  * Which storefront is asking. "fia" (default) = foundinalabama.com, all
@@ -48,6 +55,7 @@ export type StorefrontCategory = {
   name: string;
   slug: string;
   count: number;
+  /** True for the Other bucket (shown as "Not Yet Sorted"). */
   isNewArrivals: boolean;
   parentCategoryId: string | null;
   /** In-stock items in this category currently on sale. */
@@ -103,7 +111,7 @@ function inStock() {
 
 /**
  * All categories that currently have at least one in-stock listing,
- * with counts. New Arrivals (the Other bucket) is always last.
+ * with counts. Not Yet Sorted (the Other bucket) is always last.
  */
 export async function getStorefrontCategories(
   opts: StorefrontOpts = {}
@@ -214,21 +222,26 @@ export async function getStorefrontCategories(
   const result: StorefrontCategory[] = [];
   for (const cat of cats) {
     const isNewArrivals = cat.isOtherBucket;
-    // TES: no New Arrivals bucket, and only qualifying categories.
+    // TES: no Other bucket, and only qualifying categories.
     if (tesQualifies && (isNewArrivals || !tesQualifies.has(cat.categoryId)))
       continue;
     const count = countById.get(cat.categoryId) ?? 0;
     if (count === 0) continue; // hide empty categories
     let displayName = isNewArrivals
-      ? NEW_ARRIVALS_NAME
+      ? UNSORTED_NAME
       : decodeEntities(cat.name);
     if (segment === "tes" && displayName.trim().toLowerCase() === "alabama") {
       displayName = `Alabama ${displayNameById.get(cat.parentCategoryId ?? "") ?? "Collection"}`;
     }
-    // The Other bucket owns the "New Arrivals" name — never show a second
-    // real category by that name (e.g. a stale, since-deleted eBay one).
-    if (!isNewArrivals && displayName === NEW_ARRIVALS_NAME) continue;
-    let slug = isNewArrivals ? NEW_ARRIVALS_SLUG : slugifyCategory(displayName);
+    // "New Arrivals" is the newest-listings page and "Not Yet Sorted" is
+    // the Other bucket — never show a real category under either name
+    // (e.g. a stale, since-deleted eBay one); its URL would collide.
+    if (
+      !isNewArrivals &&
+      (displayName === NEW_ARRIVALS_NAME || displayName === UNSORTED_NAME)
+    )
+      continue;
+    let slug = isNewArrivals ? UNSORTED_SLUG : slugifyCategory(displayName);
     const seen = slugSeen.get(slug) ?? 0;
     slugSeen.set(slug, seen + 1);
     if (seen > 0 && !isNewArrivals) slug = `${slug}-${cat.categoryId}`;
@@ -250,7 +263,7 @@ export async function getStorefrontCategories(
     });
   }
 
-  // Named categories alphabetical; New Arrivals pinned last.
+  // Named categories alphabetical; Not Yet Sorted pinned last.
   result.sort((a, b) => {
     if (a.isNewArrivals) return 1;
     if (b.isNewArrivals) return -1;
@@ -258,14 +271,14 @@ export async function getStorefrontCategories(
   });
   // Defensive: if the Other bucket exists but somehow wasn't counted by
   // category slot, surface it anyway when it has stock. (FIA only — the
-  // TES storefront never shows New Arrivals.)
+  // TES storefront never shows it.)
   if (!tesQualifies && otherId && !result.some((r) => r.isNewArrivals)) {
     const n = countById.get(otherId) ?? 0;
     if (n > 0) {
       result.push({
         categoryId: otherId,
-        name: NEW_ARRIVALS_NAME,
-        slug: NEW_ARRIVALS_SLUG,
+        name: UNSORTED_NAME,
+        slug: UNSORTED_SLUG,
         count: n,
         isNewArrivals: true,
         parentCategoryId: null,
@@ -282,8 +295,8 @@ export async function getStorefrontCategories(
 
 /**
  * Categories nested into top-level groups with their children. A parent
- * with no direct stock still appears if any child has stock. New
- * Arrivals is pinned last.
+ * with no direct stock still appears if any child has stock. Not Yet
+ * Sorted is pinned last.
  */
 export async function getStorefrontCategoryTree(
   opts: StorefrontOpts = {}
@@ -507,6 +520,49 @@ export async function getCategoryItems(
       marketplaceLinks: meta?.marketplaceLinks ?? [],
     };
   });
+}
+
+// ─── New Arrivals ─────────────────────────────────────────────────────────────
+
+/**
+ * A relist gets a new eBay item id and a fresh start time, so the start
+ * time alone would put old stock back at the top every time it is
+ * relisted (in Dec 2026 roughly 7 in 10 of the newest start times were
+ * relists). A listing counts as a relist, not a new arrival, when the item
+ * registry already had a row with the same title under a different eBay
+ * item id more than this many days before the listing started.
+ */
+const RELIST_GRACE_DAYS = 3;
+
+/**
+ * The newest listings across the whole store, newest first — the
+ * /shop/new-arrivals page and the home-page shelf. Not a category: it
+ * ignores store categories altogether. Relisted older stock is left out
+ * unless includeRelists is set.
+ */
+export async function getNewArrivals(
+  limit = NEW_ARRIVALS_LIMIT,
+  opts: { includeRelists?: boolean } = {}
+): Promise<StorefrontItem[]> {
+  const conds = [inStock(), isNotNull(ebayListings.startTime)];
+  if (!opts.includeRelists) {
+    // The title is normalized the way registry titles are (lib/sales/parse
+    // normalizeTitle), near enough: entity-decoded "&", single spaces, lower.
+    conds.push(sql`NOT EXISTS (
+      SELECT 1 FROM registry_items r
+      WHERE r.title_normalized = lower(btrim(regexp_replace(replace(${ebayListings.title}, '&amp;', '&'), '\\s+', ' ', 'g')))
+        AND r.primary_ebay_item_id IS NOT NULL
+        AND r.primary_ebay_item_id <> ${ebayListings.itemId}
+        AND r.created_at < ${ebayListings.startTime} - interval '${sql.raw(String(RELIST_GRACE_DAYS))} days'
+    )`);
+  }
+  const rows = await db
+    .select({ itemId: ebayListings.itemId })
+    .from(ebayListings)
+    .where(and(...conds))
+    .orderBy(desc(ebayListings.startTime))
+    .limit(Math.max(1, Math.min(500, limit)));
+  return hydrateStorefrontItems(rows.map((r) => r.itemId));
 }
 
 // ─── Storefront search ────────────────────────────────────────────────────────

@@ -11,7 +11,7 @@ export const revalidate = 600;
 
 export default async function HomePage() {
   const [
-    { alabamaCategories, alabamaItems, alabamaTotal, alabamaCategoryCount, topCategories },
+    { alabamaCategories, alabamaItems, alabamaTotal, alabamaCategoryCount, topCategories, newArrivals },
     flatPct,
   ] =
     await Promise.all([getHomeShelves(), getFiaDiscountPercent()]);
@@ -105,6 +105,32 @@ export default async function HomePage() {
               ))}
             </div>
           )}
+        </section>
+      )}
+
+      {/* New Arrivals — the newest listings store-wide (Dec 2026). One row
+          under the Alabama shelf; the full list is /shop/new-arrivals. */}
+      {newArrivals.length > 0 && (
+        <section className="container-content pt-2 pb-14">
+          <div className="flex flex-wrap items-baseline justify-between gap-3 mb-6">
+            <div>
+              <p className="text-xs uppercase tracking-wider text-brand-earth mb-3">
+                Just listed
+              </p>
+              <h2 className="font-marker text-3xl md:text-4xl">New Arrivals.</h2>
+            </div>
+            <Link
+              href="/shop/new-arrivals"
+              className="text-sm hover:underline underline-offset-4 decoration-brand-yellow decoration-2"
+            >
+              All new arrivals →
+            </Link>
+          </div>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            {newArrivals.map((item) => (
+              <StorefrontItemCard key={item.itemId} item={item} flatPct={flatPct} />
+            ))}
+          </div>
         </section>
       )}
 

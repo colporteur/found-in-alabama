@@ -79,6 +79,7 @@ export async function GET(req: NextRequest) {
     const base = "https://www.foundinalabama.com";
     entries.push(urlTag(`${base}/`, "daily", "1.0"));
     entries.push(urlTag(`${base}/shop`, "hourly", "0.9"));
+    entries.push(urlTag(`${base}/shop/new-arrivals`, "hourly", "0.9"));
     const cats = await getStorefrontCategories();
     for (const c of cats) {
       entries.push(urlTag(`${base}/shop/${c.slug}`, "hourly", "0.8"));

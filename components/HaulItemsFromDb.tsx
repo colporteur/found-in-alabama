@@ -1,6 +1,11 @@
 // Server component that queries the items table for items linked to a
 // given haul-post slug and renders them in two groups (active + sold)
 // with a stats card above.
+//
+// An available item opens the full product page (/item/[itemId] — every
+// photo, the whole description, Add to cart) whenever its eBay listing is
+// in stock (lib/items/live-listing.ts). Sold items, and the few with no
+// in-stock eBay listing, keep the one-photo /products page.
 
 import Link from "next/link";
 import { db, items as itemsTable } from "@/db";
@@ -10,6 +15,7 @@ import {
   getOnSaleLookup,
   type SaleBadge,
 } from "@/lib/ebay/active-sales";
+import { resolveLiveListingIds } from "@/lib/items/live-listing";
 
 const MARKETPLACE_LABEL: Record<string, string> = {
   ebay: "eBay",
@@ -50,10 +56,14 @@ export default async function HaulItemsFromDb({
 
   // Live sale badges: match by eBay listing id (tier sales) or store
   // category (monthly wizard sales).
-  const onSale = await getOnSaleLookup();
+  const [onSale, liveIds] = await Promise.all([
+    getOnSaleLookup(),
+    resolveLiveListingIds(active),
+  ]);
   function badgeFor(row: (typeof rows)[number]): SaleBadge | null {
     const urls = (row.marketplaceUrls as Record<string, string>) ?? {};
-    const listingId = ebayListingIdFromUrl(urls.ebay);
+    // The in-stock listing first: after a relist the captured URL is old.
+    const listingId = liveIds.get(row.id) ?? ebayListingIdFromUrl(urls.ebay);
     if (listingId) {
       const b = onSale.byListingId.get(listingId);
       if (b) return b;
@@ -103,7 +113,12 @@ export default async function HaulItemsFromDb({
           </h2>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-10">
             {active.map((item) => (
-              <ActiveCard key={item.id} item={item} saleBadge={badgeFor(item)} />
+              <ActiveCard
+                key={item.id}
+                item={item}
+                saleBadge={badgeFor(item)}
+                liveListingId={liveIds.get(item.id) ?? null}
+              />
             ))}
           </div>
         </>
@@ -164,13 +179,17 @@ function saleEndsLabel(endsAt: Date): string {
 function ActiveCard({
   item,
   saleBadge,
+  liveListingId,
 }: {
   item: ItemRow;
   saleBadge: SaleBadge | null;
+  /** eBay item id of the in-stock listing, when there is one. */
+  liveListingId: string | null;
 }) {
   const urls = getUrls(item);
   const price = formatPrice(item.price);
-  const href = productHref(item);
+  // Full product page when the listing is in stock; else the capture page.
+  const href = liveListingId ? `/item/${liveListingId}` : productHref(item);
   return (
     <div className="border border-brand-ink/15 rounded-lg overflow-hidden bg-white relative flex flex-col group">
       <Link href={href} className="block relative">
