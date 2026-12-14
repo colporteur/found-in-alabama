@@ -17,6 +17,9 @@ import { db } from "@/db";
 import { tesOrders, tesOrderItems, ebayListings } from "@/db/schema";
 import { closeHipForItems } from "@/lib/hip/close";
 import { revalidateStorefront } from "@/lib/storefront-cache";
+import { giftAmountsForOrder, giftOnExpired, giftOnPaid } from "@/lib/gift/checkout";
+import { cardsForOrder } from "@/lib/gift/ledger";
+import { dollars, showGiftCode } from "@/lib/gift/core";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -28,6 +31,8 @@ type ShippingShapes = {
   };
   shipping_details?: { name?: string | null; address?: object | null };
 };
+
+const esc = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 async function notifyTodd(orderId: string): Promise<void> {
   try {
@@ -64,6 +69,26 @@ async function notifyTodd(orderId: string): Promise<void> {
       ? `${serviceShortLabel(order.shipService)}, ${order.packageWeightOz ?? "?"} oz quoted`
       : `ship class: ${order.governingShipClass}${order.governingShipClass === "flat" ? " (stamped 12×15 flat)" : ""}`;
 
+    // GIFT-1: certificates bought in this order, and what certificates paid.
+    const bought = await cardsForOrder(orderId).catch(() => []);
+    const { paid: giftPaid, bought: giftBought } = await giftAmountsForOrder(orderId);
+    const toMail = bought.filter((c) => c.delivery === "mail");
+    const giftHtml =
+      (bought.length
+        ? `<p><strong>Gift certificate${bought.length === 1 ? "" : "s"} sold:</strong><br/>${bought
+            .map((c) => {
+              const m = (c.mailTo ?? {}) as Record<string, string | null>;
+              const where =
+                c.delivery === "mail"
+                  ? `PRINT AND MAIL to ${esc([m.name, m.line1, m.line2, `${m.city ?? ""}, ${m.state ?? ""} ${m.zip ?? ""}`].filter(Boolean).join(", "))}`
+                  : c.sendOn
+                  ? `emails to ${esc(c.recipientEmail ?? "")} on ${c.sendOn}`
+                  : `emailed to ${esc(c.recipientEmail ?? "")}`;
+              return `${dollars(c.amountCents)} for ${esc(c.recipientName ?? "")} — ${where} — ${showGiftCode(c.code)}`;
+            })
+            .join("<br/>")}<br/><a href="https://www.foundinalabama.com/admin/gift-cards">/admin/gift-cards</a></p>`
+        : "") + (giftPaid > 0 ? `<p>Paid with a gift certificate: <strong>$${giftPaid.toFixed(2)}</strong> of the total (the card was charged the rest).</p>` : "");
+
     const rows = items
       .map(
         (i) =>
@@ -80,11 +105,21 @@ async function notifyTodd(orderId: string): Promise<void> {
       body: JSON.stringify({
         from,
         to,
-        subject: `${siteTag} order — $${order.total} (${items.length} item${items.length === 1 ? "" : "s"}) — DELIST IN NIFTY`,
-        html: `<h2>New ${siteName} order</h2>
+        subject:
+          items.length === 0
+            ? `${siteTag} gift certificate sold — $${giftBought.toFixed(2)}${toMail.length ? " — PRINT AND MAIL" : ""}`
+            : `${siteTag} order — $${order.total} (${items.length} item${items.length === 1 ? "" : "s"}) — DELIST IN NIFTY${toMail.length ? " — AND MAIL A GIFT CERTIFICATE" : ""}`,
+        html:
+          items.length === 0
+            ? `<h2>${siteName}: gift certificate sold</h2>
+<p><strong>${order.shippingName ?? ""}</strong> &lt;${order.email ?? ""}&gt;</p>
+${giftHtml}
+<p>Nothing to pack or delist.</p>`
+            : `<h2>New ${siteName} order</h2>
 <p><strong>${order.shippingName ?? ""}</strong> &lt;${order.email ?? ""}&gt;<br/>${addressText}</p>
 <table border="0" cellspacing="0">${rows}</table>
 <p>Subtotal $${order.subtotal} · Shipping $${order.shipping}${order.freeShipping ? " (free)" : ""} · <strong>Total $${order.total}</strong> · ${shipNote}</p>
+${giftHtml}
 <p><strong>Next:</strong> delist these items in Nifty (delist everywhere), then mark the order handled at
 <a href="https://www.foundinalabama.com/admin/tes-orders">/admin/tes-orders</a>.</p>`,
       }),
@@ -132,6 +167,9 @@ export async function POST(req: NextRequest) {
         .update(tesOrders)
         .set({ status: "canceled" })
         .where(eq(tesOrders.id, orderId));
+      // GIFT-1: give back any gift certificate money this checkout was
+      // holding (does nothing for an order without one).
+      await giftOnExpired(orderId).catch((err) => console.error("[stripe-webhook] gift release failed", err));
       return NextResponse.json({ received: true });
     }
 
@@ -183,7 +221,8 @@ export async function POST(req: NextRequest) {
       }
       // Phase HIP-2: a site sale takes the item off HipPostcard right
       // away (only lines that are now sold out; best-effort).
-      const soldOut = await db
+      // (An order of gift certificates alone has no items.)
+      const soldOut = items.length === 0 ? [] : await db
         .select({ itemId: ebayListings.itemId })
         .from(ebayListings)
         .where(
@@ -197,10 +236,15 @@ export async function POST(req: NextRequest) {
       }
       // Sold items leave both storefronts' cached pages now, not at the
       // next 10-minute ISR window.
-      revalidateStorefront("site order paid");
-      // COUPON-1: an invoice code used at checkout — record the discount
-      // (before notifyTodd so the email shows the paid total).
-      if ((session.total_details?.amount_discount ?? 0) > 0) {
+      if (items.length > 0) revalidateStorefront("site order paid");
+      if (session.metadata?.gift === "1") {
+        // GIFT-1: this order bought or spent a gift certificate. The
+        // discount Stripe shows is the app's own sum (coupon + certificate),
+        // already recorded on the order, so recordRedemption must not run.
+        await giftOnPaid(stripe, session, orderId);
+      } else if ((session.total_details?.amount_discount ?? 0) > 0) {
+        // COUPON-1: an invoice code used at checkout — record the discount
+        // (before notifyTodd so the email shows the paid total).
         await recordRedemption(stripe, session.id, orderId).catch((err) =>
           console.error("[stripe-webhook] coupon record failed", err)
         );

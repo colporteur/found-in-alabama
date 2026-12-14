@@ -3,6 +3,7 @@
 
 import type { Metadata } from "next";
 import Link from "next/link";
+import GiftSuccessNote from "@/components/gift/GiftSuccessNote";
 import ClearCart from "@/app/(tes)/tes/checkout/success/ClearCart";
 
 export const dynamic = "force-dynamic";
@@ -12,7 +13,7 @@ export const metadata: Metadata = {
   robots: { index: false },
 };
 
-export default function FiaCheckoutSuccessPage() {
+export default function FiaCheckoutSuccessPage({ searchParams }: { searchParams?: { gift?: string } }) {
   return (
     <section className="container-content py-20 text-center max-w-2xl">
       <ClearCart />
@@ -27,6 +28,7 @@ export default function FiaCheckoutSuccessPage() {
         Lineville within one business day, and you&rsquo;ll get tracking
         when the label prints.
       </p>
+      <GiftSuccessNote show={searchParams?.gift === "1"} className="text-sm text-brand-ink/70 leading-relaxed mb-3" />
       <p className="text-sm text-brand-ink/55 mb-10">
         Questions about your order? Text us at 256-684-1253.
       </p>

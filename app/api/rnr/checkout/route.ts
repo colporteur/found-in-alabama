@@ -20,6 +20,8 @@ import { tesOrders, tesOrderItems } from "@/db/schema";
 import { PROMO_COOKIE, promoForCheckout } from "@/lib/shop/coupons";
 import { resolveFiaCart, type FiaCheckoutLine } from "@/lib/fia/orders";
 import { liveCheckAvailability } from "@/lib/tes/live-check";
+import { giftCheckout, hasGiftParts, type GiftCartBody } from "@/lib/gift/checkout";
+import { giftOpen } from "@/lib/gift/settings";
 import { serviceLabel } from "@/lib/fia/shipping";
 import { rnrPrefix } from "@/lib/rnr/host";
 import { SITES } from "@/lib/sites";
@@ -51,6 +53,16 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Invalid request." }, { status: 400 });
   }
 
+
+  // GIFT-1: a cart that buys or spends a gift certificate (or carries a
+  // coupon code typed in the cart) takes its own road. Every other cart
+  // goes on exactly as before.
+  if (hasGiftParts(body as GiftCartBody)) {
+    if (!(await giftOpen())) {
+      return NextResponse.json({ error: "Gift certificates aren't available yet." }, { status: 404 });
+    }
+    return giftCheckout(req, "rnr", body as GiftCartBody);
+  }
   const resolution = await resolveFiaCart(body.lines ?? []);
   if (!resolution.ok) {
     return NextResponse.json({ error: resolution.error, unavailable: resolution.unavailable }, { status: 409 });

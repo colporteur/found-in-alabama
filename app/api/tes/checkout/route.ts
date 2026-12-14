@@ -14,6 +14,8 @@ import { db } from "@/db";
 import { tesOrders, tesOrderItems } from "@/db/schema";
 import { resolveCart, type CheckoutRequestLine } from "@/lib/tes/orders";
 import { liveCheckAvailability } from "@/lib/tes/live-check";
+import { giftCheckout, hasGiftParts, type GiftCartBody } from "@/lib/gift/checkout";
+import { giftOpen } from "@/lib/gift/settings";
 import { isTesHostName } from "@/lib/tes/host";
 
 export const runtime = "nodejs";
@@ -36,6 +38,16 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Invalid request." }, { status: 400 });
   }
 
+
+  // GIFT-1: a cart that buys or spends a gift certificate (or carries a
+  // coupon code typed in the cart) takes its own road. Every other cart
+  // goes on exactly as before.
+  if (hasGiftParts(body as GiftCartBody)) {
+    if (!(await giftOpen())) {
+      return NextResponse.json({ error: "Gift certificates aren't available yet." }, { status: 404 });
+    }
+    return giftCheckout(req, "tes", body as GiftCartBody);
+  }
   const resolution = await resolveCart(body.lines ?? []);
   if (!resolution.ok) {
     return NextResponse.json(

@@ -5,6 +5,7 @@
 import type { Metadata } from "next";
 import CartView from "@/app/(fia)/cart/CartView";
 import { rnrHome, rnrPrefix } from "@/lib/rnr/host";
+import { giftOpen } from "@/lib/gift/settings";
 
 export const dynamic = "force-dynamic";
 
@@ -13,6 +14,15 @@ export const metadata: Metadata = {
   robots: { index: false },
 };
 
-export default function RnrCartPage() {
-  return <CartView checkoutUrl="/api/rnr/checkout" shopHref={rnrHome()} itemBase={`${rnrPrefix()}/item`} />;
+export default async function RnrCartPage() {
+  return (
+    <CartView
+      checkoutUrl="/api/rnr/checkout"
+      shopHref={rnrHome()}
+      itemBase={`${rnrPrefix()}/item`}
+      site="rnr"
+      giftOn={await giftOpen()}
+      giftHref={`${rnrPrefix()}/gift-cards`}
+    />
+  );
 }

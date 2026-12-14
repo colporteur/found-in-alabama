@@ -1080,6 +1080,11 @@ export const tesOrders = pgTable(
     /** Coupon discount Stripe took off at checkout (invoice coupon codes). */
     discount: numeric("discount", { precision: 10, scale: 2 }),
     couponCode: text("coupon_code"),
+    // GIFT-1 (migration 0074) adds gift_paid and gift_bought to this table.
+    // They are deliberately NOT declared here: drizzle names every declared
+    // column in its INSERTs and SELECTs, so declaring them would break the
+    // ordinary checkout if the code were ever deployed before the migration.
+    // lib/gift/checkout.ts reads and writes them with plain SQL.
     /** pending | done — has every item been delisted from Nifty? */
     delistStatus: text("delist_status").default("pending").notNull(),
     /**
@@ -2348,5 +2353,69 @@ export const commsEmailLog = pgTable(
   },
   (t) => ({
     feedIdx: index("comms_email_log_feed_idx").on(t.attention, t.at),
+  })
+);
+
+// ─── GIFT-1: gift certificates (migration 0074) ─────────────────────────────
+// Stored money, not a discount. balance_cents is what can be spent right
+// now (amounts held by an open checkout are already taken out of it);
+// gift_card_tx is the record of every change. See lib/gift/.
+export const giftCards = pgTable(
+  "gift_cards",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** GIFT + 12 characters, stored without dashes. */
+    code: text("code").notNull().unique(),
+    /** The store it was bought on (branding only; it spends on all three). */
+    site: text("site").notNull(),
+    amountCents: integer("amount_cents").notNull(),
+    balanceCents: integer("balance_cents").notNull(),
+    /** pending (not paid yet) | active | held (Todd is checking it) | void */
+    status: text("status").default("pending").notNull(),
+    buyerName: text("buyer_name"),
+    buyerEmail: text("buyer_email"),
+    recipientName: text("recipient_name"),
+    recipientEmail: text("recipient_email"),
+    fromName: text("from_name"),
+    message: text("message"),
+    /** email | mail (a printed certificate Todd posts) */
+    delivery: text("delivery").default("email").notNull(),
+    mailTo: jsonb("mail_to"),
+    /** Email it on this day (US Central) instead of at once. */
+    sendOn: date("send_on"),
+    /** tes_orders.id of the order that bought it. */
+    sourceOrderId: uuid("source_order_id"),
+    issuedAt: timestamp("issued_at"),
+    expiresAt: timestamp("expires_at"),
+    recipientSentAt: timestamp("recipient_sent_at"),
+    buyerSentAt: timestamp("buyer_sent_at"),
+    mailedAt: timestamp("mailed_at"),
+    note: text("note"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (t) => ({
+    statusIdx: index("gift_cards_status_idx").on(t.status, t.createdAt),
+    orderIdx: index("gift_cards_order_idx").on(t.sourceOrderId),
+  })
+);
+
+export const giftCardTx = pgTable(
+  "gift_card_tx",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    cardId: uuid("card_id").notNull(),
+    /** issue | hold | redeem | released | refund | void | adjust */
+    kind: text("kind").notNull(),
+    /** Always positive; the kind says which way it moved the balance. */
+    amountCents: integer("amount_cents").notNull(),
+    /** tes_orders.id the hold / redemption / refund belongs to. */
+    orderId: uuid("order_id"),
+    holdExpiresAt: timestamp("hold_expires_at"),
+    note: text("note"),
+    at: timestamp("at").defaultNow().notNull(),
+  },
+  (t) => ({
+    cardIdx: index("gift_card_tx_card_idx").on(t.cardId, t.at),
+    orderIdx: index("gift_card_tx_order_idx").on(t.orderId),
   })
 );

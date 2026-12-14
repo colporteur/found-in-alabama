@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useCart } from "@/components/tes/CartProvider";
+import { GiftCartLines, GiftCodeBox, GiftSummary, useGiftCart } from "@/components/gift/cart";
 
 const fmt = (n: number) => `$${n.toFixed(2)}`;
 
@@ -28,11 +29,19 @@ export default function CartView({
   checkoutUrl = "/api/fia/checkout",
   shopHref = "/shop",
   itemBase = "/item",
+  site = "fia",
+  giftOn = false,
+  giftHref = "/gift-cards",
 }: {
   /** Revelry & Reverence reuses this cart with its own checkout and links. */
   checkoutUrl?: string;
   shopHref?: string;
   itemBase?: string;
+  /** GIFT-1: which store this cart is (for pricing), whether gift
+   *  certificates are switched on for this visitor, and their page. */
+  site?: "fia" | "rnr";
+  giftOn?: boolean;
+  giftHref?: string;
 } = {}) {
   const { lines, remove, setQuantity, ready } = useCart();
   const [quote, setQuote] = useState<Quote | null>(null);
@@ -42,6 +51,10 @@ export default function CartView({
   const [checkingOut, setCheckingOut] = useState(false);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
   const seq = useRef(0);
+  // GIFT-1: when the cart buys or spends a gift certificate (or has a
+  // typed coupon code), the totals and the checkout come from the gift
+  // road; otherwise everything below works as it always has.
+  const gift = useGiftCart(site);
 
   const key = lines.map((l) => `${l.itemId}:${l.quantity}`).join(",");
 
@@ -96,12 +109,15 @@ export default function CartView({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           lines: lines.map((l) => ({ itemId: l.itemId, quantity: l.quantity })),
+          ...(gift.active ? gift.extras : {}),
         }),
       });
       const json = (await res.json()) as {
         url?: string;
         error?: string;
         unavailable?: string[];
+        badGiftCodes?: string[];
+        badCoupon?: boolean;
       };
       if (res.ok && json.url) {
         window.location.href = json.url;
@@ -110,6 +126,7 @@ export default function CartView({
       if (json.unavailable?.length) {
         for (const id of json.unavailable) remove(id);
       }
+      gift.absorb(json);
       setCheckoutError(json.error ?? "Checkout failed — please try again.");
     } catch {
       setCheckoutError("Checkout failed — please try again.");
@@ -127,7 +144,7 @@ export default function CartView({
         Your cart
       </h1>
 
-      {!ready ? null : lines.length === 0 ? (
+      {!ready ? null : lines.length === 0 && gift.gifts.length === 0 ? (
         <div className="bg-white rounded-xl ring-1 ring-brand-ink/10 p-12 text-center">
           <p className="font-marker text-2xl text-brand-ink/40 mb-1">Nothing here yet.</p>
           <p className="text-sm text-brand-ink/60">
@@ -137,6 +154,15 @@ export default function CartView({
             </Link>{" "}
             and it&rsquo;ll wait for you here.
           </p>
+          {giftOn && (
+            <p className="text-sm text-brand-ink/60 mt-3">
+              Shopping for someone else?{" "}
+              <Link href={giftHref} className="underline underline-offset-2">
+                Send a gift certificate
+              </Link>
+              , delivered by email within minutes.
+            </p>
+          )}
         </div>
       ) : (
         <div className="grid gap-8 lg:grid-cols-[1fr_320px] items-start">
@@ -196,10 +222,13 @@ export default function CartView({
                 </li>
               );
             })}
+            <GiftCartLines g={gift} tone="fia" />
           </ul>
 
           <aside className="bg-white rounded-xl ring-1 ring-brand-ink/10 p-5 space-y-3 lg:sticky lg:top-6">
-            {quote ? (
+            {gift.active ? (
+              <GiftSummary g={gift} tone="fia" />
+            ) : quote ? (
               <>
                 <div className="flex justify-between text-sm">
                   <span>Subtotal</span>
@@ -238,16 +267,17 @@ export default function CartView({
                 {quoting ? "Calculating shipping…" : quoteError ?? ""}
               </p>
             )}
-            {quote && quoteError && (
+            {!gift.active && quote && quoteError && (
               <p className="text-xs bg-amber-50 text-amber-900 rounded px-3 py-2">{quoteError}</p>
             )}
+            {giftOn && <GiftCodeBox g={gift} tone="fia" />}
             {checkoutError && (
               <p className="text-xs bg-red-50 text-red-800 rounded px-3 py-2">{checkoutError}</p>
             )}
             <button
               type="button"
               onClick={startCheckout}
-              disabled={checkingOut || quoting || !quote}
+              disabled={checkingOut || (gift.active ? gift.loading || !gift.pricing : quoting || !quote)}
               className="w-full px-4 py-3 rounded-md bg-brand-ink text-white font-medium hover:bg-brand-ink/85 transition-colors disabled:opacity-50"
             >
               {checkingOut ? "Preparing checkout…" : "Checkout"}
