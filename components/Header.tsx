@@ -4,6 +4,7 @@ import SearchBox from "@/components/search/SearchBox";
 
 const navLinks = [
   { href: "/shop", label: "Shop" },
+  { href: "/shop/new-arrivals", label: "New arrivals" },
   { href: "/we-buy", label: "We buy" },
   { href: "/journal", label: "Journal" },
   { href: "/about", label: "About" },

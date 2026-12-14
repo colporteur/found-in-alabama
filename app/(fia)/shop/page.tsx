@@ -5,7 +5,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
+  getNewArrivals,
   getStorefrontCategoryTree,
+  NEW_ARRIVALS_LIMIT,
   type StorefrontCategory,
   type StorefrontCategoryGroup,
 } from "@/lib/ebay/storefront";
@@ -78,7 +80,7 @@ function CategoryCard({ group }: { group: StorefrontCategoryGroup }) {
         </div>
         {group.isNewArrivals && (
           <p className="text-xs text-brand-ink/50 mt-1">
-            Freshly listed, not yet sorted.
+            Listed, not yet sorted into a category.
           </p>
         )}
       </div>
@@ -119,7 +121,12 @@ function CategoryCard({ group }: { group: StorefrontCategoryGroup }) {
 }
 
 export default async function ShopIndexPage() {
-  const groups = await getStorefrontCategoryTree();
+  const [groups, newest] = await Promise.all([
+    getStorefrontCategoryTree(),
+    // Just the thumbnails for the New Arrivals strip.
+    getNewArrivals(6),
+  ]);
+  const newestThumbs = newest.filter((i) => i.imageUrl).slice(0, 4);
   const totalItems = groups.reduce(
     (sum, g) => sum + g.count + g.children.reduce((s, c) => s + c.count, 0),
     0
@@ -151,6 +158,45 @@ export default async function ShopIndexPage() {
         </p>
       )}
       {!onSaleSomewhere && <div className="mb-8" />}
+
+      {/* New Arrivals — the newest listings store-wide. A section of its
+          own above the shelves, not a category card. */}
+      {newest.length > 0 && (
+        <Link
+          href="/shop/new-arrivals"
+          className="group flex flex-col sm:flex-row sm:items-center gap-4 bg-brand-yellow/20 hover:bg-brand-yellow/35 ring-1 ring-brand-yellow rounded-xl p-4 sm:p-5 mb-8 transition-colors"
+        >
+          <div className="flex-1 min-w-0">
+            <p className="text-xs uppercase tracking-wider text-brand-earth mb-1">
+              Just listed
+            </p>
+            <h2 className="font-marker text-2xl md:text-3xl leading-tight">
+              New Arrivals
+            </h2>
+            <p className="text-sm text-brand-ink/70 mt-1">
+              The {NEW_ARRIVALS_LIMIT} newest pieces on the shelves, most
+              recent first{" "}
+              <span className="inline-block transition-transform group-hover:translate-x-1">
+                →
+              </span>
+            </p>
+          </div>
+          {newestThumbs.length > 0 && (
+            <div className="flex gap-2 shrink-0">
+              {newestThumbs.map((item) => (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  key={item.itemId}
+                  src={item.imageUrl!}
+                  alt=""
+                  loading="lazy"
+                  className="w-16 h-16 sm:w-20 sm:h-20 object-cover rounded-lg ring-1 ring-brand-ink/10 bg-white"
+                />
+              ))}
+            </div>
+          )}
+        </Link>
+      )}
 
       {groups.length === 0 ? (
         <div className="bg-white rounded-xl ring-1 ring-brand-ink/10 p-12 text-center">

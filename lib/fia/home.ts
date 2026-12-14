@@ -9,6 +9,7 @@ import { db } from "@/db";
 import { ebayStoreCategories } from "@/db/schema";
 import {
   getCategoryItems,
+  getNewArrivals,
   getStorefrontCategories,
   type StorefrontCategory,
   type StorefrontItem,
@@ -22,6 +23,8 @@ export type HomeShelves = {
   /** All in-stock Alabama categories (the shelf shows the first few). */
   alabamaCategoryCount: number;
   topCategories: StorefrontCategory[];
+  /** Newest listings store-wide (the home page's New Arrivals row). */
+  newArrivals: StorefrontItem[];
 };
 
 type Cat = {
@@ -77,13 +80,22 @@ export async function getAlabamaCategories(): Promise<StorefrontCategory[]> {
 }
 
 export async function getHomeShelves(
-  opts: { alabamaCategories?: number; alabamaItems?: number; topCategories?: number } = {}
+  opts: { alabamaCategories?: number; alabamaItems?: number; topCategories?: number; newArrivals?: number } = {}
 ): Promise<HomeShelves> {
   const nAlabamaCats = opts.alabamaCategories ?? 8;
   const nAlabamaItems = opts.alabamaItems ?? 8;
   const nTop = opts.topCategories ?? 8;
+  const nNew = opts.newArrivals ?? 4;
 
-  const { alabama, ephemera, shelf } = await loadSegments();
+  const [{ alabama, ephemera, shelf }, newest] = await Promise.all([
+    loadSegments(),
+    // A few spare, so the row can prefer pieces that have a photo.
+    getNewArrivals(nNew * 3),
+  ]);
+  const newArrivals = newest
+    .filter((i) => i.imageUrl)
+    .concat(newest.filter((i) => !i.imageUrl))
+    .slice(0, nNew);
 
   const alabamaCats = shelf.filter((c) => alabama.has(c.categoryId)).sort(byCount);
   const topCategories = shelf
@@ -125,5 +137,6 @@ export async function getHomeShelves(
     alabamaTotal: alabamaCats.reduce((n, c) => n + c.count, 0),
     alabamaCategoryCount: alabamaCats.length,
     topCategories,
+    newArrivals,
   };
 }

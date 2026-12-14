@@ -3,10 +3,16 @@
 // One row per item in the inventory table. Shows hero image, price,
 // available/sold banner, marketplace buttons (when active), and a link
 // back to the haul story the item came from (when linked).
+//
+// Since Dec 2026 an available item whose eBay listing is in stock
+// redirects to the full product page (/item/[itemId]: every photo, the
+// whole description, Add to cart). This page is what is left for sold
+// items and for the few with no in-stock eBay listing. The redirect is
+// temporary on purpose: once the item sells, this URL shows "Sold" again.
 
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { db, items } from "@/db";
 import { eq } from "drizzle-orm";
 import { getPost } from "@/lib/posts";
@@ -17,6 +23,7 @@ import {
   isEbayStoreConfigured,
 } from "@/lib/ebay/store-url";
 import SeeSimilarButton from "@/components/SeeSimilarButton";
+import { resolveLiveListingId } from "@/lib/items/live-listing";
 
 // Refetch on every request so a fresh capture from the Chrome extension
 // shows up immediately without a redeploy.
@@ -115,6 +122,11 @@ export default async function ProductPage({
 }) {
   const item = await loadItem(params.slug);
   if (!item) notFound();
+
+  if (item.status !== "sold") {
+    const liveListingId = await resolveLiveListingId(item);
+    if (liveListingId) redirect(`/item/${liveListingId}`);
+  }
 
   const price = formatPrice(item.price);
   const isSold = item.status === "sold";
