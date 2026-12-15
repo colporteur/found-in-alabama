@@ -3,19 +3,24 @@
 // The draft's photos with ↺ / ↻ buttons. Turning a photo saves a rotated
 // copy (the first upload is kept), so the writer, Claude, Nifty and every
 // venue get it the right way up. "Make a cover" tiles the ticked photos into
-// one square collage (lib/listings/cover.ts) and makes it photo 1.
+// one square collage (lib/listings/cover.ts) and makes it photo 1. Clicking a
+// photo opens the blackout tool (BlackoutEditor) while photos can change, and
+// the full-size photo after that.
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { DraftPhoto } from "@/lib/listings/drafts";
+import { BlackoutEditor } from "./BlackoutEditor";
 
-export function PhotoStrip({ id, photos, canRotate }: { id: string; photos: DraftPhoto[]; canRotate: boolean }) {
+export function PhotoStrip({ id, photos, canRotate, coverStale }: { id: string; photos: DraftPhoto[]; canRotate: boolean; coverStale: boolean }) {
   const router = useRouter();
   const [busy, setBusy] = useState<number | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
   const [ticked, setTicked] = useState<Set<number>>(new Set());
   const [making, setMaking] = useState(false);
+  const [editing, setEditing] = useState<DraftPhoto | null>(null);
+  const [note, setNote] = useState<string | null>(null);
   const isOurCover = (p: DraftPhoto) => p.role === "cover" && /\/cover\//.test(p.url);
 
   function startCover() {
@@ -48,6 +53,27 @@ export function PhotoStrip({ id, photos, canRotate }: { id: string; photos: Draf
     }
   }
 
+  async function blackout(p: DraftPhoto, change: { lines: unknown[] } | { clear: true }): Promise<string | null> {
+    setMsg(null);
+    setNote(null);
+    try {
+      const res = await fetch(`/api/admin/listings/${id}/photo/blackout`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ position: p.position, url: p.url, ...change }),
+      });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok || out.ok === false) throw new Error(out.error ?? `HTTP ${res.status}`);
+      setEditing(null);
+      setNote(`${"clear" in change ? "Blackouts removed" : "Blackout saved"}.${out.rebuilt ? " The lot's cover and merged photos were made again to match." : ""}`);
+      if (out.warning) setMsg(out.warning);
+      router.refresh();
+      return null;
+    } catch (err) {
+      return (err as Error).message;
+    }
+  }
+
   async function turn(position: number, delta: 90 | -90) {
     setBusy(position);
     setMsg(null);
@@ -70,6 +96,17 @@ export function PhotoStrip({ id, photos, canRotate }: { id: string; photos: Draf
   const btn = "text-base leading-none px-2 py-1 rounded border border-brand-ink/20 hover:border-brand-ink/50 disabled:opacity-40";
   return (
     <div className="mb-8">
+      {coverStale && canRotate && (
+        <p className="mb-3 rounded border border-orange-600 bg-orange-50 p-3 text-sm text-orange-900">
+          A photo was blacked out after the cover collage was made, so the cover may still show what you covered. Use &ldquo;Make a new cover…&rdquo; before
+          approving.
+        </p>
+      )}
+      {photos.some((p) => p.uploaded) && (
+        <p className="mb-2 text-sm text-brand-ink/60">
+          {canRotate ? "Click a photo to black out a name, number or anything else." : "Photos can't be changed here at this stage. Click one to see it full size."}
+        </p>
+      )}
       {canRotate && photos.some((p) => p.uploaded) && (
         <div className="flex flex-wrap items-center gap-3 mb-3 text-sm">
           {!picking ? (
@@ -115,7 +152,12 @@ export function PhotoStrip({ id, photos, canRotate }: { id: string; photos: Draf
                   cover
                 </label>
               )}
-              {p.uploaded ? (
+              {p.uploaded && canRotate ? (
+                <button type="button" onClick={() => setEditing(p)} title="Black out part of this photo" aria-label={`Black out part of photo ${p.position}`} className="cursor-pointer">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={p.url} alt="" className={`object-contain max-w-full max-h-48 ${busy === p.position ? "opacity-40" : ""}`} />
+                </button>
+              ) : p.uploaded ? (
                 <a href={p.url} target="_blank" rel="noreferrer">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={p.url} alt="" className={`object-contain max-w-full max-h-48 ${busy === p.position ? "opacity-40" : ""}`} />
@@ -126,7 +168,8 @@ export function PhotoStrip({ id, photos, canRotate }: { id: string; photos: Draf
             </div>
             <figcaption className="text-xs text-brand-ink/60 mt-1 flex items-center gap-1">
               <span className="truncate flex-1">
-                {p.position}. {p.role ?? ""} {p.name ?? ""}
+                {p.position}. {p.blackoutUrl ? "blacked out · " : ""}
+                {p.role ?? ""} {p.name ?? ""}
                 {p.rotation ? ` · turned ${p.rotation}°` : ""}
                 {p.position >= 1001 ? " · kept, not listed" : ""}
               </span>
@@ -144,7 +187,20 @@ export function PhotoStrip({ id, photos, canRotate }: { id: string; photos: Draf
           </figure>
         ))}
       </div>
+      {note && <p className="text-sm text-green-800">{note}</p>}
       {msg && <p className={`text-sm ${msg.startsWith("Cover made") ? "text-green-800" : "text-red-800"}`}>{msg}</p>}
+      {editing && (
+        <BlackoutEditor
+          key={editing.url}
+          src={editing.url}
+          label={`photo ${editing.position}`}
+          hasBlackouts={!!editing.blackoutUrl}
+          isCollage={/\/cover\//.test(editing.url)}
+          onSave={(lines) => blackout(editing, { lines })}
+          onRemoveAll={() => blackout(editing, { clear: true })}
+          onClose={() => setEditing(null)}
+        />
+      )}
     </div>
   );
 }

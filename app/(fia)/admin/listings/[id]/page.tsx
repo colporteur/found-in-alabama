@@ -33,6 +33,7 @@ import { draftCardCondition } from "@/lib/ebay/publish";
 import { draftRoute, ebaySettings } from "@/lib/ebay/publish-settings";
 import { isCardSingle } from "@/lib/ebay/publish-core";
 import { ROTATABLE } from "@/lib/listings/photos";
+import { coverOutOfDate } from "@/lib/listings/blackout-core";
 import { buildCategoryOptions } from "@/lib/ebay/auto-categorize";
 import { booksReady, itemCost, journalPosts, listAcquisitions } from "@/lib/books/books";
 import { HaulCostPanel } from "../../books/BooksControls";
@@ -173,7 +174,7 @@ export default async function DraftPage({ params }: { params: { id: string } }) 
           note={typeof d.aiMeta?.photoNote === "string" ? (d.aiMeta.photoNote as string) : null}
         />
       )}
-      <PhotoStrip id={d.id} photos={d.photoList} canRotate={ROTATABLE.includes(d.status)} />
+      <PhotoStrip id={d.id} photos={d.photoList} canRotate={ROTATABLE.includes(d.status)} coverStale={coverOutOfDate(d.photoList)} />
 
       <div className="flex flex-wrap items-start gap-4 mb-8">
         {books?.cost && d.registryItemId && (

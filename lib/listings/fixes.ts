@@ -138,8 +138,12 @@ export async function undoFix(fixId: string): Promise<void> {
   for (const id of curIds) if (!snapIds.has(id)) await db.execute(sql`UPDATE draft_photos SET position = ${extra++} WHERE id = ${id}::uuid`);
   for (const p of snap.photos) {
     if (curIds.has(String(p.id))) {
-      await db.execute(sql`UPDATE draft_photos SET position = ${Number(p.position)}, url = ${String(p.url)},
-        rotation = ${Number(p.rotation ?? 0)}, original_url = ${(p.original_url as string | null) ?? null} WHERE id = ${String(p.id)}::uuid`);
+      // A photo blacked out since then stays blacked out: undoing Claude's fix
+      // must not put a covered name back on the listing.
+      await db.execute(sql`UPDATE draft_photos SET position = ${Number(p.position)} WHERE id = ${String(p.id)}::uuid`);
+      await db.execute(sql`UPDATE draft_photos SET url = ${String(p.url)},
+        rotation = ${Number(p.rotation ?? 0)}, original_url = ${(p.original_url as string | null) ?? null}
+        WHERE id = ${String(p.id)}::uuid AND COALESCE(original_url, '') NOT LIKE '%/blackout/%'`);
     } else {
       await db.execute(sql`
         INSERT INTO draft_photos (id, draft_id, position, role, storage_key, url, original_name, sha256, bytes, content_type, uploaded_at, rotation, original_url)
