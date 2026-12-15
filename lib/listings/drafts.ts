@@ -42,6 +42,8 @@ export type DraftPhoto = {
   name: string | null;
   /** Clockwise degrees Todd turned it on the draft page. */
   rotation: number;
+  /** The blacked-out copy this photo is made from, if it has blackouts. */
+  blackoutUrl: string | null;
 };
 
 export type DraftSummary = {
@@ -194,7 +196,8 @@ export async function loadDraft(id: string): Promise<Draft | null> {
   const [d] = await rows(sql`SELECT * FROM listing_drafts WHERE id = ${id}`);
   if (!d) return null;
   const photos = await rows(sql`
-    SELECT position, role, url, uploaded_at, original_name, COALESCE((to_jsonb(draft_photos)->>'rotation')::int, 0) AS rotation
+    SELECT position, role, url, uploaded_at, original_name, COALESCE((to_jsonb(draft_photos)->>'rotation')::int, 0) AS rotation,
+           to_jsonb(draft_photos)->>'original_url' AS original_url
     FROM draft_photos WHERE draft_id = ${id} ORDER BY position`);
   const photoList = photos.map((p) => ({
     position: Number(p.position),
@@ -203,6 +206,7 @@ export async function loadDraft(id: string): Promise<Draft | null> {
     uploaded: p.uploaded_at != null,
     name: s(p.original_name),
     rotation: Number(p.rotation ?? 0),
+    blackoutUrl: /\/blackout\//.test(String(p.original_url ?? "")) ? String(p.original_url) : null,
   }));
   return {
     id: String(d.id),
