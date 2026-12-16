@@ -19,6 +19,9 @@ import { searchChoices } from "@/lib/shop/invoice-search-server";
 import { couponSettings } from "@/lib/shop/coupons";
 import { alabamaOrderIds } from "@/lib/shop/alabama";
 import { webOrderExtras, type WebOrderExtra } from "@/lib/fulfillment/web-orders";
+import { pickTally, type PickTally } from "@/lib/fulfillment/tally";
+import { booksSettings } from "@/lib/books/books";
+import { DEFAULT_BOOKS_SETTINGS } from "@/lib/books/fees";
 
 export const dynamic = "force-dynamic";
 
@@ -28,6 +31,75 @@ const TAB_LABEL: Record<ShipTab, string> = {
   shipped: "Shipped (30 days)",
   cancelled: "Cancelled (30 days)",
 };
+
+const VENUE_LABEL: Record<string, string> = {
+  ebay: "eBay",
+  mercari: "Mercari",
+  poshmark: "Poshmark",
+  depop: "Depop",
+  whatnot: "Whatnot",
+  hip: "Hip",
+  tes: "TES",
+  fia: "FIA",
+  rnr: "R&R",
+};
+const usd = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/** What the packages shown under "To pick" come to: item prices less the
+ *  marketplace's cut. A ballpark; the books have the full picture. */
+function TallyStrip({ t }: { t: PickTally }) {
+  const cell = "px-4 py-3";
+  const label = "text-xs uppercase tracking-wider text-brand-ink/50";
+  const notes = [
+    "Item prices only; shipping and sales tax are left out.",
+    t.estimated > 0
+      ? `The cut is estimated from your fee rates on ${t.estimated} of ${t.packages} package${t.packages === 1 ? "" : "s"}.`
+      : "The cut is each marketplace's real fee.",
+    t.unpriced > 0 ? `${t.unpriced} item${t.unpriced === 1 ? " has" : "s have"} no price on record and count as $0.` : null,
+    "Item cost and postage aren't taken off.",
+  ].filter(Boolean);
+  return (
+    <div className="mb-6 rounded border border-brand-ink/15 bg-brand-ink/[0.03]">
+      <div className="flex flex-wrap items-stretch divide-x divide-brand-ink/10">
+        <div className={cell}>
+          <div className={label}>To pick</div>
+          <div className="text-lg">
+            {t.packages} package{t.packages === 1 ? "" : "s"} · {t.items} item{t.items === 1 ? "" : "s"}
+          </div>
+        </div>
+        <div className={cell}>
+          <div className={label}>Sales</div>
+          <div className="text-lg tabular-nums">{usd(t.sales)}</div>
+        </div>
+        <div className={cell}>
+          <div className={label}>Marketplace cut</div>
+          <div className="text-lg tabular-nums">−{usd(t.fees)}</div>
+        </div>
+        <div className={cell}>
+          <div className={label}>You keep, about</div>
+          <div className="text-lg font-semibold tabular-nums">{usd(t.net)}</div>
+        </div>
+      </div>
+      {t.byVenue.length > 1 && (
+        <p className="px-4 py-2 border-t border-brand-ink/10 text-sm text-brand-ink/70">
+          {t.byVenue.map((v, i) => (
+            <span key={v.venue} className="whitespace-nowrap">
+              {i > 0 && <span className="mx-2 text-brand-ink/30">·</span>}
+              {VENUE_LABEL[v.venue] ?? v.venue} {usd(v.net)}
+              <span className="text-brand-ink/50"> ({v.packages})</span>
+            </span>
+          ))}
+        </p>
+      )}
+      <p className="px-4 py-2 border-t border-brand-ink/10 text-xs text-brand-ink/50">
+        {notes.join(" ")}{" "}
+        <Link href="/admin/books/settings" className="underline hover:text-brand-ink">
+          Fee rates
+        </Link>
+      </p>
+    </div>
+  );
+}
 
 export default async function ShipPage({ searchParams }: { searchParams: { tab?: string } }) {
   if (!(await shipTablesReady())) {
@@ -63,6 +135,11 @@ export default async function ShipPage({ searchParams }: { searchParams: { tab?:
   const ebayAccess = await hasGrantedScope(FULFILLMENT_SCOPE).catch(() => false);
   const tab: ShipTab = SHIP_TABS.includes(searchParams.tab as ShipTab) ? (searchParams.tab as ShipTab) : "to_pick";
   const { orders, counts } = await loadShipQueue(tab);
+  // A ballpark of what's waiting to be picked: item prices less the venue's cut.
+  const tally =
+    tab === "to_pick" && orders.length
+      ? pickTally(orders, await booksSettings().catch(() => DEFAULT_BOOKS_SETTINGS))
+      : null;
   // Website / Hip packages: the delist toggle and the Pirate Ship handoff.
   const web: Record<string, WebOrderExtra[]> = await webOrderExtras(
     orders.filter((o) => o.venue === "tes" || o.venue === "fia" || o.venue === "hip").map((o) => o.id)
@@ -143,6 +220,8 @@ export default async function ShipPage({ searchParams }: { searchParams: { tab?:
           </Link>
         ))}
       </div>
+
+      {tally && <TallyStrip t={tally} />}
 
       <ShipTable
         orders={orders}
