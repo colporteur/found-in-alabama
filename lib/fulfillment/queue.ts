@@ -430,6 +430,8 @@ export type ShipOrder = {
   shippingPaid: number | null;
   salesTax: number | null;
   buyerFee: number | null;
+  /** The venue's real fee for the order, when FIA has it (eBay orders). */
+  venueFees?: number | null;
   /** Website orders: what an invoice code took off the items. */
   discount: number | null;
   /** Invoice stock line shelf Todd picked (category id, "store"), or null = automatic. */
@@ -462,6 +464,7 @@ function toOrder(r: Row): ShipOrder {
     shippingPaid: r.shipping_paid == null ? null : Number(r.shipping_paid),
     salesTax: r.sales_tax == null ? null : Number(r.sales_tax),
     buyerFee: r.buyer_fee == null ? null : Number(r.buyer_fee),
+    venueFees: r.venue_fees == null ? null : Number(r.venue_fees),
     discount: r.discount == null ? null : Number(r.discount),
     pitchCategoryId: (r.pitch_category_id as string | null | undefined) ?? null,
     pitchSearch: cleanPitchSearch(r.pitch_search),
