@@ -47,6 +47,45 @@ const SOURCE_LABEL: Record<string, string> = {
   manual: "Manual",
 };
 
+const SHIP_LABEL: Record<string, { label: string; cls: string }> = {
+  envelope: { label: "Envelope", cls: "bg-sky-100 text-sky-900" },
+  calculated: { label: "Calculated", cls: "bg-amber-100 text-amber-900" },
+  media: { label: "Media Mail", cls: "bg-emerald-100 text-emerald-900" },
+};
+
+/** 1 → "1 oz", 16 → "1 lb", 20 → "1 lb 4 oz". */
+function weightText(totalOz: number): string {
+  const lb = Math.floor(totalOz / 16);
+  const oz = Math.round((totalOz - lb * 16) * 10) / 10;
+  return [lb ? `${lb} lb` : "", oz || !lb ? `${oz} oz` : ""].filter(Boolean).join(" ");
+}
+
+/** Shipping selection and weight, to check at a glance. Same values and "*"
+ *  as the table view. Hidden until a draft is written or has either one. */
+function ShipLine({ d }: { d: DraftSummary }) {
+  const oz = d.weightOz || d.assumedWeightOz || null;
+  if (!d.title && !d.shippingProfile && !oz) return null;
+  const ship = d.shippingProfile ? SHIP_LABEL[d.shippingProfile] ?? { label: d.shippingProfile, cls: "bg-brand-ink/10" } : null;
+  const chip = "rounded px-1.5 py-0.5 font-semibold";
+  const missing = "bg-red-100 text-red-900";
+  return (
+    <p className="flex flex-wrap items-center gap-1.5 text-xs mt-1.5">
+      <span className={`${chip} ${ship?.cls ?? missing}`}>{ship?.label ?? "No shipping set"}</span>
+      {oz ? (
+        <span
+          className={`${chip} bg-brand-ink/5 text-brand-ink`}
+          title={d.weightOz ? "Weight given at intake or by hand" : "* assumed by the writer, not weighed"}
+        >
+          {weightText(oz)}
+          {!d.weightOz && "*"}
+        </span>
+      ) : (
+        <span className={`${chip} ${missing}`}>No weight</span>
+      )}
+    </p>
+  );
+}
+
 export function DraftGrid({
   drafts,
   readyCount,
@@ -310,6 +349,7 @@ export function DraftGrid({
                     {d.price != null && <> · ${d.price.toFixed(2)}</>}
                     {d.tier && <> · {d.tier}</>}
                   </p>
+                  <ShipLine d={d} />
                   {d.generationError && d.status !== "generating" && (
                     <p className="text-xs text-red-800 mt-1 line-clamp-2">Write failed: {d.generationError}</p>
                   )}
