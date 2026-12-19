@@ -2,6 +2,7 @@
 // POST  /api/admin/listings/:id  { action: "discard" | "restore" | "approve" | "unapprove" | "send_back", note? }
 //       { action: "unverified", index, decision: "keep" | "remove" } — words the item doesn't show
 //       { action: "mark_listed", ebay? } — published from Nifty (eBay item number or link optional)
+//       { action: "back_to_approved" } — an "in Nifty" send that never reached Nifty: send it again
 // Signed-in admin only.
 
 import { NextRequest, NextResponse } from "next/server";
@@ -9,6 +10,7 @@ import { auth } from "@/auth";
 import { parseSpecifics, setDraftStatus, updateDraft, type DraftEdit } from "@/lib/listings/drafts";
 import { approveDrafts, decideUnverified, sendBackDraft, unapproveDraft } from "@/lib/listings/review";
 import { markListed } from "@/lib/listings/published";
+import { backToApproved } from "@/lib/listings/nifty";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -86,6 +88,9 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
       break;
     case "mark_listed":
       r = await markListed(params.id, typeof b.ebay === "string" ? b.ebay : null);
+      break;
+    case "back_to_approved":
+      r = await backToApproved(params.id, who);
       break;
     case "unverified":
       r = await decideUnverified(params.id, Number(b.index), b.decision === "remove" ? "remove" : "keep");

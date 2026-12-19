@@ -41,3 +41,11 @@ test("hashtagFreeDescription: Depop-safe card numbers", async () => {
     "Includes Canseco No. 389, Ryan No. 13, Bagwell No. 755 and RC-12. vintage No. 1 seed."
   );
 });
+
+test("back to approved: only in-Nifty drafts Nifty never showed FIA", async () => {
+  const { backToApprovedBlock } = await import("./nifty.ts");
+  assert.equal(backToApprovedBlock({ status: "in_nifty", captured: false }), null);
+  assert.match(String(backToApprovedBlock({ status: "in_nifty", captured: true })), /in Nifty/);
+  assert.match(String(backToApprovedBlock({ status: "published", captured: false })), /published/);
+  assert.match(String(backToApprovedBlock({ status: "approved", captured: false })), /approved/);
+});

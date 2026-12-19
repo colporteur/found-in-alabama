@@ -287,3 +287,46 @@ export async function recordNiftyResult(
     WHERE id = ${draftId}`);
   return { ok: true };
 }
+
+/** Pure: may an "in Nifty" draft go back to Approved? Only while Nifty never
+ *  showed FIA the item (no capture of that Nifty id). A captured item really
+ *  is in Nifty, and sending it again would make a second listing. */
+export function backToApprovedBlock(d: { status: string; captured: boolean }): string | null {
+  if (d.status !== "in_nifty") return `Only an "in Nifty" draft can go back to approved (this one is "${d.status.replace("_", " ")}")`;
+  if (d.captured) return "FIA has seen this item in Nifty, so it is there. Not reset: find it in Nifty instead.";
+  return null;
+}
+
+/** "Back to approved" (Dec 19 2026): for a send the extension reported as
+ *  done that never reached Nifty. Clears the dead Nifty id so the extension
+ *  sends the draft again; the old id and send time are kept in
+ *  ai_meta.niftyResets. Unlinks the registry row only if it still points at
+ *  that same dead id. */
+export async function backToApproved(draftId: string, who: string): Promise<{ ok: boolean; error?: string }> {
+  const [d] = await rows(sql`
+    SELECT d.status, d.nifty_item_id, d.nifty_sent_at, d.registry_item_id,
+           EXISTS (SELECT 1 FROM items i WHERE i.nifty_id = d.nifty_item_id) AS captured
+    FROM listing_drafts d WHERE d.id = ${draftId}::uuid`);
+  if (!d) return { ok: false, error: "Draft not found" };
+  const block = backToApprovedBlock({ status: String(d.status), captured: d.captured === true });
+  if (block) return { ok: false, error: block };
+  const oldId = (d.nifty_item_id as string | null) ?? null;
+  const entry = { niftyId: oldId, sentAt: d.nifty_sent_at ?? null, at: new Date().toISOString(), by: who };
+  const done = await rows(sql`
+    UPDATE listing_drafts
+       SET status = 'approved', nifty_item_id = NULL, nifty_sent_at = NULL, nifty_error = NULL,
+           nifty_warnings = '[]'::jsonb,
+           ai_meta = jsonb_set(COALESCE(ai_meta, '{}'::jsonb), '{niftyResets}',
+                     COALESCE(ai_meta->'niftyResets', '[]'::jsonb) || ${JSON.stringify([entry])}::jsonb),
+           updated_at = now()
+     WHERE id = ${draftId}::uuid AND status = 'in_nifty' RETURNING id`);
+  if (!done.length) return { ok: false, error: "The draft changed meanwhile; reload the page" };
+  if (oldId && d.registry_item_id) {
+    await db
+      .execute(sql`
+        UPDATE registry_items SET nifty_id = NULL, updated_at = now()
+         WHERE id = ${String(d.registry_item_id)} AND nifty_id = ${oldId} AND nifty_item_ref IS NULL`)
+      .catch(() => undefined);
+  }
+  return { ok: true };
+}
