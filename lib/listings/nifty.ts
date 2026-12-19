@@ -50,7 +50,9 @@ export const DEFAULT_TEMPLATES: Record<TemplateKey, string> = {
   photo: "9a006a95-586d-470d-8cf6-c27c3d8ca1f0", // RPPC baby studio portrait
   paper_envelope: "cc781110-9437-44f9-bd3e-e3ca96b3bcf9", // 1938 valentine card
   paper_calculated: "2da6b784-370b-4208-a884-5c90f954162f", // 1947 St Bernard church bulletin
-  book: "eb6cbd53-5502-422a-9852-a8a54d7768b9", // Ohatchee community cookbook
+  // Dec 19 2026: the Ohatchee cookbook (eb6cbd53…) sold, and drafts built from a
+  // template on no venue reached Nifty with no venues and couldn't be opened.
+  book: "8c0f49d4-8eb5-468b-89c6-0bee5df3077e", // Strong Family Histories Vol. V (Media Mail, all five venues)
   media: "aa70009c-768e-4f4c-9b8f-35e8986cb005", // Jerry Reed 45
   general: "4bd099e6-b941-45ca-8f58-a75a4999287a", // 1976 Exxon bicentennial piece
 };
@@ -92,8 +94,10 @@ export function pickTemplateKey(i: { kind?: string | null; categoryPath?: string
   const path = (i.categoryPath ?? "").toLowerCase();
   const title = (i.title ?? "").toLowerCase();
   const ship = (i.shippingProfile ?? "").toLowerCase();
-  if (kind === "book" || kind === "magazine" || /^books/.test(path) || ship === "media") return "book";
+  // Records, CDs and DVDs first: they ship Media Mail too, but belong on the
+  // media template (Dec 19 2026: LP lots went out on the book template).
   if (kind === "record" || /^(music|movies)/.test(path)) return "media";
+  if (kind === "book" || kind === "magazine" || /^books/.test(path) || ship === "media") return "book";
   if (kind === "postcard" || /postcard/.test(path)) {
     return /\brppc\b|real photo/.test(title) ? "photo" : "postcard";
   }
