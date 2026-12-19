@@ -32,7 +32,7 @@ import { CONDITIONS } from "@/lib/listings/rules";
 import { combineLot } from "@/lib/listings/lots";
 import { addToLot } from "@/lib/listings/open-lots";
 import { completeFixes, fixPhotos, fixQueue, hasOpenFix } from "@/lib/listings/fixes";
-import { updateDraft } from "@/lib/listings/drafts";
+import { cleanQuantity, draftQuantity, setDraftQuantity, updateDraft } from "@/lib/listings/drafts";
 import { claudeCreateDraft } from "@/lib/listings/claude-create";
 import { checkSlug, draftHaul, setDraftHaul } from "@/lib/books/books";
 import { RELIGIOUS_RULE } from "@/lib/rnr/religious";
@@ -42,6 +42,30 @@ const HAUL_FIELD = {
   description:
     "Journal haul slug (e.g. \"paper-patches-talladega-sale\"). Set it ONLY when Todd has told you which haul this item came from — never guess from bins, photos or folder names. \"none\" clears it. Slugs: the hauls tool's journalPosts list. It goes first in the Nifty Private Notes and ties the item to that haul's costs.",
 };
+
+const QUANTITY_FIELD = {
+  type: "number",
+  description:
+    "How many identical items this listing sells. Every item is quantity 1 — leave this out unless Todd has told you a different number (e.g. \"I have 5 of these\"). Never infer it from photos. Whole number 1–999.",
+};
+
+/** Pull `quantity` out of the tool args (undefined = not sent; validated before anything is written). */
+function takeQuantity(a: Record<string, unknown>): { rest: Record<string, unknown>; quantity: number | undefined } {
+  if (!("quantity" in a) || a.quantity == null) {
+    const { quantity: _q, ...rest } = a;
+    void _q;
+    return { rest, quantity: undefined };
+  }
+  const { quantity, ...rest } = a;
+  return { rest, quantity: cleanQuantity(quantity) };
+}
+
+async function applyQuantity(id: string, quantity: number | undefined) {
+  if (quantity === undefined) return undefined;
+  const r = await setDraftQuantity(id, quantity);
+  if (!r.ok) throw new Error(r.error ?? "Quantity not saved");
+  return r.quantity;
+}
 
 /** Pull `haul` out of the tool args. undefined = not sent; null = clear. */
 function takeHaul(a: Record<string, unknown>): { rest: Record<string, unknown>; haul: string | null | undefined } {
@@ -94,7 +118,9 @@ function buildTools(who: string): ToolDef[] {
         const line = h.slug
           ? `JOURNAL HAUL: ${h.slug}${h.title ? ` (${h.title})` : ""}. Leave it unless Todd says otherwise.`
           : "JOURNAL HAUL: none set. Set one (haul field or listing_set_haul) only if Todd tells you which haul this came from.";
-        return rawContent([{ type: "text", text: line }, ...packet]);
+        const qty = await draftQuantity(id).catch(() => 1);
+        const qLine = `QUANTITY: ${qty}. Leave it unless Todd tells you how many he has (quantity field on listing_save / listing_revise, or listing_set_quantity).`;
+        return rawContent([{ type: "text", text: `${line}\n${qLine}` }, ...packet]);
       },
     },
     {
@@ -129,6 +155,39 @@ function buildTools(who: string): ToolDef[] {
           }
         }
         return { haul: haul ?? null, results };
+      },
+    },
+    {
+      name: "listing_set_quantity",
+      title: "Set a draft's quantity (Todd said)",
+      readOnly: false,
+      description:
+        "Change how many identical items a listing draft sells. Every draft is quantity 1; use this ONLY when Todd tells you a different number (or tells you to put it back to 1). Works on drafts waiting for you, written drafts in Review, and other unapproved drafts — no fix request needed. Approved or published drafts can't be changed here.",
+      inputSchema: {
+        type: "object",
+        required: ["quantity"],
+        properties: {
+          draft_id: { type: "string", description: "One draft" },
+          draft_ids: { type: "array", items: { type: "string" }, maxItems: 100, description: "Or several drafts that get the same quantity" },
+          quantity: QUANTITY_FIELD,
+        },
+      },
+      run: async (a) => {
+        const q = cleanQuantity(a.quantity);
+        const ids = [
+          ...(Array.isArray(a.draft_ids) ? (a.draft_ids as unknown[]).map(String) : []),
+          ...(typeof a.draft_id === "string" ? [a.draft_id] : []),
+        ].slice(0, 100);
+        if (!ids.length) throw new Error("Send draft_id or draft_ids.");
+        const results = [];
+        for (const id of ids) {
+          try {
+            results.push({ draftId: id, ...(await setDraftQuantity(id, q)) });
+          } catch (err) {
+            results.push({ draftId: id, ok: false, error: (err as Error).message });
+          }
+        }
+        return { quantity: q, results };
       },
     },
     {
@@ -325,13 +384,15 @@ function buildTools(who: string): ToolDef[] {
       inputSchema: { type: "object", required: ["draft_id"], properties: {} as Record<string, unknown> },
       run: async (a) => {
         const id = argStr(a, "draft_id", 40) ?? "";
-        const { rest, haul } = takeHaul(a);
+        const { rest: afterQty, quantity } = takeQuantity(a);
+        const { rest, haul } = takeHaul(afterQty);
         const { draft_id: _drop, ...changes } = rest;
         void _drop;
-        if (!Object.keys(changes).length && haul === undefined) throw new Error("Send at least one field to change.");
-        if (!Object.keys(changes).length) return setDraftHaul(id, haul ?? null);
-        const r = await reviseClaudeWrite(id, changes, who);
-        return haul === undefined ? r : { ...r, haul: await setDraftHaul(id, haul) };
+        if (!Object.keys(changes).length && haul === undefined && quantity === undefined) throw new Error("Send at least one field to change.");
+        const out: Record<string, unknown> = Object.keys(changes).length ? { ...(await reviseClaudeWrite(id, changes, who)) } : { ok: true };
+        if (haul !== undefined) out.haul = await setDraftHaul(id, haul);
+        if (quantity !== undefined) out.quantity = await applyQuantity(id, quantity);
+        return out;
       },
     },
     {
@@ -433,7 +494,7 @@ function buildTools(who: string): ToolDef[] {
           source_note: { type: "string", description: "Where it came from, e.g. \"Oxford AL estate sale, Oct 2026\"" },
           photo_note: { type: "string", description: "Which photos Todd should add and in what order, e.g. \"Batch 02: 10312026–10312026_013, case closed first\"" },
           weight_oz: { type: "number", description: "Packed weight, if known" },
-          quantity: { type: "number" },
+          quantity: QUANTITY_FIELD,
         },
       },
       run: async (a) => {
@@ -455,6 +516,7 @@ function buildTools(who: string): ToolDef[] {
         properties: {
           draft_id: { type: "string" },
           haul: HAUL_FIELD,
+          quantity: QUANTITY_FIELD,
           title: { type: "string", description: "≤ 80 characters; aim for 70–80" },
           description: { type: "string", description: "Plain text, ≤ 1,400 characters; first paragraph says what it is + a condition sentence" },
           condition: { type: "string", enum: CONDITIONS },
@@ -498,11 +560,14 @@ function buildTools(who: string): ToolDef[] {
       },
       run: async (a) => {
         const id = argStr(a, "draft_id", 40) ?? "";
-        const { rest, haul } = takeHaul(a);
+        const { rest: afterQty, quantity } = takeQuantity(a);
+        const { rest, haul } = takeHaul(afterQty);
         const { draft_id: _drop, ...listing } = rest;
         void _drop;
-        const r = await saveClaudeWrite(id, listing, who);
-        return haul === undefined ? r : { ...r, haul: await setDraftHaul(id, haul) };
+        const out: Record<string, unknown> = { ...(await saveClaudeWrite(id, listing, who)) };
+        if (haul !== undefined) out.haul = await setDraftHaul(id, haul);
+        if (quantity !== undefined) out.quantity = await applyQuantity(id, quantity);
+        return out;
       },
     },
   ];

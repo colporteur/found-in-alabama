@@ -302,6 +302,33 @@ export function formatSpecifics(spec: Record<string, string | string[]> | null):
 
 const EDITABLE_STATUSES = new Set<string>(EDITABLE_STATUS_LIST);
 
+/** Every draft is quantity 1 unless Todd says otherwise. Clamp to 1–999. */
+export function cleanQuantity(v: unknown): number {
+  const n = Math.round(Number(v));
+  if (!Number.isFinite(n) || n < 1) throw new Error("Quantity must be a whole number of 1 or more.");
+  return Math.min(999, n);
+}
+
+export async function draftQuantity(id: string): Promise<number> {
+  const [d] = await rows(sql`SELECT quantity FROM listing_drafts WHERE id = ${id}`);
+  return Number(d?.quantity ?? 1) || 1;
+}
+
+/** Claude sets a draft's quantity when Todd tells it to (connector). Works on
+ *  drafts waiting for Claude or still editable; doesn't mark the draft as
+ *  hand-edited. */
+export async function setDraftQuantity(id: string, quantity: unknown): Promise<{ ok: boolean; quantity?: number; was?: number; error?: string }> {
+  const q = cleanQuantity(quantity);
+  const [d] = await rows(sql`SELECT status, quantity FROM listing_drafts WHERE id = ${id}`);
+  if (!d) return { ok: false, error: "Draft not found" };
+  const status = String(d.status);
+  if (!EDITABLE_STATUSES.has(status) && status !== "with_claude") {
+    return { ok: false, error: `A ${status} draft's quantity can't be changed here — Todd changes it in Nifty or the FIA admin.` };
+  }
+  await db.execute(sql`UPDATE listing_drafts SET quantity = ${q}, updated_at = now() WHERE id = ${id}`);
+  return { ok: true, quantity: q, was: Number(d.quantity ?? 1) || 1 };
+}
+
 export async function updateDraft(id: string, edit: DraftEdit): Promise<{ ok: boolean; error?: string }> {
   const [d] = await rows(sql`SELECT status, registry_item_id FROM listing_drafts WHERE id = ${id}`);
   if (!d) return { ok: false, error: "Draft not found" };
