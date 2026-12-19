@@ -1,0 +1,110 @@
+// eBay Store newsletters ("store email campaigns") — Sell Marketing API,
+// email_campaign resource. Same OAuth grant and scope (sell.marketing) as
+// the markdown sales in sell-api.ts.
+//
+// THIS FILE ONLY READS. Nothing here creates, changes, schedules or sends
+// a newsletter. It exists to answer the Phase 0 questions in
+// claude/ebay-newsletter-storefront.md: who the audiences are, what
+// campaigns already exist, and what eBay's report returns.
+//
+// eBay's reference pages give the paths but not every query format, so the
+// campaign list tries a short list of spellings and reports which one eBay
+// accepted. Raw replies are kept so the checks page can show exactly what
+// came back.
+
+import { sellApi, SellApiError, SellApiNoTokenError } from "./sell-api";
+
+const BASE = "/sell/marketing/v1/email_campaign";
+
+import {
+  EMAIL_CAMPAIGN_TYPES,
+  EMAIL_CAMPAIGN_LABELS,
+  campaignListQueries,
+  reportWindow,
+  firstArray,
+  type CheckResult,
+  type EmailCampaignType,
+} from "./email-campaigns-core";
+
+export * from "./email-campaigns-core";
+
+function parse(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
+}
+
+async function check(label: string, request: string): Promise<CheckResult> {
+  try {
+    const body = await sellApi<unknown>(request);
+    return { label, request, ok: true, status: 200, body };
+  } catch (e) {
+    if (e instanceof SellApiError) {
+      return { label, request, ok: false, status: e.status, body: parse(e.body), error: `eBay said HTTP ${e.status}` };
+    }
+    if (e instanceof SellApiNoTokenError) {
+      return { label, request, ok: false, status: null, body: null, error: "No eBay sign-in on file. Reconnect at /admin/ebay/sales/connect." };
+    }
+    return { label, request, ok: false, status: null, body: null, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/** Audiences eBay offers for one campaign type. */
+export function checkAudiences(type: EmailCampaignType): Promise<CheckResult> {
+  return check(`Audiences — ${EMAIL_CAMPAIGN_LABELS[type]}`, `${BASE}/audience?emailCampaignType=${type}`);
+}
+
+/** Existing campaigns of one type. Stops at the first spelling eBay accepts. */
+export async function checkCampaigns(type: EmailCampaignType): Promise<CheckResult> {
+  let last: CheckResult | null = null;
+  for (const q of campaignListQueries(type)) {
+    last = await check(`Campaigns — ${EMAIL_CAMPAIGN_LABELS[type]}`, `${BASE}?${q}`);
+    // Only a 400 means "wrong spelling"; anything else is a real answer.
+    if (last.ok || last.status !== 400) return last;
+  }
+  return last!;
+}
+
+/** Opens, clicks and sales from newsletters over the last `days` days. */
+export function checkReport(days = 90): Promise<CheckResult> {
+  const { startDate, endDate } = reportWindow(days);
+  return check(`Report — last ${days} days`, `${BASE}/report?startDate=${startDate}&endDate=${endDate}`);
+}
+
+/** The email eBay would send for an existing campaign (raw HTML inside). */
+export function checkPreview(campaignId: string): Promise<CheckResult> {
+  return check(`Preview — campaign ${campaignId}`, `${BASE}/${encodeURIComponent(campaignId)}/email_preview`);
+}
+
+export type NewsletterChecks = {
+  ranAt: string;
+  audiences: CheckResult[];
+  campaigns: CheckResult[];
+  report: CheckResult;
+  /** Preview of the first existing campaign found, if any. */
+  preview: CheckResult | null;
+};
+
+/** Run every read-only check, one call at a time (about 14 calls). */
+export async function runNewsletterChecks(): Promise<NewsletterChecks> {
+  const audiences: CheckResult[] = [];
+  const campaigns: CheckResult[] = [];
+  for (const type of EMAIL_CAMPAIGN_TYPES) {
+    audiences.push(await checkAudiences(type));
+    campaigns.push(await checkCampaigns(type));
+  }
+  const report = await checkReport(90);
+
+  let preview: CheckResult | null = null;
+  for (const c of campaigns) {
+    const first = firstArray(c.body, ["campaigns", "emailCampaigns"])[0];
+    const id = first?.emailCampaignId;
+    if (typeof id === "string" && id) {
+      preview = await checkPreview(id);
+      break;
+    }
+  }
+  return { ranAt: new Date().toISOString(), audiences, campaigns, report, preview };
+}

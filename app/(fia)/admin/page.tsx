@@ -128,6 +128,11 @@ export default async function AdminDashboard() {
           desc="Markdown sales, order discounts, and vouchers."
         />
         <Tool
+          href="/admin/ebay/newsletters"
+          title="Store newsletters"
+          desc="Read-only checks of eBay newsletter audiences, campaigns and results."
+        />
+        <Tool
           href="/admin/ebay/connect"
           title="eBay connection"
           desc="API credentials and token status."
