@@ -18,6 +18,10 @@ test("which template a draft uses", () => {
   assert.equal(pickTemplateKey({ kind: "postcard", categoryPath: pc, title: "RPPC Depot Real Photo" }), "photo");
   assert.equal(pickTemplateKey({ kind: "book", categoryPath: "Books & Magazines > Books" }), "book");
   assert.equal(pickTemplateKey({ kind: "record", categoryPath: "Music > Vinyl Records" }), "media");
+  // Media Mail records/CDs/DVDs stay on the media template (Dec 19 2026)
+  assert.equal(pickTemplateKey({ kind: "record", categoryPath: "Music > Vinyl Records", shippingProfile: "media" }), "media");
+  assert.equal(pickTemplateKey({ kind: "other", categoryPath: "Movies & TV > DVDs & Blu-ray Discs", shippingProfile: "media" }), "media");
+  assert.equal(pickTemplateKey({ kind: "other", categoryPath: "Collectibles > Paper", shippingProfile: "media" }), "book");
   assert.equal(pickTemplateKey({ kind: "ephemera", shippingProfile: "calculated" }), "paper_calculated");
   assert.equal(pickTemplateKey({ kind: "ephemera", shippingProfile: "envelope" }), "paper_envelope");
   assert.equal(pickTemplateKey({ kind: "other", categoryPath: "Collectibles > Advertising", shippingProfile: "calculated" }), "general");
