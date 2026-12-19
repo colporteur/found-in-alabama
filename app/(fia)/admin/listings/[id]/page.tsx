@@ -26,6 +26,7 @@ import { poolReady } from "@/lib/listings/pool";
 import { db } from "@/db";
 import { sql } from "drizzle-orm";
 import { MarkListed } from "./MarkListed";
+import { BackToApproved } from "./BackToApproved";
 import { FixPanel } from "./FixPanel";
 import { FIXABLE, fixesForDraft } from "@/lib/listings/fixes";
 import { EbayPublishPanel } from "./EbayPublishPanel";
@@ -302,6 +303,7 @@ export default async function DraftPage({ params }: { params: { id: string } }) 
             </p>
           )}
           {d.status === "in_nifty" && <MarkListed id={d.id} />}
+          {d.status === "in_nifty" && <BackToApproved id={d.id} />}
           {d.niftyWarnings.length > 0 && (
             <ul className="text-xs list-disc pl-4 text-brand-ink/70">
               {d.niftyWarnings.map((w, k) => (
