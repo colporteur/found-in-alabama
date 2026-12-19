@@ -38,22 +38,36 @@ export type CheckResult = {
   error?: string;
 };
 
-/** Query spellings to try for the campaign list, most likely first. */
+/** Query spellings to try for the campaign list, most likely first.
+ *  eBay's reference gives `q=campaignType:WELCOME,ITEM_SHOWCASE` and says a
+ *  type is required; it also has errors for a missing limit, offset and
+ *  marketplace, so those are tried too. */
 export function campaignListQueries(type: EmailCampaignType): string[] {
   return [
-    `q=campaignType:${type}&limit=50`,
-    `q=campaignType:%7B${type}%7D&limit=50`,
-    `q=${encodeURIComponent(`campaignType:${type}`)}&limit=50`,
+    `q=campaignType:${type}&limit=50&offset=0`,
+    `q=campaignType:${type}`,
+    `q=campaignType:${type}&q=marketplaceId:EBAY_US&limit=50&offset=0`,
+    `q=campaignType:${type}&marketplaceId=EBAY_US&limit=50&offset=0`,
+    `q=${encodeURIComponent(`campaignType:${type}`)}&limit=50&offset=0`,
   ];
 }
 
-/** Report window as eBay's UTC timestamps: the last `days` days up to `now`. */
+/** Report window as eBay's UTC timestamps, milliseconds included (eBay's own
+ *  example is 2022-11-01T19:09:02.768Z): the last `days` days up to `now`. */
 export function reportWindow(days: number, now: Date = new Date()): { startDate: string; endDate: string } {
-  const iso = (d: Date) => d.toISOString().replace(/\.\d{3}Z$/, "Z");
   return {
-    startDate: iso(new Date(now.getTime() - days * 86_400_000)),
-    endDate: iso(now),
+    startDate: new Date(now.getTime() - days * 86_400_000).toISOString(),
+    endDate: now.toISOString(),
   };
+}
+
+/** eBay's own words for a failed call: "35303: The query string q is malformed." */
+export function ebayErrorText(body: unknown): string {
+  const errors = firstArray(body, ["errors"]);
+  return errors
+    .map((e) => [e.errorId, e.longMessage || e.message].filter(Boolean).join(": "))
+    .filter(Boolean)
+    .join(" · ");
 }
 
 /** Pull the list out of a reply whatever eBay named it. */

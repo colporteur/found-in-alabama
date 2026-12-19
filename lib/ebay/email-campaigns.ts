@@ -22,6 +22,7 @@ import {
   campaignListQueries,
   reportWindow,
   firstArray,
+  ebayErrorText,
   type CheckResult,
   type EmailCampaignType,
 } from "./email-campaigns-core";
@@ -42,7 +43,9 @@ async function check(label: string, request: string): Promise<CheckResult> {
     return { label, request, ok: true, status: 200, body };
   } catch (e) {
     if (e instanceof SellApiError) {
-      return { label, request, ok: false, status: e.status, body: parse(e.body), error: `eBay said HTTP ${e.status}` };
+      const body = parse(e.body);
+      const said = ebayErrorText(body);
+      return { label, request, ok: false, status: e.status, body, error: `eBay said HTTP ${e.status}${said ? ` — ${said}` : ""}` };
     }
     if (e instanceof SellApiNoTokenError) {
       return { label, request, ok: false, status: null, body: null, error: "No eBay sign-in on file. Reconnect at /admin/ebay/sales/connect." };
@@ -58,19 +61,25 @@ export function checkAudiences(type: EmailCampaignType): Promise<CheckResult> {
 
 /** Existing campaigns of one type. Stops at the first spelling eBay accepts. */
 export async function checkCampaigns(type: EmailCampaignType): Promise<CheckResult> {
+  const tried: string[] = [];
   let last: CheckResult | null = null;
   for (const q of campaignListQueries(type)) {
     last = await check(`Campaigns — ${EMAIL_CAMPAIGN_LABELS[type]}`, `${BASE}?${q}`);
     // Only a 400 means "wrong spelling"; anything else is a real answer.
     if (last.ok || last.status !== 400) return last;
+    tried.push(`${q} → ${last.error ?? "failed"}`);
   }
-  return last!;
+  // Every spelling failed: keep what each one was told, for the raw view.
+  return { ...last!, body: { tried, lastReply: last!.body } };
 }
 
 /** Opens, clicks and sales from newsletters over the last `days` days. */
 export function checkReport(days = 90): Promise<CheckResult> {
   const { startDate, endDate } = reportWindow(days);
-  return check(`Report — last ${days} days`, `${BASE}/report?startDate=${startDate}&endDate=${endDate}`);
+  return check(
+    `Report — last ${days} days`,
+    `${BASE}/report?startDate=${encodeURIComponent(startDate)}&endDate=${encodeURIComponent(endDate)}`
+  );
 }
 
 /** The email eBay would send for an existing campaign (raw HTML inside). */
