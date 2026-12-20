@@ -42,6 +42,12 @@ export type NewsletterRow = typeof ebayNewsletters.$inferSelect;
 
 const RELIST_GRACE_DAYS = 3; // same rule as getNewArrivals in storefront.ts
 
+// "Just in" is counted in whole days, US Central: anything listed on or
+// after the day 30 days ago. Counting to the minute made an item stop being
+// Just in while Todd was still editing (Dec 19, 2026: two plates listed
+// 30 days and four minutes earlier).
+const JUST_IN_CUTOFF = sql`((date_trunc('day', now() AT TIME ZONE 'America/Chicago') - make_interval(days => ${JUST_IN_DAYS})) AT TIME ZONE 'America/Chicago')`;
+
 export type Candidate = {
   itemId: string;
   title: string;
@@ -62,7 +68,7 @@ export async function haulCandidates(slug: string, limit = 80): Promise<Candidat
   const res = await db.execute(sql`
     SELECT l.item_id AS "itemId", l.title, l.price::text AS price, l.primary_image_url AS "imageUrl",
            l.start_time AS "listedAt",
-           (l.start_time > now() - make_interval(days => ${JUST_IN_DAYS})
+           (l.start_time > ${JUST_IN_CUTOFF}
              AND NOT EXISTS (
                SELECT 1 FROM registry_items x
                WHERE x.title_normalized = r.title_normalized
@@ -95,7 +101,7 @@ export async function haulOptions(): Promise<HaulOption[]> {
     FROM registry_items r
     JOIN ebay_listings l ON l.item_id = r.primary_ebay_item_id
     WHERE r.haul_post_slug IS NOT NULL AND l.quantity > 0
-      AND l.start_time > now() - make_interval(days => ${JUST_IN_DAYS})
+      AND l.start_time > ${JUST_IN_CUTOFF}
       AND NOT EXISTS (
         SELECT 1 FROM registry_items x
         WHERE x.title_normalized = r.title_normalized
@@ -233,11 +239,12 @@ function asDraft(row: NewsletterRow): NewsletterDraft {
  */
 export async function problemsFor(row: NewsletterRow): Promise<DraftProblem[]> {
   let older = 0;
+  let olderTitles: string[] = [];
   const extra: DraftProblem[] = [];
   if (row.itemIds.length) {
     const res = await db.execute(sql`
-      SELECT l.item_id AS id, (l.quantity > 0) AS live,
-        (l.start_time > now() - make_interval(days => ${JUST_IN_DAYS})
+      SELECT l.item_id AS id, l.title AS title, (l.quantity > 0) AS live,
+        (l.start_time > ${JUST_IN_CUTOFF}
           AND NOT EXISTS (
             SELECT 1 FROM registry_items r JOIN registry_items x ON x.title_normalized = r.title_normalized
             WHERE r.primary_ebay_item_id = l.item_id
@@ -246,13 +253,15 @@ export async function problemsFor(row: NewsletterRow): Promise<DraftProblem[]> {
           )) AS "justIn"
       FROM ebay_listings l WHERE l.item_id IN ${sql`(${sql.join(row.itemIds.map((i) => sql`${i}`), sql`, `)})`}
     `);
-    const seen = new Map((res.rows as { id: string; live: boolean; justIn: boolean }[]).map((r) => [String(r.id), r]));
+    const seen = new Map((res.rows as { id: string; title: string; live: boolean; justIn: boolean }[]).map((r) => [String(r.id), r]));
     const gone = row.itemIds.filter((id) => !seen.get(id)?.live);
     if (gone.length)
       extra.push({ field: "items", text: `${gone.length} chosen item(s) are no longer for sale on eBay (${gone.slice(0, 3).join(", ")}${gone.length > 3 ? ", …" : ""}). Remove them.` });
-    older = row.itemIds.filter((id) => seen.get(id)?.live && !seen.get(id)?.justIn).length;
+    const olderIds = row.itemIds.filter((id) => seen.get(id)?.live && !seen.get(id)?.justIn);
+    older = olderIds.length;
+    olderTitles = olderIds.map((id) => String(seen.get(id)?.title ?? id).replace(/&amp;/g, "&").replace(/&apos;/g, "'"));
   }
-  const problems = [...draftProblems(asDraft(row), { olderItemCount: older }), ...extra];
+  const problems = [...draftProblems(asDraft(row), { olderItemCount: older, olderTitles }), ...extra];
   if (row.scheduleAt) {
     const others = await db
       .select({ id: ebayNewsletters.id, type: ebayNewsletters.type, status: ebayNewsletters.status, scheduleAt: ebayNewsletters.scheduleAt, subject: ebayNewsletters.subject })
