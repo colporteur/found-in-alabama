@@ -26,7 +26,7 @@ import QRCode from "qrcode";
 import { searchPitchText, searchPitchUrl } from "@/lib/shop/invoice-search";
 import { alabamaCategorySet, pickWeBuy, WE_BUY } from "@/lib/shop/invoice-webuy";
 import { getBuySettings, buyingReady } from "@/lib/buying/offers";
-import { EBAY_STORE_URL, page2Picks, typicalPrice, type Page2Item } from "@/lib/shop/invoice-page2";
+import { EBAY_STORE_URL, page2Picks, typicalPrice, venuePitch, type Page2Item } from "@/lib/shop/invoice-page2";
 import { InvoiceSheets, type InvoiceData } from "./InvoiceSheets";
 
 export const dynamic = "force-dynamic";
@@ -93,14 +93,14 @@ export default async function InvoicesPage({ searchParams }: { searchParams: { i
   });
   // The stock line and QR code for each package that has a code.
   const pitches = new Map<string, { text: string | null; qr: string | null; site: PitchSite }>();
-  // eBay packages can also carry a second label (lib/shop/invoice-page2.ts):
-  // save-us-as-a-seller, a few items from the same shelf, the We buy line.
-  // It is built for every eBay package here and printed only when the
-  // "eBay 2nd page" box is ticked on the invoice screen.
+  // Marketplace packages can also carry a second label
+  // (lib/shop/invoice-page2.ts): follow us there, a few items from the same
+  // shelf, the We buy line. It is built for every such package here and
+  // printed only when the "2nd page" box is ticked on the invoice screen.
   const page2 = new Map<string, NonNullable<InvoiceData["page2"]>>();
   for (const o of orders) {
     const c = codes.get(o.id);
-    const second = o.venue === "ebay";
+    const second = venuePitch(o.venue, EBAY_STORE_URL);
     if (!c && !second) continue;
     const { site, cat, exact } = picked.get(o.id)!;
     const sCount = o.pitchSearch ? searchCounts.get(o.id) ?? 0 : 0;
@@ -121,16 +121,19 @@ export default async function InvoicesPage({ searchParams }: { searchParams: { i
     }
     if (second) {
       const items: Page2Item[] = ctx
-        ? await page2Picks({ site, categoryId: shelfPitch?.categoryId ?? null, cats: ctx.cats, boughtTitles: o.lines.map((l) => l.title ?? ""), target: typicalPrice(o.lines.map((l) => l.price)) }).catch(() => [])
+        ? await page2Picks({ venue: o.venue, categoryId: shelfPitch?.categoryId ?? null, cats: ctx.cats, boughtTitles: o.lines.map((l) => l.title ?? ""), target: typicalPrice(o.lines.map((l) => l.price)) }).catch(() => [])
         : [];
       page2.set(o.id, {
         site,
+        pitch: { name: second.name, head: second.head, how: second.url ? second.how : second.howNoQr, why: second.why, place: second.place },
         domain: SITE_DOMAIN[site],
         stock: p?.text ?? null,
         items,
-        // The QR code here leads to the eBay store (to save the seller);
-        // page one's coupon box has the one to Todd's own site.
-        qrSvg: await QRCode.toString(EBAY_STORE_URL, { type: "svg", margin: 0, errorCorrectionLevel: "M" }).catch(() => null),
+        // The QR code here leads to our page on that marketplace (to follow
+        // us); page one's coupon box has the one to Todd's own site.
+        qrSvg: second.url
+          ? await QRCode.toString(second.url, { type: "svg", margin: 0, errorCorrectionLevel: "M" }).catch(() => null)
+          : null,
       });
     }
   }
