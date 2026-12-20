@@ -42,8 +42,11 @@ export type NewsletterDraft = {
   scheduleAt: Date | null;
 };
 
+// eBay refused a 12-item haul issue on Dec 19, 2026 (error 35210, "itemIds
+// size exceeds maximum"). Its guide gives 10 for the other manual types and
+// no number for this one, so 10 is used here until eBay says otherwise.
 export const ITEM_LIMITS: Record<StudioType, { min: number; max: number }> = {
-  ITEM_SHOWCASE: { min: 4, max: 12 },
+  ITEM_SHOWCASE: { min: 4, max: 10 },
   WELCOME: { min: 0, max: 0 },
 };
 

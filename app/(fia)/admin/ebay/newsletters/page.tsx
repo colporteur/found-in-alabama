@@ -70,7 +70,7 @@ export default async function NewsletterStudioPage() {
         <div className="bg-white border border-brand-ink/15 rounded-lg p-5">
           <h3 className="font-medium mb-1">Haul issue</h3>
           <p className="text-sm text-brand-ink/60 mb-3">
-            eBay&apos;s &quot;New products &amp; collections&quot;. One journal haul and up to twelve of its
+            eBay&apos;s &quot;New products &amp; collections&quot;. One journal haul and up to ten of its
             items first listed in the last {JUST_IN_DAYS} days. Recreates are left out.
           </p>
           {hauls.length === 0 ? (
