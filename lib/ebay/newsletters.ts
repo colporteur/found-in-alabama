@@ -64,7 +64,7 @@ export type Candidate = {
  * "Just in" = started in the last 30 days AND the registry has no older row
  * with the same title under a different eBay number (a Nifty recreate).
  */
-export async function haulCandidates(slug: string, limit = 80): Promise<Candidate[]> {
+export async function haulCandidates(slug: string, limit = 80 /* the editor asks for every one */): Promise<Candidate[]> {
   const res = await db.execute(sql`
     SELECT l.item_id AS "itemId", l.title, l.price::text AS price, l.primary_image_url AS "imageUrl",
            l.start_time AS "listedAt",
@@ -80,7 +80,7 @@ export async function haulCandidates(slug: string, limit = 80): Promise<Candidat
     JOIN ebay_listings l ON l.item_id = r.primary_ebay_item_id
     WHERE r.haul_post_slug = ${slug} AND l.quantity > 0 AND l.start_time IS NOT NULL
     ORDER BY "justIn" DESC, l.price DESC NULLS LAST
-    LIMIT ${Math.max(1, Math.min(200, limit))}
+    LIMIT ${Math.max(1, Math.min(1500, limit))}
   `);
   return (res.rows as Record<string, unknown>[]).map((r) => ({
     itemId: String(r.itemId),

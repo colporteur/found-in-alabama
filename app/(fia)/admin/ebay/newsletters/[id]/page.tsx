@@ -30,7 +30,7 @@ export default async function NewsletterPage({ params }: { params: { id: string 
 
   const type = row.type as EmailCampaignType;
   const [candidates, audiences, categories, problems, remote] = await Promise.all([
-    row.haulSlug ? haulCandidates(row.haulSlug) : Promise.resolve([]),
+    row.haulSlug ? haulCandidates(row.haulSlug, 1500) : Promise.resolve([]),
     audienceOptions(type),
     type === "WELCOME" ? welcomeCategories() : Promise.resolve([]),
     row.status === "scheduled" ? Promise.resolve([]) : problemsFor(row),
