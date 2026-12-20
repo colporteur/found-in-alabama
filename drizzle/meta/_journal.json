@@ -547,6 +547,13 @@
       "when": 1797295000000,
       "tag": "0076_gift_refunds_tries",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1797740000000,
+      "tag": "0077_ebay_newsletters",
+      "breakpoints": true
     }
   ]
 }

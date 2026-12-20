@@ -135,7 +135,7 @@ export default async function AdminDashboard() {
         <Tool
           href="/admin/ebay/newsletters"
           title="Store newsletters"
-          desc="Read-only checks of eBay newsletter audiences, campaigns and results."
+          desc="Draft eBay Store newsletters from your hauls and schedule them on eBay when you approve."
         />
         <Tool
           href="/admin/ebay/connect"
