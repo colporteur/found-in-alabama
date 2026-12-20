@@ -48,10 +48,12 @@ export type InvoiceData = {
   /** "We buy old paper in bulk" + the page, for a package that is mostly
    *  ephemera or mostly Alabama items; printed only when there's room. */
   weBuy?: { text: string; url: string } | null;
-  /** eBay packages only: what the optional second label carries
-   *  (lib/shop/invoice-page2.ts). Printed when "eBay 2nd page" is ticked. */
+  /** Marketplace packages only: what the optional second label carries
+   *  (lib/shop/invoice-page2.ts). Printed when "2nd page" is ticked. */
   page2?: {
     site: "fia" | "tes" | "rnr";
+    /** The follow-us ask for the marketplace the buyer used (venuePitch). */
+    pitch: { name: string; head: string; how: string; why: string; place: string };
     domain: string;
     /** "theephemeralstate.com has over 4,300 postcards in stock today" */
     stock: string | null;
@@ -418,26 +420,34 @@ function Invoice({ inv, photos, onFit }: { inv: InvoiceData; photos: boolean; on
 }
 
 /**
- * The second label for an eBay package: save us as a seller (with a QR
- * code to the eBay store), a few items from the shelf page one recommends,
+ * The second label for a marketplace package: follow us there (with a QR
+ * code to our page on that marketplace), a few items from the shelf page one recommends,
  * and the We buy line with room to be read. Text only unless photos are
  * ticked. When it prints, page one leaves its own We buy line off.
  */
+/** The eBay heart, drawn large enough to read on a thermal label. */
+function heartBig(text: string) {
+  const parts = text.split("♡");
+  return parts.map((t, i) => (
+    <Fragment key={i}>
+      {t}
+      {i < parts.length - 1 && <span className="inv-p2-heart">♡</span>}
+    </Fragment>
+  ));
+}
+
 function SecondPage({ inv, photos }: { inv: InvoiceData; photos: boolean }) {
   const p2 = inv.page2!;
   return (
     <div className="invoice inv-p2">
       <p className="inv-p2-thanks">Thank you{inv.buyer ? `, ${inv.buyer}` : ""}!</p>
       <div className="inv-p2-save">
-        <p className="inv-p2-save-head">Save us as a seller on eBay</p>
+        <p className="inv-p2-save-head">{p2.pitch.head}</p>
         <div className="inv-p2-save-row">
           {p2.qrSvg && <div className="inv-p2-qr" dangerouslySetInnerHTML={{ __html: p2.qrSvg }} />}
           <div className="inv-p2-save-text">
-            <p className="inv-p2-save-how">
-              {p2.qrSvg ? "Scan to open" : "Open"} the <b>Alabama Collects</b> store on eBay, then tap the{" "}
-              <span className="inv-p2-heart">♡</span> by our name.
-            </p>
-            <p className="inv-p2-save-why">You&apos;ll see each new haul first and get our newsletter about twice a month.</p>
+            <p className="inv-p2-save-how">{heartBig(p2.pitch.how)}</p>
+            <p className="inv-p2-save-why">{p2.pitch.why}</p>
           </div>
         </div>
       </div>
@@ -457,14 +467,14 @@ function SecondPage({ inv, photos }: { inv: InvoiceData; photos: boolean }) {
         </div>
       )}
       <p className="inv-p2-where">
-        {p2.items.length > 0 ? "Find these in our eBay store, or at " : "Shop our eBay store, or "}
+        {p2.items.length > 0 ? `Find these in ${p2.pitch.place}, or at ` : `Shop ${p2.pitch.place}, or `}
         <b>{p2.domain}</b>
         {inv.coupon ? (
           <>
             , where code <b>{inv.coupon.code}</b> takes {inv.coupon.percent}% off
           </>
         ) : null}
-        .{p2.stock ? ` ${p2.stock}.` : ""} It also links to us on the other marketplaces.
+        .{p2.stock ? ` ${p2.stock}.` : ""}
       </p>
       {inv.weBuy && (
         <p className="inv-p2-webuy">
@@ -498,7 +508,7 @@ export function InvoiceSheets({ invoices }: { invoices: InvoiceData[] }) {
       if (localStorage.getItem(PICK_ORDER_KEY) === "0") setPickSorted(false);
     } catch {}
   }, []);
-  // The eBay second label: off unless ticked; remembered on this computer.
+  // The marketplace second label: off unless ticked; remembered on this computer.
   const [page2On, setPage2On] = useState(false);
   const [page2Photos, setPage2Photos] = useState(false);
   useEffect(() => {
@@ -576,7 +586,7 @@ export function InvoiceSheets({ invoices }: { invoices: InvoiceData[] }) {
         </label>
         {page2Count > 0 && (
           <>
-            <label title="Print a second label for each eBay package: save us as a seller, a few items from the same shelf, and the We buy line.">
+            <label title="Print a second label for each marketplace package (eBay, Depop, Poshmark, Mercari, Whatnot, HipPostcard): follow us there, a few items from the same shelf, and the We buy line.">
               <input
                 type="checkbox"
                 checked={page2On}
@@ -585,7 +595,7 @@ export function InvoiceSheets({ invoices }: { invoices: InvoiceData[] }) {
                   remember(PAGE2_KEY, e.target.checked);
                 }}
               />{" "}
-              eBay 2nd page{page2On ? ` (+${page2Count} label${page2Count === 1 ? "" : "s"})` : ""}
+              2nd page{page2On ? ` (+${page2Count} label${page2Count === 1 ? "" : "s"})` : ""}
             </label>
             {page2On && (
               <label title="Small photos beside the items on the second label. Try a test print: photos are coarse on the Zebra.">
@@ -734,13 +744,13 @@ const INVOICE_CSS = `
   .inv-coupon-skip { position: absolute; left: 0.15in; right: 0.15in; visibility: hidden; }
   .inv-coupon-note { margin: 8px 0 0; font-size: 11px; color: #b00020; text-align: center; }
   .inv-note-quiet { color: #666; }
-  /* The eBay second label (SecondPage). Black on white, thick borders, no
+  /* The marketplace second label (SecondPage). Black on white, thick borders, no
      solid fills: a filled black area smears on the Zebra. */
   .inv-p2 { display: flex; flex-direction: column; gap: 0.12in; }
   .inv-p2 p { margin: 0; }
   .inv-p2-thanks { font-size: 15px; font-weight: 800; text-align: center; overflow-wrap: anywhere; }
   .inv-p2-save { padding: 8px 8px 9px; border: 3px solid #000; border-radius: 6px; text-align: center; break-inside: avoid; }
-  .inv-p2-save-head { font-family: Arial, Helvetica, sans-serif; font-size: 19px; font-weight: 900; line-height: 1.15; text-transform: uppercase; letter-spacing: .02em; }
+  .inv-p2-save-head { font-family: Arial, Helvetica, sans-serif; font-size: 18px; font-weight: 900; line-height: 1.15; text-transform: uppercase; letter-spacing: .02em; }
   .inv-p2-save-row { display: flex; align-items: center; gap: 10px; margin-top: 6px; text-align: left; }
   .inv-p2-save-text { flex: 1; min-width: 0; }
   .inv-p2-save-how { font-size: 12.5px; line-height: 1.3; }
