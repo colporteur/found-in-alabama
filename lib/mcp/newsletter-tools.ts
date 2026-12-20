@@ -106,21 +106,29 @@ export function newsletterTools(_who: string): ToolDef[] {
         "One journal haul for a newsletter: Todd's own post (title, date, place, text) and its in-stock eBay listings with price, each marked Just in or older stock. Use the post and these titles as the only facts. Give a haul from newsletter_overview.",
       inputSchema: {
         type: "object",
-        properties: { haul: { type: "string", description: "Haul slug from newsletter_overview" } },
+        properties: {
+          haul: { type: "string", description: "Haul slug from newsletter_overview" },
+          find: { type: "string", description: "Optional words that must all be in a listing's title, to look through a large haul (e.g. 'railroad photo')" },
+        },
         required: ["haul"],
       },
       run: async (a) => {
         const slug = argStr(a, "haul", 120) ?? "";
         const post = getPost(slug);
         if (!post || post.type !== "haul") throw new Error("No published journal haul has that slug.");
-        const items = await haulCandidates(slug, 120);
+        const all = await haulCandidates(slug, 1500);
+        const words = (argStr(a, "find", 80) ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+        const matching = words.length ? all.filter((i) => words.every((w) => i.title.toLowerCase().includes(w))) : all;
+        const items = matching.slice(0, 150);
         return {
           haul: slug,
           title: post.title,
           posted: post.date,
           excerpt: post.excerpt ?? "",
           post: plain(post.contentHtml),
-          justInCount: items.filter((i) => i.justIn).length,
+          listingsInStock: all.length,
+          justInCount: all.filter((i) => i.justIn).length,
+          matching: matching.length,
           items: items.map((i) => ({
             item_id: i.itemId,
             title: i.title,
@@ -128,7 +136,10 @@ export function newsletterTools(_who: string): ToolDef[] {
             listed: i.listedAt.slice(0, 10),
             justIn: i.justIn,
           })),
-          note: "Showing up to 120 listings, Just in first, then by price.",
+          note:
+            matching.length > items.length
+              ? `Showing ${items.length} of ${matching.length}, Just in first, then highest price. Use "find" with title words to see the rest.`
+              : "Just in first, then highest price.",
         };
       },
     },
@@ -145,7 +156,7 @@ export function newsletterTools(_who: string): ToolDef[] {
       run: async (a) => {
         const row = await getNewsletter(newsletterId(a));
         if (!row) throw new Error("No newsletter has that id.");
-        const cands = row.haulSlug ? await haulCandidates(row.haulSlug, 200) : [];
+        const cands = row.haulSlug ? await haulCandidates(row.haulSlug, 1500) : [];
         const byId = new Map(cands.map((c) => [c.itemId, c]));
         return {
           ...summary(row),
@@ -205,7 +216,7 @@ export function newsletterTools(_who: string): ToolDef[] {
         if (Array.isArray(a.item_ids)) {
           itemIds = a.item_ids.map((x) => String(x).trim());
           // Only listings from this newsletter's own haul may be chosen.
-          const allowed = new Set((before.haulSlug ? await haulCandidates(before.haulSlug, 200) : []).map((c) => c.itemId));
+          const allowed = new Set((before.haulSlug ? await haulCandidates(before.haulSlug, 1500) : []).map((c) => c.itemId));
           const strangers = itemIds.filter((x) => !allowed.has(x));
           if (strangers.length) throw new Error(`These are not in-stock listings from this haul: ${strangers.slice(0, 5).join(", ")}.`);
         }

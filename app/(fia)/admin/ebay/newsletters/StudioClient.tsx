@@ -93,8 +93,19 @@ export function NewsletterEditor(p: EditorProps) {
   const [note, setNote] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [dirty, setDirty] = useState(false);
+  const [find, setFind] = useState("");
+  const [shown, setShown] = useState(60);
 
   const byId = useMemo(() => new Map(p.candidates.map((c) => [c.itemId, c])), [p.candidates]);
+  // Every word typed must be in the title. Chosen items always stay in view.
+  const matches = useMemo(() => {
+    const words = find.toLowerCase().split(/\s+/).filter(Boolean);
+    if (!words.length) return p.candidates;
+    return p.candidates.filter((c) => {
+      const t = c.title.toLowerCase();
+      return words.every((w) => t.includes(w));
+    });
+  }, [find, p.candidates]);
   const touch = () => {
     setDirty(true);
     setConfirming(false);
@@ -243,8 +254,20 @@ export function NewsletterEditor(p: EditorProps) {
               ))}
             </ol>
           )}
+          <div className="flex flex-wrap items-center gap-3 mb-3">
+            <input
+              className="border border-brand-ink/25 rounded px-3 py-1.5 text-sm bg-white w-64"
+              placeholder="Find by words in the title"
+              value={find}
+              onChange={(e) => { setFind(e.target.value); setShown(60); }}
+            />
+            <span className="text-xs text-brand-ink/60">
+              {find ? `${matches.length} of ${p.candidates.length} match` : `${p.candidates.length} listings from this haul`} · showing{" "}
+              {Math.min(shown, matches.length)} · Just in first, then highest price
+            </span>
+          </div>
           <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-3 max-h-[32rem] overflow-auto">
-            {p.candidates.map((c) => {
+            {matches.slice(0, shown).map((c) => {
               const on = itemIds.includes(c.itemId);
               return (
                 <button
@@ -256,7 +279,7 @@ export function NewsletterEditor(p: EditorProps) {
                 >
                   {c.imageUrl && (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={c.imageUrl} alt="" className="w-full aspect-square object-cover mb-1" />
+                    <img src={c.imageUrl} alt="" loading="lazy" className="w-full aspect-square object-cover mb-1" />
                   )}
                   <span className="line-clamp-2">{c.title}</span>
                   <span className="flex justify-between mt-1 text-brand-ink/60">
@@ -267,6 +290,15 @@ export function NewsletterEditor(p: EditorProps) {
               );
             })}
           </div>
+          {matches.length > shown && (
+            <button
+              type="button"
+              onClick={() => setShown((n) => n + 120)}
+              className="mt-3 text-sm font-medium px-4 py-2 rounded border border-brand-ink/30 hover:bg-brand-yellow/30"
+            >
+              Show more ({matches.length - shown} not shown)
+            </button>
+          )}
         </div>
       )}
 
