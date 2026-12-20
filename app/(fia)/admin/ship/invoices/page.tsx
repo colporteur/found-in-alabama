@@ -26,6 +26,7 @@ import QRCode from "qrcode";
 import { searchPitchText, searchPitchUrl } from "@/lib/shop/invoice-search";
 import { alabamaCategorySet, pickWeBuy, WE_BUY } from "@/lib/shop/invoice-webuy";
 import { getBuySettings, buyingReady } from "@/lib/buying/offers";
+import { page2Picks, type Page2Item } from "@/lib/shop/invoice-page2";
 import { InvoiceSheets, type InvoiceData } from "./InvoiceSheets";
 
 export const dynamic = "force-dynamic";
@@ -92,22 +93,46 @@ export default async function InvoicesPage({ searchParams }: { searchParams: { i
   });
   // The stock line and QR code for each package that has a code.
   const pitches = new Map<string, { text: string | null; qr: string | null; site: PitchSite }>();
+  // eBay packages can also carry a second label (lib/shop/invoice-page2.ts):
+  // save-us-as-a-seller, a few items from the same shelf, the We buy line.
+  // It is built for every eBay package here and printed only when the
+  // "eBay 2nd page" box is ticked on the invoice screen.
+  const page2 = new Map<string, NonNullable<InvoiceData["page2"]>>();
   for (const o of orders) {
     const c = codes.get(o.id);
-    if (!c) continue;
+    const second = o.venue === "ebay";
+    if (!c && !second) continue;
     const { site, cat, exact } = picked.get(o.id)!;
     const sCount = o.pitchSearch ? searchCounts.get(o.id) ?? 0 : 0;
-    const p = o.pitchSearch && sCount > 0
-      ? { text: searchPitchText(o.pitchSearch, sCount), url: searchPitchUrl(o.pitchSearch, c.code) }
-      : ctx
-      ? choosePitch({ site, startCat: cat, cats: ctx.cats, counter: ctx.counters[site], tesSet: ctx.tesSet, rnrSet: ctx.rnr?.set, min: settings?.stockMin ?? 25, slugOf: ctx.slugOf, code: c.code, exact })
+    const searchPitch = o.pitchSearch && sCount > 0
+      ? { text: searchPitchText(o.pitchSearch, sCount), url: searchPitchUrl(o.pitchSearch, c?.code) }
       : null;
-    const url = p?.url ?? `https://${SITE_DOMAIN[site]}/?code=${c.code}`;
-    const qr =
-      settings?.qr !== false
-        ? await QRCode.toString(url, { type: "svg", margin: 0, errorCorrectionLevel: "M" }).catch(() => null)
-        : null;
-    pitches.set(o.id, { text: settings?.stockLine !== false && p ? p.text : null, qr, site });
+    const shelfPitch = !searchPitch && ctx
+      ? choosePitch({ site, startCat: cat, cats: ctx.cats, counter: ctx.counters[site], tesSet: ctx.tesSet, rnrSet: ctx.rnr?.set, min: settings?.stockMin ?? 25, slugOf: ctx.slugOf, code: c?.code, exact })
+      : null;
+    const p = searchPitch ?? shelfPitch;
+    const url = p?.url ?? `https://${SITE_DOMAIN[site]}/${c ? `?code=${c.code}` : ""}`;
+    if (c) {
+      const qr =
+        settings?.qr !== false
+          ? await QRCode.toString(url, { type: "svg", margin: 0, errorCorrectionLevel: "M" }).catch(() => null)
+          : null;
+      pitches.set(o.id, { text: settings?.stockLine !== false && p ? p.text : null, qr, site });
+    }
+    if (second) {
+      const items: Page2Item[] = ctx
+        ? await page2Picks({ site, categoryId: shelfPitch?.categoryId ?? null, cats: ctx.cats, boughtTitles: o.lines.map((l) => l.title ?? "") }).catch(() => [])
+        : [];
+      page2.set(o.id, {
+        site,
+        domain: SITE_DOMAIN[site],
+        stock: p?.text ?? null,
+        items,
+        // Always a QR code here, whatever the coupon box setting: the second
+        // label has the room, and Todd wants it to lead to his own site.
+        qrSvg: await QRCode.toString(url, { type: "svg", margin: 0, errorCorrectionLevel: "M" }).catch(() => null),
+      });
+    }
   }
   const data: InvoiceData[] = orders.map((o) => {
     const website = o.venue === "tes" || o.venue === "fia" || o.venue === "rnr";
@@ -145,6 +170,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: { i
           : null;
       })(),
       weBuy: weBuyFor(o.id),
+      page2: page2.get(o.id) ?? null,
       lines: o.lines.map((l) => ({ id: l.id, title: l.title ?? "(no title)", qty: l.quantity, price: l.price, img: l.imageUrl, sku: l.binSku })),
     };
   });

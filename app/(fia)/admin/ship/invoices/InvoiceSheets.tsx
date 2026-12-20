@@ -6,7 +6,7 @@
 // totals are editable before printing; Print records the packages as
 // invoiced.
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { planInvoiceExtras, type CouponLayout } from "@/lib/shop/coupon-fit";
 import { SITES } from "@/lib/sites";
 
@@ -48,6 +48,17 @@ export type InvoiceData = {
   /** "We buy old paper in bulk" + the page, for a package that is mostly
    *  ephemera or mostly Alabama items; printed only when there's room. */
   weBuy?: { text: string; url: string } | null;
+  /** eBay packages only: what the optional second label carries
+   *  (lib/shop/invoice-page2.ts). Printed when "eBay 2nd page" is ticked. */
+  page2?: {
+    site: "fia" | "tes" | "rnr";
+    domain: string;
+    /** "theephemeralstate.com has over 4,300 postcards in stock today" */
+    stock: string | null;
+    items: Array<{ title: string; price: string | null; img: string | null }>;
+    /** QR code (SVG) to that shelf on Todd's own site, with the code filled in. */
+    qrSvg: string | null;
+  } | null;
   lines: Array<{ id: string; title: string; qty: number; price: number | null; img: string | null; sku: string | null }>;
 };
 
@@ -406,6 +417,69 @@ function Invoice({ inv, photos, onFit }: { inv: InvoiceData; photos: boolean; on
   );
 }
 
+/**
+ * The second label for an eBay package: save us as a seller, a few items
+ * from the shelf page one recommends, the QR code to Todd's own site, and
+ * the We buy line with room to be read. Text only unless photos are ticked.
+ */
+function SecondPage({ inv, photos }: { inv: InvoiceData; photos: boolean }) {
+  const p2 = inv.page2!;
+  return (
+    <div className="invoice inv-p2">
+      <p className="inv-p2-thanks">Thank you{inv.buyer ? `, ${inv.buyer}` : ""}!</p>
+      <div className="inv-p2-save">
+        <p className="inv-p2-save-head">Save us as a seller on eBay</p>
+        <p className="inv-p2-save-how">
+          Open the <b>Alabama Collects</b> store on eBay and tap the <span className="inv-p2-heart">♡</span> by our name.
+        </p>
+        <p className="inv-p2-save-why">You&apos;ll see each new haul first and get our newsletter about twice a month.</p>
+      </div>
+      {p2.items.length > 0 && (
+        <div className="inv-p2-more">
+          <p className="inv-p2-more-head">More from the same shelf</p>
+          {p2.items.map((it, i) => (
+            <div key={i} className="inv-p2-item">
+              {photos && it.img && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={it.img} alt="" className="inv-thumb" />
+              )}
+              <span className="inv-p2-item-title">{it.title}</span>
+              {it.price && <span className="inv-p2-item-price">${it.price}</span>}
+            </div>
+          ))}
+          <p className="inv-p2-where">
+            Find these in our eBay store, or at <b>{p2.domain}</b>
+            {inv.coupon ? (
+              <>
+                , where code <b>{inv.coupon.code}</b> takes {inv.coupon.percent}% off
+              </>
+            ) : null}
+            .
+          </p>
+        </div>
+      )}
+      <div className="inv-p2-site">
+        {p2.qrSvg && <div className="inv-p2-qr" dangerouslySetInnerHTML={{ __html: p2.qrSvg }} />}
+        <div className="inv-p2-site-text">
+          {/* The stock line already opens with the site's name. */}
+          {p2.stock ? <p className="inv-p2-site-name">{p2.stock}.</p> : <p className="inv-p2-site-name">{p2.domain}</p>}
+          <p className="inv-p2-site-links">Shop there, or follow its links to us on the marketplace you like best.</p>
+        </div>
+      </div>
+      {inv.weBuy && (
+        <p className="inv-p2-webuy">
+          {inv.weBuy.text}
+          <br />
+          <b>{inv.weBuy.url}</b>
+        </p>
+      )}
+    </div>
+  );
+}
+
+const PAGE2_KEY = "fia.invoices.ebayPage2";
+const PAGE2_PHOTOS_KEY = "fia.invoices.ebayPage2Photos";
+
 /** What .inv-coupon-snug takes off the plain box: 8px less top margin and
  *  4px less padding top and bottom (keep in step with the CSS below). */
 const SNUG_SAVES_PX = 16;
@@ -424,6 +498,21 @@ export function InvoiceSheets({ invoices }: { invoices: InvoiceData[] }) {
       if (localStorage.getItem(PICK_ORDER_KEY) === "0") setPickSorted(false);
     } catch {}
   }, []);
+  // The eBay second label: off unless ticked; remembered on this computer.
+  const [page2On, setPage2On] = useState(false);
+  const [page2Photos, setPage2Photos] = useState(false);
+  useEffect(() => {
+    try {
+      if (localStorage.getItem(PAGE2_KEY) === "1") setPage2On(true);
+      if (localStorage.getItem(PAGE2_PHOTOS_KEY) === "1") setPage2Photos(true);
+    } catch {}
+  }, []);
+  const remember = (key: string, on: boolean) => {
+    try {
+      localStorage.setItem(key, on ? "1" : "0");
+    } catch {}
+  };
+  const page2Count = invoices.filter((i) => i.page2).length;
   const choosePickSorted = (on: boolean) => {
     setPickSorted(on);
     try {
@@ -485,6 +574,34 @@ export function InvoiceSheets({ invoices }: { invoices: InvoiceData[] }) {
         <label title="Print the labels in the same order as the pick list for these packages, so they come off the printer already sorted.">
           <input type="checkbox" checked={pickSorted} onChange={(e) => choosePickSorted(e.target.checked)} /> Pick list order
         </label>
+        {page2Count > 0 && (
+          <>
+            <label title="Print a second label for each eBay package: save us as a seller, a few items from the same shelf, and the We buy line.">
+              <input
+                type="checkbox"
+                checked={page2On}
+                onChange={(e) => {
+                  setPage2On(e.target.checked);
+                  remember(PAGE2_KEY, e.target.checked);
+                }}
+              />{" "}
+              eBay 2nd page{page2On ? ` (+${page2Count} label${page2Count === 1 ? "" : "s"})` : ""}
+            </label>
+            {page2On && (
+              <label title="Small photos beside the items on the second label. Try a test print: photos are coarse on the Zebra.">
+                <input
+                  type="checkbox"
+                  checked={page2Photos}
+                  onChange={(e) => {
+                    setPage2Photos(e.target.checked);
+                    remember(PAGE2_PHOTOS_KEY, e.target.checked);
+                  }}
+                />{" "}
+                with photos
+              </label>
+            )}
+          </>
+        )}
         <button type="button" onClick={print} disabled={busy || !invoices.length}>
           {busy ? "Loading photos…" : "Print"}
         </button>
@@ -512,7 +629,10 @@ export function InvoiceSheets({ invoices }: { invoices: InvoiceData[] }) {
       </p>
       {!invoices.length && <p className="no-print inv-hint">No packages selected.</p>}
       {shown.map((inv) => (
-        <Invoice key={inv.id} inv={inv} photos={photos} onFit={onFit} />
+        <Fragment key={inv.id}>
+          <Invoice inv={inv} photos={photos} onFit={onFit} />
+          {page2On && inv.page2 && <SecondPage inv={inv} photos={page2Photos} />}
+        </Fragment>
       ))}
     </div>
   );
@@ -613,6 +733,31 @@ const INVOICE_CSS = `
   .inv-coupon-skip { position: absolute; left: 0.15in; right: 0.15in; visibility: hidden; }
   .inv-coupon-note { margin: 8px 0 0; font-size: 11px; color: #b00020; text-align: center; }
   .inv-note-quiet { color: #666; }
+  /* The eBay second label (SecondPage). Black on white, thick borders, no
+     solid fills: a filled black area smears on the Zebra. */
+  .inv-p2 { display: flex; flex-direction: column; gap: 0.12in; }
+  .inv-p2 p { margin: 0; }
+  .inv-p2-thanks { font-size: 15px; font-weight: 800; text-align: center; overflow-wrap: anywhere; }
+  .inv-p2-save { padding: 8px 8px 9px; border: 3px solid #000; border-radius: 6px; text-align: center; break-inside: avoid; }
+  .inv-p2-save-head { font-family: Arial, Helvetica, sans-serif; font-size: 19px; font-weight: 900; line-height: 1.15; text-transform: uppercase; letter-spacing: .02em; }
+  .inv-p2-save-how { margin-top: 5px !important; font-size: 12.5px; line-height: 1.3; }
+  .inv-p2-heart { font-size: 20px; font-weight: 900; line-height: 0; vertical-align: -2px; }
+  .inv-p2-save-why { margin-top: 4px !important; font-size: 11px; line-height: 1.3; }
+  .inv-p2-more { break-inside: avoid; }
+  .inv-p2-more-head { padding-bottom: 3px; border-bottom: 1px solid #000; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; }
+  .inv-p2-item { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid #000; }
+  .inv-p2-item-title { flex: 1; min-width: 0; font-size: 11.5px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .inv-p2-item-price { flex: 0 0 auto; font-size: 12px; font-weight: 700; white-space: nowrap; }
+  .inv-p2-where { margin-top: 5px !important; font-size: 10.5px; line-height: 1.3; text-align: center; }
+  .inv-p2-site { display: flex; align-items: center; gap: 10px; break-inside: avoid; }
+  .inv-p2-qr { width: 0.95in; height: 0.95in; flex: 0 0 auto; }
+  .inv-p2-qr svg { width: 100%; height: 100%; display: block; }
+  .inv-p2-site-text { flex: 1; min-width: 0; }
+  .inv-p2-site-name { font-size: 13px; font-weight: 800; line-height: 1.25; overflow-wrap: anywhere; }
+  .inv-p2-site-links { margin-top: 2px !important; font-size: 10px; line-height: 1.25; }
+  .inv-p2-webuy { margin-top: auto !important; padding-top: 6px; border-top: 1px solid #000; font-size: 12.5px; line-height: 1.3; text-align: center; break-inside: avoid; }
+  .inv-p2-webuy b { font-size: 13.5px; font-weight: 900; }
   @page { size: 4in 6in; margin: 0.15in; }
   @media print {
     html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; min-height: 0 !important; display: block !important; }
