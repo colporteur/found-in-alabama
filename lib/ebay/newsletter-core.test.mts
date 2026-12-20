@@ -41,7 +41,8 @@ test('HTML is refused for now', () => {
 
 test('item count, duplicates and bad numbers', () => {
   assert.match(draftProblems({ ...good(), itemIds: ids(3) }, { now: NOW })[0].text, /at least 4/);
-  assert.match(draftProblems({ ...good(), itemIds: ids(13) }, { now: NOW })[0].text, /at most 12/);
+  assert.match(draftProblems({ ...good(), itemIds: ids(11) }, { now: NOW })[0].text, /at most 10/);
+  assert.deepEqual(draftProblems({ ...good(), itemIds: ids(10) }, { now: NOW }), []);
   assert.match(draftProblems({ ...good(), itemIds: [...ids(5), ids(5)[0]] }, { now: NOW })[0].text, /twice/);
   assert.match(draftProblems({ ...good(), itemIds: [...ids(4), 'abc'] }, { now: NOW })[0].text, /item number/);
 });
