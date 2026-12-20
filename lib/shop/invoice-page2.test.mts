@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { withDescendants, choosePicks } from './invoice-page2-core.ts';
+import { withDescendants, choosePicks, typicalPrice, nearPrice } from './invoice-page2-core.ts';
 
 test('withDescendants walks the whole shelf and survives a loop', () => {
   const cats = [
@@ -37,4 +37,17 @@ test('choosePicks skips what was bought and near-copies, and tidies titles', () 
     'Ohio Registered Chauffeur Badge',
   ]);
   assert.deepEqual(choosePicks([], ['x'], 4), []);
+});
+
+test('typicalPrice is the middle unit price, ignoring blanks', () => {
+  assert.equal(typicalPrice([9.87, null, 64.28, 12.5]), 12.5);
+  assert.equal(typicalPrice([10, 20]), 15);
+  assert.equal(typicalPrice([null, undefined, 0]), null);
+});
+
+test('nearPrice puts similar prices first, closest first, and keeps ties in order', () => {
+  const c = (title: string, price: string | null) => ({ title, price, img: null });
+  const cands = [c('a', '232.87'), c('b', '12.00'), c('c', '9.50'), c('d', '4.00'), c('e', null), c('f', '19.99'), c('g', '9.50')];
+  assert.deepEqual(nearPrice(cands, 10).map((x) => x.title), ['c', 'g', 'b', 'f', 'd', 'a', 'e']);
+  assert.deepEqual(nearPrice(cands, null).map((x) => x.title), ['a', 'b', 'c', 'd', 'e', 'f', 'g']);
 });

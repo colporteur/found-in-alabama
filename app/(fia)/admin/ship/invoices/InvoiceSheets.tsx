@@ -418,9 +418,10 @@ function Invoice({ inv, photos, onFit }: { inv: InvoiceData; photos: boolean; on
 }
 
 /**
- * The second label for an eBay package: save us as a seller, a few items
- * from the shelf page one recommends, the QR code to Todd's own site, and
- * the We buy line with room to be read. Text only unless photos are ticked.
+ * The second label for an eBay package: save us as a seller (with a QR
+ * code to the eBay store), a few items from the shelf page one recommends,
+ * and the We buy line with room to be read. Text only unless photos are
+ * ticked. When it prints, page one leaves its own We buy line off.
  */
 function SecondPage({ inv, photos }: { inv: InvoiceData; photos: boolean }) {
   const p2 = inv.page2!;
@@ -429,10 +430,16 @@ function SecondPage({ inv, photos }: { inv: InvoiceData; photos: boolean }) {
       <p className="inv-p2-thanks">Thank you{inv.buyer ? `, ${inv.buyer}` : ""}!</p>
       <div className="inv-p2-save">
         <p className="inv-p2-save-head">Save us as a seller on eBay</p>
-        <p className="inv-p2-save-how">
-          Open the <b>Alabama Collects</b> store on eBay and tap the <span className="inv-p2-heart">♡</span> by our name.
-        </p>
-        <p className="inv-p2-save-why">You&apos;ll see each new haul first and get our newsletter about twice a month.</p>
+        <div className="inv-p2-save-row">
+          {p2.qrSvg && <div className="inv-p2-qr" dangerouslySetInnerHTML={{ __html: p2.qrSvg }} />}
+          <div className="inv-p2-save-text">
+            <p className="inv-p2-save-how">
+              {p2.qrSvg ? "Scan to open" : "Open"} the <b>Alabama Collects</b> store on eBay, then tap the{" "}
+              <span className="inv-p2-heart">♡</span> by our name.
+            </p>
+            <p className="inv-p2-save-why">You&apos;ll see each new haul first and get our newsletter about twice a month.</p>
+          </div>
+        </div>
       </div>
       {p2.items.length > 0 && (
         <div className="inv-p2-more">
@@ -447,25 +454,18 @@ function SecondPage({ inv, photos }: { inv: InvoiceData; photos: boolean }) {
               {it.price && <span className="inv-p2-item-price">${it.price}</span>}
             </div>
           ))}
-          <p className="inv-p2-where">
-            Find these in our eBay store, or at <b>{p2.domain}</b>
-            {inv.coupon ? (
-              <>
-                , where code <b>{inv.coupon.code}</b> takes {inv.coupon.percent}% off
-              </>
-            ) : null}
-            .
-          </p>
         </div>
       )}
-      <div className="inv-p2-site">
-        {p2.qrSvg && <div className="inv-p2-qr" dangerouslySetInnerHTML={{ __html: p2.qrSvg }} />}
-        <div className="inv-p2-site-text">
-          {/* The stock line already opens with the site's name. */}
-          {p2.stock ? <p className="inv-p2-site-name">{p2.stock}.</p> : <p className="inv-p2-site-name">{p2.domain}</p>}
-          <p className="inv-p2-site-links">Shop there, or follow its links to us on the marketplace you like best.</p>
-        </div>
-      </div>
+      <p className="inv-p2-where">
+        {p2.items.length > 0 ? "Find these in our eBay store, or at " : "Shop our eBay store, or "}
+        <b>{p2.domain}</b>
+        {inv.coupon ? (
+          <>
+            , where code <b>{inv.coupon.code}</b> takes {inv.coupon.percent}% off
+          </>
+        ) : null}
+        .{p2.stock ? ` ${p2.stock}.` : ""} It also links to us on the other marketplaces.
+      </p>
       {inv.weBuy && (
         <p className="inv-p2-webuy">
           {inv.weBuy.text}
@@ -630,7 +630,8 @@ export function InvoiceSheets({ invoices }: { invoices: InvoiceData[] }) {
       {!invoices.length && <p className="no-print inv-hint">No packages selected.</p>}
       {shown.map((inv) => (
         <Fragment key={inv.id}>
-          <Invoice inv={inv} photos={photos} onFit={onFit} />
+          {/* With a second label, "We buy" is said there, not twice. */}
+          <Invoice inv={page2On && inv.page2 && inv.weBuy ? { ...inv, weBuy: null } : inv} photos={photos} onFit={onFit} />
           {page2On && inv.page2 && <SecondPage inv={inv} photos={page2Photos} />}
         </Fragment>
       ))}
@@ -740,22 +741,20 @@ const INVOICE_CSS = `
   .inv-p2-thanks { font-size: 15px; font-weight: 800; text-align: center; overflow-wrap: anywhere; }
   .inv-p2-save { padding: 8px 8px 9px; border: 3px solid #000; border-radius: 6px; text-align: center; break-inside: avoid; }
   .inv-p2-save-head { font-family: Arial, Helvetica, sans-serif; font-size: 19px; font-weight: 900; line-height: 1.15; text-transform: uppercase; letter-spacing: .02em; }
-  .inv-p2-save-how { margin-top: 5px !important; font-size: 12.5px; line-height: 1.3; }
+  .inv-p2-save-row { display: flex; align-items: center; gap: 10px; margin-top: 6px; text-align: left; }
+  .inv-p2-save-text { flex: 1; min-width: 0; }
+  .inv-p2-save-how { font-size: 12.5px; line-height: 1.3; }
   .inv-p2-heart { font-size: 20px; font-weight: 900; line-height: 0; vertical-align: -2px; }
   .inv-p2-save-why { margin-top: 4px !important; font-size: 11px; line-height: 1.3; }
+  .inv-p2-qr { width: 0.95in; height: 0.95in; flex: 0 0 auto; }
+  .inv-p2-qr svg { width: 100%; height: 100%; display: block; }
   .inv-p2-more { break-inside: avoid; }
   .inv-p2-more-head { padding-bottom: 3px; border-bottom: 1px solid #000; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; }
   .inv-p2-item { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid #000; }
   .inv-p2-item-title { flex: 1; min-width: 0; font-size: 11.5px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere;
     display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .inv-p2-item-price { flex: 0 0 auto; font-size: 12px; font-weight: 700; white-space: nowrap; }
-  .inv-p2-where { margin-top: 5px !important; font-size: 10.5px; line-height: 1.3; text-align: center; }
-  .inv-p2-site { display: flex; align-items: center; gap: 10px; break-inside: avoid; }
-  .inv-p2-qr { width: 0.95in; height: 0.95in; flex: 0 0 auto; }
-  .inv-p2-qr svg { width: 100%; height: 100%; display: block; }
-  .inv-p2-site-text { flex: 1; min-width: 0; }
-  .inv-p2-site-name { font-size: 13px; font-weight: 800; line-height: 1.25; overflow-wrap: anywhere; }
-  .inv-p2-site-links { margin-top: 2px !important; font-size: 10px; line-height: 1.25; }
+  .inv-p2-where { font-size: 11px; line-height: 1.35; text-align: center; break-inside: avoid; }
   .inv-p2-webuy { margin-top: auto !important; padding-top: 6px; border-top: 1px solid #000; font-size: 12.5px; line-height: 1.3; text-align: center; break-inside: avoid; }
   .inv-p2-webuy b { font-size: 13.5px; font-weight: 900; }
   @page { size: 4in 6in; margin: 0.15in; }
