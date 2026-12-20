@@ -5,7 +5,11 @@
 // (eBay's rules); no reorganizing of store categories.
 //
 // eBay has no API for these parts of a store, so each is uploaded or pasted
-// by hand in Seller Hub. Images live in /public/ebay-kit.
+// in Seller Hub's store editor (ebay.com/sh/str/edit). Images live in
+// /public/ebay-kit. The "where" lines were checked against the live editor
+// on Dec 19, 2026, when the first draft of the store was staged there.
+
+export const EDIT_STORE_URL = "https://www.ebay.com/sh/str/edit";
 
 export const KIT_DIR = "/ebay-kit";
 
@@ -42,29 +46,29 @@ export const KIT_STEPS: KitStep[] = [
   {
     id: "billboard",
     title: "Billboard",
-    where: "Seller Hub → Store → Edit store → Billboard image",
+    where: "Edit store → pencil on the billboard → Replace",
     note: "The wide image across the top of the store.",
     images: [{ file: "ebay-billboard-1280x290.png", size: "1280 × 290" }],
   },
   {
     id: "logo",
     title: "Store logo",
-    where: "Seller Hub → Store → Edit store → Logo",
-    note: "eBay shows this small beside the store name; it may also be the image on newsletters (not yet confirmed).",
-    images: [{ file: "ebay-store-logo-300x300.png", size: "300 × 300" }],
+    where: "Edit store → pencil on the round logo → Replace",
+    note: "eBay crops the logo to a circle and shows it small, so this version keeps everything inside the circle. It may also be the image on newsletters (not yet confirmed).",
+    images: [{ file: "ebay-store-logo-round-300x300.png", size: "300 × 300, round-safe" }],
   },
   {
     id: "about",
     title: "About text",
-    where: "Seller Hub → Store → Edit store → Store description / About",
+    where: "Edit store → Tell your story tab → About this store (1,000 characters at most)",
     note: "No website addresses, phone numbers or email addresses: eBay does not allow them here.",
     text: ABOUT_TEXT,
   },
   {
     id: "featured-categories",
     title: "Featured categories (six tiles)",
-    where: "Seller Hub → Store → Edit store → Featured categories",
-    note: "eBay allows up to six. Pick each category, then upload its tile. Religion is a shelf inside Books & Magazines; if eBay will not feature a second-level category, leave it out for now.",
+    where: "Edit store → Stage your store tab → Featured categories → Store categories",
+    note: "eBay allows six. Pick each category from its list (a shelf inside another, like Religion under Books & Magazines, can be chosen), then press Add image above it and upload the tile.",
     images: [
       { file: "tile-tes-postcards-300x300.png", size: "300 × 300", category: "Postcards", brand: "The Ephemeral State" },
       { file: "tile-tes-paper-ephemera-300x300.png", size: "300 × 300", category: "Paper & Ephemera", brand: "The Ephemeral State" },
@@ -76,9 +80,9 @@ export const KIT_STEPS: KitStep[] = [
   },
   {
     id: "banners",
-    title: "Marketing banners (one per shop)",
-    where: "Seller Hub → Store → Edit store → Marketing banner → Add a banner",
-    note: "For each banner choose \"category\" as the destination and pick the category shown.",
+    title: "Marketing banner (eBay allows one)",
+    where: "Edit store → Stage your store tab → Use a marketing banner",
+    note: "Only one banner shows at a time, with a title (30 characters) and a subtitle (40). Choose Store categories as the destination, pick the category, add the image, then Save banner. The Ephemeral State banner is the one staged; swap in another whenever you like.",
     images: [
       { file: "banner-fia-640x640.png", size: "640 × 640", category: "Alabama Interest", brand: "Found in Alabama" },
       { file: "banner-tes-640x640.png", size: "640 × 640", category: "Postcards", brand: "The Ephemeral State" },
@@ -88,7 +92,7 @@ export const KIT_STEPS: KitStep[] = [
   {
     id: "featured-listings",
     title: "Featured listings row",
-    where: "Seller Hub → Store → Edit store → Featured items → choose listings",
+    where: "Edit store → Stage your store tab → Feature your listings → Add row",
     note: "eBay's own \"Newly listed\" row counts Nifty recreates as new. A hand-picked row above it shows real new finds. The list at the bottom of this page leaves recreates out.",
   },
 ];
@@ -97,4 +101,5 @@ export const KIT_STEPS: KitStep[] = [
 export const KIT_EXTRAS: KitImage[] = [
   { file: "three-logo-header-1200x300.png", size: "1200 × 300" },
   { file: "tes-mark-no-dotcom.png", size: "mark only" },
+  { file: "ebay-store-logo-300x300.png", size: "300 × 300, square" },
 ];

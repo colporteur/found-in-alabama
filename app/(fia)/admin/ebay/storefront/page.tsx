@@ -7,7 +7,7 @@ import Link from "next/link";
 import { auth } from "@/auth";
 import { redirect } from "next/navigation";
 import { getNewArrivals } from "@/lib/ebay/storefront";
-import { KIT_DIR, KIT_STEPS, KIT_EXTRAS, BILLBOARD_LINE, type KitImage } from "@/lib/ebay/storefront-kit";
+import { KIT_DIR, KIT_STEPS, KIT_EXTRAS, BILLBOARD_LINE, EDIT_STORE_URL, type KitImage } from "@/lib/ebay/storefront-kit";
 import { CopyButton, DoneTick } from "./KitClient";
 
 export const dynamic = "force-dynamic";
@@ -60,15 +60,16 @@ export default async function EbayStorefrontKitPage() {
       <p className="text-brand-ink/70 mb-2 max-w-prose leading-relaxed">
         Everything for the Alabama Collects store page. eBay has no way to set
         these from here, so each piece is downloaded or copied and then added
-        in Seller Hub. The ticks are remembered in this browser only.
+        in the store editor. Changes there sit in a draft until you press
+        Publish. The ticks are remembered in this browser only.
       </p>
       <p className="mb-8 text-sm">
         <a href={STORE_URL} target="_blank" rel="noopener noreferrer" className="underline">
           Open the store
         </a>{" "}
         ·{" "}
-        <a href="https://www.ebay.com/sh/str" target="_blank" rel="noopener noreferrer" className="underline">
-          Open Seller Hub Store
+        <a href={EDIT_STORE_URL} target="_blank" rel="noopener noreferrer" className="underline">
+          Open the store editor
         </a>
       </p>
 
