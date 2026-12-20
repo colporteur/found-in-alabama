@@ -77,7 +77,7 @@ export type DraftProblem = { field: "subject" | "message" | "items" | "audience"
  */
 export function draftProblems(
   d: NewsletterDraft,
-  opts: { now?: Date; olderItemCount?: number } = {}
+  opts: { now?: Date; olderItemCount?: number; olderTitles?: string[] } = {}
 ): DraftProblem[] {
   const now = opts.now ?? new Date();
   const problems: DraftProblem[] = [];
@@ -110,11 +110,20 @@ export function draftProblems(
   if (d.type === "WELCOME" && !d.categoryId)
     problems.push({ field: "items", text: "Choose the store category the Welcome newsletter shows items from." });
 
-  if ((opts.olderItemCount ?? 0) > 0 && (NEW_WORDS.test(subject) || NEW_WORDS.test(message)))
-    problems.push({
-      field: "items",
-      text: `${opts.olderItemCount} chosen item(s) are not Just in, but the wording calls things new. Remove them or change the wording.`,
-    });
+  const older = opts.olderItemCount ?? 0;
+  if (older > 0) {
+    const said = [subject, message].map((t) => t.match(NEW_WORDS)?.[0]).find(Boolean);
+    if (said) {
+      const names = (opts.olderTitles ?? []).slice(0, 3).map((t) => `"${clip(t, 60)}"`).join(", ");
+      problems.push({
+        field: "items",
+        text:
+          `The wording says "${said}", but ${older === 1 ? "one chosen item was" : `${older} chosen items were`} first listed more than ${JUST_IN_DAYS} days ago` +
+          `${names ? ` (${names}${older > 3 ? ", …" : ""})` : ""}. ` +
+          `Either untick ${older === 1 ? "it" : "them"} below (marked "Older stock"), or reword so nothing is called new.`,
+      });
+    }
+  }
 
   if (d.audienceCodes.length === 0) problems.push({ field: "audience", text: "Choose who it goes to." });
 
@@ -187,8 +196,13 @@ function clip(text: string, max: number): string {
 
 /** A first draft for a haul issue, from the journal post's own words. Todd edits it. */
 export function composeHaulCopy(h: HaulForCopy): { subject: string; message: string } {
-  const where = h.location ? ` from ${h.location}` : "";
-  const subject = clip(`Just in${where}: ${h.title.replace(/[.!]+$/, "")}`, SUBJECT_MAX);
+  const title = h.title.replace(/[.!]+$/, "");
+  // Don't say the place twice ("Just in from Talladega, Alabama: … from a Talladega sale").
+  const city = h.location?.split(",")[0].trim().toLowerCase();
+  const where = h.location && !(city && title.toLowerCase().includes(city)) ? ` from ${h.location}` : "";
+  let subject = `Just in${where}: ${title}`;
+  if (subject.length > SUBJECT_MAX) subject = `Just in: ${title}`;
+  subject = clip(subject, SUBJECT_MAX);
   const message = [
     h.excerpt.trim(),
     `${h.justInCount} pieces from this haul are listed so far, and a few are shown here. Everything in this note was listed for the first time in the last ${JUST_IN_DAYS} days.`,

@@ -47,9 +47,12 @@ test('item count, duplicates and bad numbers', () => {
 });
 
 test('older stock may not ride under wording that says new', () => {
-  const p = draftProblems(good(), { now: NOW, olderItemCount: 2 });
+  const p = draftProblems(good(), { now: NOW, olderItemCount: 2, olderTitles: ['2003 Alabama Vanity Motorcycle License Plate', 'Lot of 7 Alabama Motorcycle License Plates'] });
   assert.equal(p.length, 1);
-  assert.match(p[0].text, /not Just in/);
+  assert.match(p[0].text, /says "Just in", but 2 chosen items were first listed more than 30 days ago/);
+  assert.match(p[0].text, /2003 Alabama Vanity Motorcycle License Plate/);
+  assert.match(p[0].text, /untick them/);
+  assert.match(draftProblems(good(), { now: NOW, olderItemCount: 1 })[0].text, /one chosen item was .* untick it/);
   assert.deepEqual(draftProblems({ ...good(), subject: 'From the vault: Alpharetta pins' }, { now: NOW, olderItemCount: 2 }), []);
 });
 
@@ -104,7 +107,11 @@ test('haul copy comes from the post and passes its own checks', () => {
     justInCount: 446,
   });
   assert.ok(c.subject.length <= 70, c.subject);
-  assert.match(c.subject, /^Just in from Alpharetta, Georgia/);
+  assert.equal(c.subject, 'Just in: Pins, patches, and paper from Alpharetta');
+  const t = composeHaulCopy({ title: 'Paper and patches from a Talladega sale', location: 'Talladega, Alabama', excerpt: 'x', justInCount: 3 });
+  assert.equal(t.subject, 'Just in: Paper and patches from a Talladega sale');
+  const far = composeHaulCopy({ title: 'A veteran\'s paperwork', location: 'Anniston, Alabama', excerpt: 'x', justInCount: 3 });
+  assert.equal(far.subject, 'Just in from Anniston, Alabama: A veteran\'s paperwork');
   assert.match(c.message, /446 pieces/);
   assert.deepEqual(draftProblems({ ...good(), ...c }, { now: NOW }), []);
   const long = composeHaulCopy({ title: 'T', location: null, excerpt: 'word '.repeat(400), justInCount: 5 });
