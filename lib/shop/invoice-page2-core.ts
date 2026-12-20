@@ -169,11 +169,11 @@ export function venuePitch(venue: string, ebayStoreUrl: string): VenuePitch | nu
       return {
         name: "HipPostcard",
         head: "Favorite our store on HipPostcard",
-        how: "Open our store on HipPostcard and click Favorite this Seller.",
-        howNoQr: "Open our store on HipPostcard and click Favorite this Seller.",
+        how: "Scan to open The Ephemeral State store on HipPostcard, then click Favorite this Seller.",
+        howNoQr: "Open The Ephemeral State store on HipPostcard, then click Favorite this Seller.",
         why: "HipPostcard will email you when we list new cards.",
         place: "our HipPostcard store",
-        url: null,
+        url: "https://www.hippostcard.com/store/theephemeralstate",
       };
     default:
       return null;
