@@ -2,10 +2,11 @@
 // email_campaign resource. Same OAuth grant and scope (sell.marketing) as
 // the markdown sales in sell-api.ts.
 //
-// THIS FILE ONLY READS. Nothing here creates, changes, schedules or sends
-// a newsletter. It exists to answer the Phase 0 questions in
-// claude/ebay-newsletter-storefront.md: who the audiences are, what
-// campaigns already exist, and what eBay's report returns.
+// The check* functions only read; they answer the Phase 0 questions in
+// claude/ebay-newsletter-storefront.md. The three functions at the bottom
+// (createCampaign, deleteCampaign, getCampaign) are the only ones that can
+// change anything on eBay, and only lib/ebay/newsletters.ts calls them, on
+// Todd's approval.
 //
 // eBay's reference pages give the paths but not every query format, so the
 // campaign list tries a short list of spellings and reports which one eBay
@@ -120,4 +121,43 @@ export async function runNewsletterChecks(): Promise<NewsletterChecks> {
     }
   }
   return { ranAt: new Date().toISOString(), audiences, campaigns, report, preview };
+}
+
+// ─── Calls that change eBay ──────────────────────────────────────────────────
+
+export type RemoteCampaign = {
+  emailCampaignId?: string;
+  emailCampaignStatus?: string;
+  emailCampaignType?: string;
+  subject?: string;
+  scheduleDate?: string;
+  [k: string]: unknown;
+};
+
+/**
+ * Create a newsletter on eBay. The payload must carry a future scheduleDate
+ * (lib/ebay/newsletter-core campaignPayload refuses to build one without):
+ * eBay sends at once when it is missing.
+ */
+export async function createCampaign(payload: Record<string, unknown>): Promise<RemoteCampaign> {
+  if (typeof payload.scheduleDate !== "string" || !(new Date(payload.scheduleDate).getTime() > Date.now()))
+    throw new Error("Refusing to create a newsletter on eBay with no future send time.");
+  const body = await sellApi<RemoteCampaign | null>(BASE, { method: "POST", body: payload });
+  return body ?? {};
+}
+
+/** Remove a newsletter from eBay (used to cancel one that is still scheduled). */
+export async function deleteCampaign(campaignId: string): Promise<void> {
+  await sellApi<unknown>(`${BASE}/${encodeURIComponent(campaignId)}`, { method: "DELETE" });
+}
+
+/** One newsletter as eBay has it now. */
+export function getCampaign(campaignId: string): Promise<RemoteCampaign> {
+  return sellApi<RemoteCampaign>(`${BASE}/${encodeURIComponent(campaignId)}`);
+}
+
+/** The HTML eBay would send for a newsletter that exists there. */
+export async function getPreviewHtml(campaignId: string): Promise<string | null> {
+  const body = await sellApi<{ content?: string } | null>(`${BASE}/${encodeURIComponent(campaignId)}/email_preview`);
+  return body?.content ?? null;
 }

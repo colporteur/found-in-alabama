@@ -2441,3 +2441,33 @@ export const giftCodeTries = pgTable(
   },
   (t) => ({ ipIdx: index("gift_code_tries_ip_idx").on(t.ipHash, t.at) })
 );
+
+// eBay Store newsletters prepared in FIA (migration 0077). A row reaches
+// eBay only when Todd approves it; see lib/ebay/newsletters.ts.
+export const ebayNewsletters = pgTable(
+  "ebay_newsletters",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** eBay's campaign type: ITEM_SHOWCASE, WELCOME, … */
+    type: text("type").notNull(),
+    /** draft | scheduled | cancelled | failed */
+    status: text("status").default("draft").notNull(),
+    subject: text("subject").default("").notNull(),
+    message: text("message").default("").notNull(),
+    audienceCodes: jsonb("audience_codes").$type<string[]>().default([]).notNull(),
+    itemIds: jsonb("item_ids").$type<string[]>().default([]).notNull(),
+    categoryId: text("category_id"),
+    haulSlug: text("haul_slug"),
+    scheduleAt: timestamp("schedule_at"),
+    ebayCampaignId: text("ebay_campaign_id"),
+    ebayStatus: text("ebay_status"),
+    lastError: text("last_error"),
+    approvedAt: timestamp("approved_at"),
+    cancelledAt: timestamp("cancelled_at"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (t) => ({
+    statusIdx: index("ebay_newsletters_status_idx").on(t.status, t.scheduleAt),
+  })
+);
