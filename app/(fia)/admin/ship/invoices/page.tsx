@@ -26,7 +26,7 @@ import QRCode from "qrcode";
 import { searchPitchText, searchPitchUrl } from "@/lib/shop/invoice-search";
 import { alabamaCategorySet, pickWeBuy, WE_BUY } from "@/lib/shop/invoice-webuy";
 import { getBuySettings, buyingReady } from "@/lib/buying/offers";
-import { page2Picks, type Page2Item } from "@/lib/shop/invoice-page2";
+import { EBAY_STORE_URL, page2Picks, typicalPrice, type Page2Item } from "@/lib/shop/invoice-page2";
 import { InvoiceSheets, type InvoiceData } from "./InvoiceSheets";
 
 export const dynamic = "force-dynamic";
@@ -121,16 +121,16 @@ export default async function InvoicesPage({ searchParams }: { searchParams: { i
     }
     if (second) {
       const items: Page2Item[] = ctx
-        ? await page2Picks({ site, categoryId: shelfPitch?.categoryId ?? null, cats: ctx.cats, boughtTitles: o.lines.map((l) => l.title ?? "") }).catch(() => [])
+        ? await page2Picks({ site, categoryId: shelfPitch?.categoryId ?? null, cats: ctx.cats, boughtTitles: o.lines.map((l) => l.title ?? ""), target: typicalPrice(o.lines.map((l) => l.price)) }).catch(() => [])
         : [];
       page2.set(o.id, {
         site,
         domain: SITE_DOMAIN[site],
         stock: p?.text ?? null,
         items,
-        // Always a QR code here, whatever the coupon box setting: the second
-        // label has the room, and Todd wants it to lead to his own site.
-        qrSvg: await QRCode.toString(url, { type: "svg", margin: 0, errorCorrectionLevel: "M" }).catch(() => null),
+        // The QR code here leads to the eBay store (to save the seller);
+        // page one's coupon box has the one to Todd's own site.
+        qrSvg: await QRCode.toString(EBAY_STORE_URL, { type: "svg", margin: 0, errorCorrectionLevel: "M" }).catch(() => null),
       });
     }
   }
