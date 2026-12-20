@@ -61,6 +61,26 @@ export function reportWindow(days: number, now: Date = new Date()): { startDate:
   };
 }
 
+/** Report queries to try, most likely first. eBay answered the plain
+ *  "90 days up to this instant" window with error 35703 (start later than
+ *  end) on Dec 19, 2026, so this also tries unencoded dates, a window that
+ *  ends at the start of today, and a shorter one. */
+export function reportQueries(days: number, now: Date = new Date()): string[] {
+  const day = 86_400_000;
+  const midnight = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const iso = (d: Date) => d.toISOString();
+  const pair = (start: Date, end: Date, encode: boolean) => {
+    const f = encode ? encodeURIComponent : (x: string) => x;
+    return `startDate=${f(iso(start))}&endDate=${f(iso(end))}`;
+  };
+  return [
+    pair(new Date(now.getTime() - days * day), now, false),
+    pair(new Date(midnight.getTime() - days * day), midnight, false),
+    pair(new Date(midnight.getTime() - days * day), midnight, true),
+    pair(new Date(midnight.getTime() - 30 * day), new Date(midnight.getTime() - day), false),
+  ];
+}
+
 /** eBay's own words for a failed call: "35303: The query string q is malformed." */
 export function ebayErrorText(body: unknown): string {
   const errors = firstArray(body, ["errors"]);

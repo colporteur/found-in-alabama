@@ -20,7 +20,7 @@ import {
   EMAIL_CAMPAIGN_TYPES,
   EMAIL_CAMPAIGN_LABELS,
   campaignListQueries,
-  reportWindow,
+  reportQueries,
   firstArray,
   ebayErrorText,
   type CheckResult,
@@ -73,13 +73,17 @@ export async function checkCampaigns(type: EmailCampaignType): Promise<CheckResu
   return { ...last!, body: { tried, lastReply: last!.body } };
 }
 
-/** Opens, clicks and sales from newsletters over the last `days` days. */
-export function checkReport(days = 90): Promise<CheckResult> {
-  const { startDate, endDate } = reportWindow(days);
-  return check(
-    `Report — last ${days} days`,
-    `${BASE}/report?startDate=${encodeURIComponent(startDate)}&endDate=${encodeURIComponent(endDate)}`
-  );
+/** Opens, clicks and sales from newsletters over the last `days` days.
+ *  Stops at the first date format eBay accepts. */
+export async function checkReport(days = 90): Promise<CheckResult> {
+  const tried: string[] = [];
+  let last: CheckResult | null = null;
+  for (const q of reportQueries(days)) {
+    last = await check(`Report — last ${days} days`, `${BASE}/report?${q}`);
+    if (last.ok || last.status !== 400) return last;
+    tried.push(`${q} → ${last.error ?? "failed"}`);
+  }
+  return { ...last!, body: { tried, lastReply: last!.body } };
 }
 
 /** The email eBay would send for an existing campaign (raw HTML inside). */

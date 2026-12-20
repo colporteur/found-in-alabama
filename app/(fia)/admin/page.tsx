@@ -128,6 +128,11 @@ export default async function AdminDashboard() {
           desc="Markdown sales, order discounts, and vouchers."
         />
         <Tool
+          href="/admin/ebay/storefront"
+          title="Storefront kit"
+          desc="Billboard, logo, category tiles, banners and About text for the eBay store, with an upload checklist."
+        />
+        <Tool
           href="/admin/ebay/newsletters"
           title="Store newsletters"
           desc="Read-only checks of eBay newsletter audiences, campaigns and results."
