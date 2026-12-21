@@ -438,8 +438,33 @@ function heartBig(text: string) {
 
 function SecondPage({ inv, photos }: { inv: InvoiceData; photos: boolean }) {
   const p2 = inv.page2!;
+  // Keep everything on ONE label. Measure what the label needs; if it is
+  // taller than a label prints, squeeze a step and measure again:
+  //   1 = tighter spacing and smaller photos, then one fewer item per step.
+  // (Before this, photos pushed the We buy line onto a third label.)
+  const ref = useRef<HTMLDivElement>(null);
+  const [squeeze, setSqueeze] = useState(0);
+  const maxSqueeze = 1 + Math.max(0, p2.items.length - 1);
+  const shown = p2.items.slice(0, Math.max(1, p2.items.length - Math.max(0, squeeze - 1)));
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => {
+      const kids = Array.from(el.children) as HTMLElement[];
+      const gap = parseFloat(getComputedStyle(el).rowGap) || 0;
+      const need = kids.reduce((h, k) => h + k.offsetHeight, 0) + gap * Math.max(0, kids.length - 1);
+      if (need > LABEL_CONTENT_IN * 96 - P2_SAFETY_PX) setSqueeze((q) => (q < maxSqueeze ? q + 1 : q));
+    };
+    measure();
+    // Web fonts can land after the first measure and make lines taller.
+    let live = true;
+    document.fonts?.ready.then(() => live && measure()).catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [squeeze, maxSqueeze, photos, shown.length]);
   return (
-    <div className="invoice inv-p2">
+    <div ref={ref} className={`invoice inv-p2${squeeze > 0 ? " inv-p2-tight" : ""}`}>
       <p className="inv-p2-thanks">Thank you{inv.buyer ? `, ${inv.buyer}` : ""}!</p>
       <div className="inv-p2-save">
         <p className="inv-p2-save-head">{p2.pitch.head}</p>
@@ -454,7 +479,7 @@ function SecondPage({ inv, photos }: { inv: InvoiceData; photos: boolean }) {
       {p2.items.length > 0 && (
         <div className="inv-p2-more">
           <p className="inv-p2-more-head">More from the same shelf</p>
-          {p2.items.map((it, i) => (
+          {shown.map((it, i) => (
             <div key={i} className="inv-p2-item">
               {photos && it.img && (
                 // eslint-disable-next-line @next/next/no-img-element
@@ -486,6 +511,9 @@ function SecondPage({ inv, photos }: { inv: InvoiceData; photos: boolean }) {
     </div>
   );
 }
+
+/** Slack kept under the label's printable height, for printer rounding. */
+const P2_SAFETY_PX = 8;
 
 const PAGE2_KEY = "fia.invoices.ebayPage2";
 const PAGE2_PHOTOS_KEY = "fia.invoices.ebayPage2Photos";
@@ -642,7 +670,7 @@ export function InvoiceSheets({ invoices }: { invoices: InvoiceData[] }) {
         <Fragment key={inv.id}>
           {/* With a second label, "We buy" is said there, not twice. */}
           <Invoice inv={page2On && inv.page2 && inv.weBuy ? { ...inv, weBuy: null } : inv} photos={photos} onFit={onFit} />
-          {page2On && inv.page2 && <SecondPage inv={inv} photos={page2Photos} />}
+          {page2On && inv.page2 && <SecondPage key={`${inv.id}-${page2Photos ? "p" : "t"}`} inv={inv} photos={page2Photos} />}
         </Fragment>
       ))}
     </div>
@@ -767,6 +795,15 @@ const INVOICE_CSS = `
   .inv-p2-where { font-size: 11px; line-height: 1.35; text-align: center; break-inside: avoid; }
   .inv-p2-webuy { margin-top: auto !important; padding-top: 6px; border-top: 1px solid #000; font-size: 12.5px; line-height: 1.3; text-align: center; break-inside: avoid; }
   .inv-p2-webuy b { font-size: 13.5px; font-weight: 900; }
+  /* Squeezed (SecondPage measures and adds this when the label runs long). */
+  .inv-p2-tight { gap: 0.07in; }
+  .inv-p2-tight .inv-p2-save { padding: 5px 8px 6px; }
+  .inv-p2-tight .inv-p2-save-row { margin-top: 4px; }
+  .inv-p2-tight .inv-p2-qr { width: 0.8in; height: 0.8in; }
+  .inv-p2-tight .inv-p2-item { padding: 3px 0; }
+  .inv-p2-tight .inv-thumb { width: 0.38in; height: 0.38in; }
+  .inv-p2-tight .inv-p2-where { font-size: 10.5px; line-height: 1.3; }
+  .inv-p2-tight .inv-p2-webuy { padding-top: 4px; }
   @page { size: 4in 6in; margin: 0.15in; }
   @media print {
     html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; min-height: 0 !important; display: block !important; }
