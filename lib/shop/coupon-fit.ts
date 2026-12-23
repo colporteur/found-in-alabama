@@ -94,3 +94,33 @@ export function planInvoiceExtras(
   // checked against the same label the body ends on.
   return { ...layout, weBuy: m.weBuyPx > 0 && couponFits(body, m.weBuyPx, m.labelPx, SLACK_PX) };
 }
+
+// ─── "Make it all fit" (one invoice at a time, Todd's button) ───────────────
+
+/**
+ * How far the rest of the invoice may shrink to make room, step by step.
+ * Step 0 is the normal invoice; step 1 only tightens the spacing, logos and
+ * photos; later steps also shrink the order's type. The smallest type on the
+ * label never goes under 8px (the Zebra prints 203 dots to the inch).
+ */
+export const ROOM_STEPS = [1, 1, 0.95, 0.9, 0.85, 0.8, 0.75, 0.7] as const;
+
+/**
+ * Pure: at the current step, does EVERYTHING (the best coupon box with its
+ * QR code and stock line, and the "We buy" line) fit on the last label?
+ * "tighter" = shrink a step and measure again. "extra" = nothing left to
+ * shrink, so the pieces go on one more label and the invoice prints at its
+ * normal size.
+ */
+export function planForced(
+  m: Parameters<typeof planInvoiceExtras>[0],
+  step: number
+): { result: "fits" | "tighter" | "extra"; layout: CouponLayout & { weBuy: boolean } } {
+  const box: CouponLayout["box"] = m.qrPx > 0 ? "qr" : m.plainPx > 0 ? "plain" : "none";
+  const coupon: CouponLayout = { box, stock: box !== "none", snug: false, footer: box === "none" };
+  const need = couponBoxPx(coupon, m) + m.weBuyPx;
+  const body = coupon.footer ? m.bodyPx : Math.max(0, m.bodyPx - m.footerPx);
+  const layout = { ...coupon, weBuy: m.weBuyPx > 0 };
+  if (need <= 0 || couponFits(body, need, m.labelPx, SLACK_PX)) return { result: "fits", layout };
+  return { result: step < ROOM_STEPS.length - 1 ? "tighter" : "extra", layout };
+}
