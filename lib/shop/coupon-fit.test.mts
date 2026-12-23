@@ -1,7 +1,7 @@
 // Run: npx tsx --test lib/shop/coupon-fit.test.mts
 import test from "node:test";
 import assert from "node:assert/strict";
-import { planCouponLayout, planInvoiceExtras } from "./coupon-fit";
+import { planCouponLayout, planInvoiceExtras, planForced, ROOM_STEPS } from "./coupon-fit";
 
 // 5.7in × 96. Heights include each box's top margin; the slack is 4px.
 // bodyPx includes the 24px thank-you footer, which never prints with a code,
@@ -79,4 +79,24 @@ test("We buy line: still prints when there is no code, after the footer", () => 
   const off = { qrPx: 0, qrStockPx: 0, plainPx: 0, plainStockPx: 0, smallPx: 0 };
   assert.deepEqual(extras(300, off), { ...none, weBuy: true });
   assert.equal(planInvoiceExtras({ ...base, bodyPx: 300, weBuyPx: 0 }).weBuy, false);
+});
+
+const forced = (noFooterPx: number, step = 0, over: Partial<typeof base> = {}) =>
+  planForced({ ...base, ...over, bodyPx: noFooterPx + F, weBuyPx: 20 }, step);
+const everything = { box: "qr", stock: true, snug: false, footer: false, weBuy: true };
+
+test("make it fit: everything prints, shrinking a step at a time until it does", () => {
+  assert.deepEqual(forced(300), { result: "fits", layout: everything });
+  // 350 + 180 + 20 is the case where the We buy line is normally dropped
+  assert.deepEqual(forced(350), { result: "tighter", layout: everything });
+  assert.deepEqual(forced(340, 3), { result: "fits", layout: everything });
+});
+
+test("make it fit: with nothing left to shrink, the pieces get their own label", () => {
+  assert.deepEqual(forced(500, ROOM_STEPS.length - 1), { result: "extra", layout: everything });
+});
+
+test("make it fit: an invoice with no code still gets its We buy line and keeps its footer", () => {
+  const off = { qrPx: 0, qrStockPx: 0, plainPx: 0, plainStockPx: 0, smallPx: 0 };
+  assert.deepEqual(forced(515, 0, off), { result: "tighter", layout: { box: "none", stock: false, snug: false, footer: true, weBuy: true } });
 });

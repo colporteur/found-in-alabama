@@ -6,8 +6,8 @@
 // totals are editable before printing; Print records the packages as
 // invoiced.
 
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { planInvoiceExtras, type CouponLayout } from "@/lib/shop/coupon-fit";
+import { Fragment, type CSSProperties, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { planForced, planInvoiceExtras, ROOM_STEPS, type CouponLayout } from "@/lib/shop/coupon-fit";
 import { SITES } from "@/lib/sites";
 
 const PICK_ORDER_KEY = "fia.invoices.pickOrder";
@@ -114,7 +114,20 @@ function Brand({ which }: { which: "fia" | "tes" | "rnr" }) {
   );
 }
 
-function Invoice({ inv, photos, onFit }: { inv: InvoiceData; photos: boolean; onFit?: (id: string, fits: boolean) => void }) {
+function Invoice({
+  inv,
+  photos,
+  onFit,
+  force = false,
+  onForce,
+}: {
+  inv: InvoiceData;
+  photos: boolean;
+  onFit?: (id: string, fits: boolean) => void;
+  /** Todd asked for everything on this one: shrink the rest to make room. */
+  force?: boolean;
+  onForce?: (id: string, on: boolean) => void;
+}) {
   const [prices, setPrices] = useState<Record<string, number | null>>(
     Object.fromEntries(inv.lines.map((l) => [l.id, l.price == null ? null : l.price * l.qty]))
   );
@@ -155,6 +168,12 @@ function Invoice({ inv, photos, onFit }: { inv: InvoiceData; photos: boolean; on
     weBuy: false,
   });
   const fits = layout.box !== "none";
+  // "Make it all fit": how far this invoice has been shrunk (ROOM_STEPS), or
+  // that the pieces go on their own label. Anything that changes what is on
+  // the label starts it over from the normal size.
+  const roomKey = JSON.stringify([force, photos, !!inv.weBuy, prices]);
+  const [room, setRoom] = useState({ key: roomKey, step: 0, extra: false });
+  const { step, extra } = room.key === roomKey && force ? room : { step: 0, extra: false };
   useEffect(() => {
     if (inv.coupon) onFit?.(inv.id, fits);
   }, [fits, inv.id, inv.coupon, onFit]);
@@ -180,7 +199,7 @@ function Invoice({ inv, photos, onFit }: { inv: InvoiceData; photos: boolean; on
       };
       const [qrPx, qrStockPx] = box(qrRef.current);
       const [plainPx, plainStockPx] = box(plainRef.current);
-      const next = planInvoiceExtras({
+      const sizes = {
         bodyPx: body,
         footerPx: footerH,
         labelPx: label,
@@ -191,7 +210,14 @@ function Invoice({ inv, photos, onFit }: { inv: InvoiceData; photos: boolean; on
         snugSavesPx: SNUG_SAVES_PX,
         smallPx: outer(smallRef.current),
         weBuyPx: outer(weBuyRef.current),
-      });
+      };
+      let next = planInvoiceExtras(sizes);
+      if (force) {
+        const f = planForced(sizes, step);
+        next = f.layout;
+        if (!extra && f.result === "tighter") setRoom({ key: roomKey, step: step + 1, extra: false });
+        if (!extra && f.result === "extra") setRoom({ key: roomKey, step: 0, extra: true });
+      }
       setLayout((prev) =>
         prev.box === next.box && prev.stock === next.stock && prev.snug === next.snug && prev.footer === next.footer && prev.weBuy === next.weBuy
           ? prev
@@ -209,7 +235,12 @@ function Invoice({ inv, photos, onFit }: { inv: InvoiceData; photos: boolean; on
       imgs.forEach((i) => i.removeEventListener("load", measure));
       ro?.disconnect();
     };
-  }, [inv.coupon, inv.weBuy, inv.alabama, photos, prices]);
+  }, [inv.coupon, inv.weBuy, inv.alabama, photos, prices, force, step, extra, roomKey]);
+
+  // What the automatic fit left off this label.
+  const leftOff =
+    (!!inv.coupon && (layout.box === "none" || layout.box === "small" || (hasQr && layout.box !== "qr") || (!!inv.coupon.stock && !layout.stock))) ||
+    (!!inv.weBuy && !layout.weBuy);
 
   // The traditional box, with the QR code or (like the DYMO label) without.
   const bigBox = (kind: "qr" | "plain") => {
@@ -244,7 +275,11 @@ function Invoice({ inv, photos, onFit }: { inv: InvoiceData; photos: boolean; on
 
   return (
     <div className="invoice">
-      <div ref={bodyRef}>
+      <div
+        ref={bodyRef}
+        className={step > 0 ? "inv-room" : undefined}
+        style={step > 0 ? ({ "--k": ROOM_STEPS[step] } as CSSProperties) : undefined}
+      >
       <div className={`inv-brands ${inv.brand === "both" ? (SITES.rnr.live ? "inv-brands-three" : "") : "inv-brands-single"}`}>
         {inv.brand === "rnr" ? (
           <Brand which="rnr" />
@@ -372,6 +407,12 @@ function Invoice({ inv, photos, onFit }: { inv: InvoiceData; photos: boolean; on
             : "Thank you for supporting our small businesses!"}
       </div>
       </div>
+      {/* No size was small enough: everything below starts one more label. */}
+      {extra && (
+        <div className="inv-next-label">
+          <span className="no-print">prints on one more label</span>
+        </div>
+      )}
       {inv.weBuy && (
         <p ref={weBuyRef} className={`inv-webuy ${layout.weBuy ? "" : "inv-coupon-skip"}`}>
           {inv.weBuy.text} · <b>{inv.weBuy.url}</b>
@@ -394,6 +435,27 @@ function Invoice({ inv, photos, onFit }: { inv: InvoiceData; photos: boolean; on
           <a href={`/admin/labels/coupon?ship=${inv.id}`} target="_blank" rel="noopener noreferrer">
             Print it on a DYMO label
           </a>
+        </p>
+      )}
+      {!force && leftOff && (
+        <p className="no-print inv-room-ctl">
+          <button type="button" onClick={() => onForce?.(inv.id, true)} title="Shrink the rest of this invoice so nothing is left off. Only this invoice changes.">
+            Make it all fit
+          </button>
+        </p>
+      )}
+      {force && (
+        <p className="no-print inv-room-ctl">
+          {extra
+            ? "Too much to shrink onto this label, so the rest prints on one more."
+            : step === 0
+              ? "Everything fits at the normal size."
+              : step === 1
+                ? "Everything fits: spacing, logos and photos made smaller."
+                : `Everything fits: order details printed at ${Math.round(ROOM_STEPS[step] * 100)}% size.`}{" "}
+          <button type="button" onClick={() => onForce?.(inv.id, false)}>
+            Undo
+          </button>
         </p>
       )}
       {inv.weBuy && !layout.weBuy && <p className="no-print inv-coupon-note inv-note-quiet">No room for the &ldquo;{inv.weBuy.text}&rdquo; line.</p>}
@@ -515,6 +577,10 @@ function SecondPage({ inv, photos }: { inv: InvoiceData; photos: boolean }) {
 /** Slack kept under the label's printable height, for printer rounding. */
 const P2_SAFETY_PX = 8;
 
+/** Invoices set to "Make it all fit", newest last; remembered on this computer. */
+const FORCE_KEY = "fia.invoices.makeRoom";
+const FORCE_KEEP = 300;
+
 const PAGE2_KEY = "fia.invoices.ebayPage2";
 const PAGE2_PHOTOS_KEY = "fia.invoices.ebayPage2Photos";
 
@@ -545,6 +611,21 @@ export function InvoiceSheets({ invoices }: { invoices: InvoiceData[] }) {
       if (localStorage.getItem(PAGE2_PHOTOS_KEY) === "1") setPage2Photos(true);
     } catch {}
   }, []);
+  // Per invoice: print everything, shrinking the rest of that one label.
+  const [forced, setForced] = useState<string[]>([]);
+  useEffect(() => {
+    try {
+      const saved: unknown = JSON.parse(localStorage.getItem(FORCE_KEY) ?? "[]");
+      if (Array.isArray(saved)) setForced(saved.filter((x): x is string => typeof x === "string"));
+    } catch {}
+  }, []);
+  const onForce = (id: string, on: boolean) => {
+    const next = [...forced.filter((x) => x !== id), ...(on ? [id] : [])].slice(-FORCE_KEEP);
+    setForced(next);
+    try {
+      localStorage.setItem(FORCE_KEY, JSON.stringify(next));
+    } catch {}
+  };
   const remember = (key: string, on: boolean) => {
     try {
       localStorage.setItem(key, on ? "1" : "0");
@@ -669,7 +750,7 @@ export function InvoiceSheets({ invoices }: { invoices: InvoiceData[] }) {
       {shown.map((inv) => (
         <Fragment key={inv.id}>
           {/* With a second label, "We buy" is said there, not twice. */}
-          <Invoice inv={page2On && inv.page2 && inv.weBuy ? { ...inv, weBuy: null } : inv} photos={photos} onFit={onFit} />
+          <Invoice inv={page2On && inv.page2 && inv.weBuy ? { ...inv, weBuy: null } : inv} photos={photos} onFit={onFit} force={forced.includes(inv.id)} onForce={onForce} />
           {page2On && inv.page2 && <SecondPage key={`${inv.id}-${page2Photos ? "p" : "t"}`} inv={inv} photos={page2Photos} />}
         </Fragment>
       ))}
@@ -772,6 +853,35 @@ const INVOICE_CSS = `
   .inv-coupon-skip { position: absolute; left: 0.15in; right: 0.15in; visibility: hidden; }
   .inv-coupon-note { margin: 8px 0 0; font-size: 11px; color: #b00020; text-align: center; }
   .inv-note-quiet { color: #666; }
+  /* "Make it all fit" (.inv-room, --k = ROOM_STEPS): tighter spacing and
+     smaller pictures at every step, then smaller type for the order. Type
+     that is already tiny (ship-to, web addresses) keeps its size. */
+  .inv-room .inv-brands { padding-bottom: 4px; }
+  .inv-room .inv-logo { width: 0.4in; height: 0.4in; }
+  .inv-room .inv-logo-tes { width: 0.65in; height: 0.42in; }
+  .inv-room .inv-brands.inv-brands-three .inv-logo,
+  .inv-room .inv-brands.inv-brands-three .inv-logo-tes { width: 0.55in; height: 0.3in; }
+  .inv-room .inv-saleline { margin-top: 4px; font-size: calc(11px * var(--k)); }
+  .inv-room .inv-note { font-size: max(8px, calc(10px * var(--k))); }
+  .inv-room .inv-al { margin-top: 4px; padding: 2px 6px; border-width: 2px; }
+  .inv-room .inv-al-head { font-size: calc(14px * var(--k)); }
+  .inv-room .inv-al-sub { font-size: calc(11px * var(--k)); }
+  .inv-room .inv-lines { margin-top: 2px; }
+  .inv-room .inv-line { padding: 3px 0; }
+  .inv-room .inv-thumb { width: calc(0.38in * var(--k)); height: calc(0.38in * var(--k)); }
+  .inv-room .inv-title { font-size: calc(12px * var(--k)); line-height: 1.2; }
+  .inv-room .inv-qty { margin-top: 1px; font-size: calc(11px * var(--k)); }
+  .inv-room .inv-sku, .inv-room .inv-line-price { font-size: calc(12px * var(--k)); }
+  .inv-room .inv-line-price, .inv-room .inv-price { padding: 0 2px; }
+  .inv-room .inv-price { font-size: calc(18px * var(--k)); }
+  .inv-room .inv-total { margin-top: 3px; padding-top: 3px; }
+  .inv-room .inv-footer { margin-top: 5px; }
+  /* The coupon keeps its type and QR size; only the air around it goes. */
+  .inv-room ~ .inv-coupon { margin-top: 6px; padding-top: 4px; padding-bottom: 4px; }
+  .inv-room ~ .inv-webuy { margin-top: 4px; }
+  .inv-room-ctl { margin: 8px 0 0; font-size: 11px; color: #444; text-align: center; }
+  .inv-room-ctl button { padding: 3px 10px; border: 1px solid #b8860b; border-radius: 5px; background: #fff3c4; color: #000; font-size: 11px; font-weight: 600; cursor: pointer; }
+  .inv-next-label { margin-top: 14px; border-top: 2px dashed #b8860b; font-size: 11px; color: #7a4b00; text-align: center; }
   /* The marketplace second label (SecondPage). Black on white, thick borders, no
      solid fills: a filled black area smears on the Zebra. */
   .inv-p2 { display: flex; flex-direction: column; gap: 0.12in; }
@@ -814,6 +924,8 @@ const INVOICE_CSS = `
     .inv-brands, .inv-saleline, .inv-shipto, .inv-line, .inv-total, .inv-footer { break-inside: avoid; }
     .inv-brands, .inv-saleline { break-after: avoid; }
     .inv-total, .inv-footer { break-before: avoid; }
+    .inv-next-label { height: 0; margin: 0; border: 0; break-before: page; }
+    .inv-next-label + * { break-before: auto; margin-top: 0; }
     .inv-price, .inv-line-price { border-color: transparent !important; color: #000 !important; }
     .inv-coupon-skip, .inv-stock-skip, .inv-footer-skip { display: none !important; }
   }
