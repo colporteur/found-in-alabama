@@ -65,25 +65,25 @@ test("a long invoice only counts the room on its last label", () => {
 const extras = (noFooterPx: number, over: Partial<typeof base> = {}) => planInvoiceExtras({ ...base, ...over, bodyPx: noFooterPx + F, weBuyPx: 20 });
 
 test("We buy line: prints when it fits after the box, and never changes the box", () => {
-  assert.deepEqual(extras(300), { box: "qr", stock: true, snug: false, footer: false, weBuy: true });
+  assert.deepEqual(extras(300), { box: "qr", stock: true, snug: false, footer: false, weBuy: true, story: false });
   // 350 + 180 + 4 fits, but not with 20 more: same box, no line
-  assert.deepEqual(extras(350), { box: "qr", stock: true, snug: false, footer: false, weBuy: false });
-  assert.deepEqual(extras(450), { box: "small", stock: false, snug: false, footer: false, weBuy: true });
+  assert.deepEqual(extras(350), { box: "qr", stock: true, snug: false, footer: false, weBuy: false, story: false });
+  assert.deepEqual(extras(450), { box: "small", stock: false, snug: false, footer: false, weBuy: true, story: false });
 });
 
 test("We buy line: still prints when there is no code, after the footer", () => {
   // 480 + 24 + 20 + 4 fits; 500 + 24 + 20 + 4 doesn't
-  assert.deepEqual(extras(480), { ...none, weBuy: true });
-  assert.deepEqual(extras(500), { ...none, weBuy: false });
+  assert.deepEqual(extras(480), { ...none, weBuy: true, story: false });
+  assert.deepEqual(extras(500), { ...none, weBuy: false, story: false });
   // an invoice with no code at all (venue switched off) keeps its footer
   const off = { qrPx: 0, qrStockPx: 0, plainPx: 0, plainStockPx: 0, smallPx: 0 };
-  assert.deepEqual(extras(300, off), { ...none, weBuy: true });
+  assert.deepEqual(extras(300, off), { ...none, weBuy: true, story: false });
   assert.equal(planInvoiceExtras({ ...base, bodyPx: 300, weBuyPx: 0 }).weBuy, false);
 });
 
 const forced = (noFooterPx: number, step = 0, over: Partial<typeof base> = {}) =>
   planForced({ ...base, ...over, bodyPx: noFooterPx + F, weBuyPx: 20 }, step);
-const everything = { box: "qr", stock: true, snug: false, footer: false, weBuy: true };
+const everything = { box: "qr", stock: true, snug: false, footer: false, weBuy: true, story: false };
 
 test("make it fit: everything prints, shrinking a step at a time until it does", () => {
   assert.deepEqual(forced(300), { result: "fits", layout: everything });
@@ -98,5 +98,13 @@ test("make it fit: with nothing left to shrink, the pieces get their own label",
 
 test("make it fit: an invoice with no code still gets its We buy line and keeps its footer", () => {
   const off = { qrPx: 0, qrStockPx: 0, plainPx: 0, plainStockPx: 0, smallPx: 0 };
-  assert.deepEqual(forced(515, 0, off), { result: "tighter", layout: { box: "none", stock: false, snug: false, footer: true, weBuy: true } });
+  assert.deepEqual(forced(515, 0, off), { result: "tighter", layout: { box: "none", stock: false, snug: false, footer: true, weBuy: true, story: false } });
+});
+
+test("haul story line: last in line for room; making it all fit brings it back", () => {
+  const m = (px: number) => ({ ...base, bodyPx: px + F, weBuyPx: 20, storyPx: 60 });
+  assert.deepEqual([planInvoiceExtras(m(200)).weBuy, planInvoiceExtras(m(200)).story], [true, true]);
+  assert.deepEqual([planInvoiceExtras(m(300)).weBuy, planInvoiceExtras(m(300)).story], [true, false]);
+  assert.equal(planForced(m(300), 0).result, "tighter");
+  assert.equal(planForced(m(300), 0).layout.story, true);
 });

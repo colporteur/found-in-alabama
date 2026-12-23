@@ -86,13 +86,15 @@ export function couponBoxPx(
 // only when it still fits in the room left after the box that was chosen
 // (or after the footer, when there's no code).
 export function planInvoiceExtras(
-  m: Parameters<typeof planCouponLayout>[0] & { /** 0 = this invoice has no "We buy" line. */ weBuyPx: number }
-): CouponLayout & { weBuy: boolean } {
+  m: Parameters<typeof planCouponLayout>[0] & { /** 0 = this invoice has no "We buy" line. */ weBuyPx: number; /** The haul story line, last in line for room. 0 = none. */ storyPx?: number }
+): CouponLayout & { weBuy: boolean; story: boolean } {
   const layout = planCouponLayout(m);
   const body = (layout.footer ? m.bodyPx : Math.max(0, m.bodyPx - m.footerPx)) + couponBoxPx(layout, m);
   // A code that fit can't have crossed onto another label, so the line is
   // checked against the same label the body ends on.
-  return { ...layout, weBuy: m.weBuyPx > 0 && couponFits(body, m.weBuyPx, m.labelPx, SLACK_PX) };
+  const weBuy = m.weBuyPx > 0 && couponFits(body, m.weBuyPx, m.labelPx, SLACK_PX);
+  const storyPx = m.storyPx ?? 0;
+  return { ...layout, weBuy, story: storyPx > 0 && couponFits(body + (weBuy ? m.weBuyPx : 0), storyPx, m.labelPx, SLACK_PX) };
 }
 
 // ─── "Make it all fit" (one invoice at a time, Todd's button) ───────────────
@@ -115,12 +117,12 @@ export const ROOM_STEPS = [1, 1, 0.95, 0.9, 0.85, 0.8, 0.75, 0.7] as const;
 export function planForced(
   m: Parameters<typeof planInvoiceExtras>[0],
   step: number
-): { result: "fits" | "tighter" | "extra"; layout: CouponLayout & { weBuy: boolean } } {
+): { result: "fits" | "tighter" | "extra"; layout: CouponLayout & { weBuy: boolean; story: boolean } } {
   const box: CouponLayout["box"] = m.qrPx > 0 ? "qr" : m.plainPx > 0 ? "plain" : "none";
   const coupon: CouponLayout = { box, stock: box !== "none", snug: false, footer: box === "none" };
-  const need = couponBoxPx(coupon, m) + m.weBuyPx;
+  const need = couponBoxPx(coupon, m) + m.weBuyPx + (m.storyPx ?? 0);
   const body = coupon.footer ? m.bodyPx : Math.max(0, m.bodyPx - m.footerPx);
-  const layout = { ...coupon, weBuy: m.weBuyPx > 0 };
+  const layout = { ...coupon, weBuy: m.weBuyPx > 0, story: (m.storyPx ?? 0) > 0 };
   if (need <= 0 || couponFits(body, need, m.labelPx, SLACK_PX)) return { result: "fits", layout };
   return { result: step < ROOM_STEPS.length - 1 ? "tighter" : "extra", layout };
 }

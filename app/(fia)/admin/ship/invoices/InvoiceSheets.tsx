@@ -8,7 +8,10 @@
 
 import { Fragment, type CSSProperties, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { planForced, planInvoiceExtras, ROOM_STEPS, type CouponLayout } from "@/lib/shop/coupon-fit";
+import { cleanOptions, JOURNAL_SHOWN, mergePicks, storyLine, withOption, type InvoiceOptions, type StoryLine, type StoryMode } from "@/lib/shop/invoice-options";
+import type { Page2Item } from "@/lib/shop/invoice-page2-core";
 import { SITES } from "@/lib/sites";
+import { OptionsBar } from "./OptionsBar";
 
 const PICK_ORDER_KEY = "fia.invoices.pickOrder";
 
@@ -57,10 +60,16 @@ export type InvoiceData = {
     domain: string;
     /** "theephemeralstate.com has over 4,300 postcards in stock today" */
     stock: string | null;
-    items: Array<{ title: string; price: string | null; img: string | null }>;
+    /** Best first; the first four print unless Todd picks others. */
+    items: Page2Item[];
+    /** The marketplace key and the buyer's typical price, for "Choose items". */
+    venue: string;
+    target: number | null;
     /** QR code (SVG) to that shelf on Todd's own site, with the code filled in. */
     qrSvg: string | null;
   } | null;
+  /** The published journal post every item came from, when FIA knows it. */
+  haul?: { slug: string; title: string; qrSvg: string | null } | null;
   lines: Array<{ id: string; title: string; qty: number; price: number | null; img: string | null; sku: string | null }>;
 };
 
@@ -114,14 +123,33 @@ function Brand({ which }: { which: "fia" | "tes" | "rnr" }) {
   );
 }
 
+type Story = StoryLine & { qrSvg: string | null };
+
+/** "Want to learn more about how your item was found?" + a QR code. */
+function StoryBlock({ story }: { story: Story }) {
+  return (
+    <>
+      {story.qrSvg && <div className="inv-story-qr" dangerouslySetInnerHTML={{ __html: story.qrSvg }} />}
+      <div className="inv-story-text">
+        <b>{story.head}</b> {story.qrSvg ? story.rest : "Read the stories behind the items we find at"} <b>{JOURNAL_SHOWN}</b>
+      </div>
+    </>
+  );
+}
+
 function Invoice({
   inv,
+  note,
+  story,
   photos,
   onFit,
   force = false,
   onForce,
 }: {
   inv: InvoiceData;
+  /** Todd's own words to this buyer. */
+  note?: string;
+  story?: Story | null;
   photos: boolean;
   onFit?: (id: string, fits: boolean) => void;
   /** Todd asked for everything on this one: shrink the rest to make room. */
@@ -160,42 +188,54 @@ function Invoice({
   const plainRef = useRef<HTMLDivElement>(null);
   const smallRef = useRef<HTMLDivElement>(null);
   const weBuyRef = useRef<HTMLParagraphElement>(null);
-  const [layout, setLayout] = useState<CouponLayout & { weBuy: boolean }>({
+  const storyRef = useRef<HTMLDivElement>(null);
+  const storyKey = story ? `${story.slug ?? "general"}` : "";
+  const [layout, setLayout] = useState<CouponLayout & { weBuy: boolean; story: boolean }>({
     box: inv.coupon ? (hasQr ? "qr" : "plain") : "none",
     stock: true,
     snug: false,
     footer: !inv.coupon,
     weBuy: false,
+    story: false,
   });
   const fits = layout.box !== "none";
   // "Make it all fit": how far this invoice has been shrunk (ROOM_STEPS), or
   // that the pieces go on their own label. Anything that changes what is on
   // the label starts it over from the normal size.
-  const roomKey = JSON.stringify([force, photos, !!inv.weBuy, prices]);
-  const [room, setRoom] = useState({ key: roomKey, step: 0, extra: false });
-  const { step, extra } = room.key === roomKey && force ? room : { step: 0, extra: false };
+  const roomKey = JSON.stringify([force, photos, !!inv.weBuy, prices, note, storyKey]);
+  const [room, setRoom] = useState({ key: roomKey, step: 0, extra: false, noStory: false });
+  // noStory: the haul story line is given up before using another label.
+  const { step, extra, noStory } = room.key === roomKey && force ? room : { step: 0, extra: false, noStory: false };
   useEffect(() => {
     if (inv.coupon) onFit?.(inv.id, fits);
   }, [fits, inv.id, inv.coupon, onFit]);
   useLayoutEffect(() => {
-    if ((!inv.coupon && !inv.weBuy) || !bodyRef.current) return;
+    if ((!inv.coupon && !inv.weBuy && !storyKey) || !bodyRef.current) return;
     const measure = () => {
       const label = LABEL_CONTENT_IN * 96;
       // Every candidate stays in the layout (the ones not chosen are absolute
       // and invisible, at the same width), so these heights don't depend on
       // the current choice. Each height includes the element's top margin.
-      const outer = (el: HTMLElement | null) => (el ? el.offsetHeight + (parseFloat(getComputedStyle(el).marginTop) || 0) : 0);
+      // Exact heights: whole-pixel ones (offsetHeight) rounded a box 1px
+      // differently with and without a line, which could flip it back and forth.
+      const tall = (el: HTMLElement) => el.getBoundingClientRect().height;
+      const outer = (el: HTMLElement | null) => (el ? tall(el) + (parseFloat(getComputedStyle(el).marginTop) || 0) : 0);
       const ft = footerRef.current;
       const footerH = outer(ft);
-      const body = bodyRef.current!.offsetHeight + (ft && ft.classList.contains("inv-footer-skip") ? footerH : 0);
+      const body = tall(bodyRef.current!) + (ft && ft.classList.contains("inv-footer-skip") ? footerH : 0);
       // A box without its stock line, and what the stock line adds.
       const box = (el: HTMLElement | null): [number, number] => {
         if (!el) return [0, 0];
         const st = el.querySelector<HTMLElement>(".inv-coupon-stock");
-        const stockH = outer(st);
+        // Without the stock line the "Good at …" line above it is shorter too
+        // (often one line instead of two). Leaving that out made a box that
+        // was a few px from fitting flip the stock line on and off forever.
+        const long = outer(el.querySelector<HTMLElement>(".inv-coupon-sites-long"));
+        const stockH = st ? outer(st) + Math.max(0, long - outer(el.querySelector<HTMLElement>(".inv-coupon-sites-short"))) : 0;
         const stockInFlow = !!st && !st.classList.contains("inv-stock-skip");
         const snugNow = el.classList.contains("inv-coupon-snug");
-        return [outer(el) - (stockInFlow ? stockH : 0) + (snugNow ? SNUG_SAVES_PX : 0), stockH];
+        const cents = (n: number) => Math.round(n * 100) / 100;
+        return [cents(outer(el) - (stockInFlow ? stockH : 0) + (snugNow ? SNUG_SAVES_PX : 0)), cents(stockH)];
       };
       const [qrPx, qrStockPx] = box(qrRef.current);
       const [plainPx, plainStockPx] = box(plainRef.current);
@@ -210,16 +250,17 @@ function Invoice({
         snugSavesPx: SNUG_SAVES_PX,
         smallPx: outer(smallRef.current),
         weBuyPx: outer(weBuyRef.current),
+        storyPx: outer(storyRef.current),
       };
       let next = planInvoiceExtras(sizes);
       if (force) {
-        const f = planForced(sizes, step);
+        const f = planForced(noStory ? { ...sizes, storyPx: 0 } : sizes, step);
         next = f.layout;
-        if (!extra && f.result === "tighter") setRoom({ key: roomKey, step: step + 1, extra: false });
-        if (!extra && f.result === "extra") setRoom({ key: roomKey, step: 0, extra: true });
+        if (!extra && f.result === "tighter") setRoom({ key: roomKey, step: step + 1, extra: false, noStory });
+        if (!extra && f.result === "extra") setRoom(sizes.storyPx > 0 && !noStory ? { key: roomKey, step: 0, extra: false, noStory: true } : { key: roomKey, step: 0, extra: true, noStory: false });
       }
       setLayout((prev) =>
-        prev.box === next.box && prev.stock === next.stock && prev.snug === next.snug && prev.footer === next.footer && prev.weBuy === next.weBuy
+        prev.box === next.box && prev.stock === next.stock && prev.snug === next.snug && prev.footer === next.footer && prev.weBuy === next.weBuy && prev.story === next.story
           ? prev
           : next
       );
@@ -235,12 +276,14 @@ function Invoice({
       imgs.forEach((i) => i.removeEventListener("load", measure));
       ro?.disconnect();
     };
-  }, [inv.coupon, inv.weBuy, inv.alabama, photos, prices, force, step, extra, roomKey]);
+  }, [inv.coupon, inv.weBuy, inv.alabama, photos, prices, force, step, extra, noStory, roomKey, note, storyKey]);
 
+  const allBut = noStory ? "Everything but the haul story line fits" : "Everything fits";
   // What the automatic fit left off this label.
   const leftOff =
     (!!inv.coupon && (layout.box === "none" || layout.box === "small" || (hasQr && layout.box !== "qr") || (!!inv.coupon.stock && !layout.stock))) ||
-    (!!inv.weBuy && !layout.weBuy);
+    (!!inv.weBuy && !layout.weBuy) ||
+    (!!story && !layout.story);
 
   // The traditional box, with the QR code or (like the DYMO label) without.
   const bigBox = (kind: "qr" | "plain") => {
@@ -259,9 +302,14 @@ function Invoice({
         {kind === "qr" && <div className="inv-coupon-qr" dangerouslySetInnerHTML={{ __html: c.qrSvg! }} />}
         <div className="inv-coupon-text">
           <p className="inv-coupon-code">{c.code}</p>
-          <p className="inv-coupon-sites">
-            {/* The stock line already names the main site. */}
-            {stockOn ? `Good at ${mainSite} ${alsoAt}` : `${mainSite} ${alsoAt}`}
+          {/* Both wordings stay in the layout (one hidden) so both can be measured. */}
+          {c.stock && (
+            <p className={`inv-coupon-sites inv-coupon-sites-long ${stockOn ? "" : "inv-stock-skip"}`}>
+              Good at {mainSite} {alsoAt}
+            </p>
+          )}
+          <p className={`inv-coupon-sites inv-coupon-sites-short ${stockOn ? "inv-stock-skip" : ""}`}>
+            {mainSite} {alsoAt}
           </p>
           {c.stock && <p className={`inv-coupon-stock ${stockOn ? "" : "inv-stock-skip"}`}>{c.stock}</p>}
           <p className="inv-coupon-fine">
@@ -397,6 +445,7 @@ function Invoice({
           {total == null ? "$" : money(total)}
         </span>
       </div>
+      {note && <p className="inv-buyer-note">{note}</p>}
       <div ref={footerRef} className={`inv-footer ${layout.footer ? "" : "inv-footer-skip"}`}>
         {inv.brand === "tes"
           ? "Thank you for supporting The Ephemeral State!"
@@ -429,6 +478,11 @@ function Invoice({
           </p>
         </div>
       )}
+      {story && (
+        <div ref={storyRef} className={`inv-story ${layout.story ? "" : "inv-coupon-skip"}`}>
+          <StoryBlock story={story} />
+        </div>
+      )}
       {inv.coupon && !fits && (
         <p className="no-print inv-coupon-note">
           No room for the coupon code on this label — it will be left off.{" "}
@@ -449,16 +503,17 @@ function Invoice({
           {extra
             ? "Too much to shrink onto this label, so the rest prints on one more."
             : step === 0
-              ? "Everything fits at the normal size."
+              ? `${allBut} at the normal size.`
               : step === 1
-                ? "Everything fits: spacing, logos and photos made smaller."
-                : `Everything fits: order details printed at ${Math.round(ROOM_STEPS[step] * 100)}% size.`}{" "}
+                ? `${allBut}: spacing, logos and photos made smaller.`
+                : `${allBut}: order details printed at ${Math.round(ROOM_STEPS[step] * 100)}% size.`}{" "}
           <button type="button" onClick={() => onForce?.(inv.id, false)}>
             Undo
           </button>
         </p>
       )}
       {inv.weBuy && !layout.weBuy && <p className="no-print inv-coupon-note inv-note-quiet">No room for the &ldquo;{inv.weBuy.text}&rdquo; line.</p>}
+      {story && !layout.story && !noStory && <p className="no-print inv-coupon-note inv-note-quiet">No room for the haul story line.</p>}
       {inv.coupon &&
         fits &&
         (() => {
@@ -498,7 +553,7 @@ function heartBig(text: string) {
   ));
 }
 
-function SecondPage({ inv, photos }: { inv: InvoiceData; photos: boolean }) {
+function SecondPage({ inv, photos, items, picked, story }: { inv: InvoiceData; photos: boolean; items: Page2Item[]; /** How many of `items` Todd chose (they come first). */ picked: number; story: Story | null }) {
   const p2 = inv.page2!;
   // Keep everything on ONE label. Measure what the label needs; if it is
   // taller than a label prints, squeeze a step and measure again:
@@ -506,13 +561,13 @@ function SecondPage({ inv, photos }: { inv: InvoiceData; photos: boolean }) {
   // (Before this, photos pushed the We buy line onto a third label.)
   const ref = useRef<HTMLDivElement>(null);
   const [squeeze, setSqueeze] = useState(0);
-  const maxSqueeze = 1 + Math.max(0, p2.items.length - 1);
-  const shown = p2.items.slice(0, Math.max(1, p2.items.length - Math.max(0, squeeze - 1)));
+  const maxSqueeze = 1 + Math.max(0, items.length - 1);
+  const shown = items.slice(0, Math.max(1, items.length - Math.max(0, squeeze - 1)));
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
     const measure = () => {
-      const kids = Array.from(el.children) as HTMLElement[];
+      const kids = (Array.from(el.children) as HTMLElement[]).filter((k) => !k.classList.contains("no-print"));
       const gap = parseFloat(getComputedStyle(el).rowGap) || 0;
       const need = kids.reduce((h, k) => h + k.offsetHeight, 0) + gap * Math.max(0, kids.length - 1);
       if (need > LABEL_CONTENT_IN * 96 - P2_SAFETY_PX) setSqueeze((q) => (q < maxSqueeze ? q + 1 : q));
@@ -538,7 +593,7 @@ function SecondPage({ inv, photos }: { inv: InvoiceData; photos: boolean }) {
           </div>
         </div>
       </div>
-      {p2.items.length > 0 && (
+      {items.length > 0 && (
         <div className="inv-p2-more">
           <p className="inv-p2-more-head">More from the same shelf</p>
           {shown.map((it, i) => (
@@ -554,7 +609,7 @@ function SecondPage({ inv, photos }: { inv: InvoiceData; photos: boolean }) {
         </div>
       )}
       <p className="inv-p2-where">
-        {p2.items.length > 0 ? `Find these in ${p2.pitch.place}, or at ` : `Shop ${p2.pitch.place}, or `}
+        {items.length > 0 ? `Find these in ${p2.pitch.place}, or at ` : `Shop ${p2.pitch.place}, or `}
         <b>{p2.domain}</b>
         {inv.coupon ? (
           <>
@@ -563,11 +618,21 @@ function SecondPage({ inv, photos }: { inv: InvoiceData; photos: boolean }) {
         ) : null}
         .{p2.stock ? ` ${p2.stock}.` : ""}
       </p>
+      {story && (
+        <div className="inv-story">
+          <StoryBlock story={story} />
+        </div>
+      )}
       {inv.weBuy && (
         <p className="inv-p2-webuy">
           {inv.weBuy.text}
           <br />
           <b>{inv.weBuy.url}</b>
+        </p>
+      )}
+      {shown.length < picked && (
+        <p className="no-print inv-p2-short">
+          Only {shown.length} of your {picked} items fit on this label.
         </p>
       )}
     </div>
@@ -581,6 +646,10 @@ const P2_SAFETY_PX = 8;
 const FORCE_KEY = "fia.invoices.makeRoom";
 const FORCE_KEEP = 300;
 
+const OPTIONS_KEY = "fia.invoices.options";
+const STORY_KEY = "fia.invoices.story";
+const NO_SOLD: ReadonlySet<string> = new Set();
+
 const PAGE2_KEY = "fia.invoices.ebayPage2";
 const PAGE2_PHOTOS_KEY = "fia.invoices.ebayPage2Photos";
 
@@ -591,7 +660,7 @@ const SNUG_SAVES_PX = 16;
 /** Printable height of a 4 × 6 label: 6in less the 0.15in @page margins. */
 const LABEL_CONTENT_IN = 6 - 0.3;
 
-export function InvoiceSheets({ invoices }: { invoices: InvoiceData[] }) {
+export function InvoiceSheets({ invoices, journalQr = null }: { invoices: InvoiceData[]; /** QR code (SVG) to the general journal page. */ journalQr?: string | null }) {
   const [photos, setPhotos] = useState(true);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -631,7 +700,50 @@ export function InvoiceSheets({ invoices }: { invoices: InvoiceData[] }) {
       localStorage.setItem(key, on ? "1" : "0");
     } catch {}
   };
-  const page2Count = invoices.filter((i) => i.page2).length;
+  // Per invoice: second label, chosen items, a note, the haul story line.
+  const [options, setOptions] = useState<Record<string, InvoiceOptions>>({});
+  const [storyMode, setStoryMode] = useState<StoryMode>("haul");
+  const [sold, setSold] = useState<Record<string, ReadonlySet<string>>>({});
+  useEffect(() => {
+    try {
+      const m = localStorage.getItem(STORY_KEY);
+      if (m === "haul" || m === "general" || m === "off") setStoryMode(m);
+      const saved = cleanOptions(JSON.parse(localStorage.getItem(OPTIONS_KEY) ?? "{}"));
+      setOptions(saved);
+      // A pick that sold since it was chosen gives its place to the
+      // automatic list. If the check fails, the picks stay as they are.
+      for (const i of invoices) {
+        const ids = (saved[i.id]?.picks ?? []).flatMap((p) => (p.id ? [p.id] : []));
+        if (!ids.length || !i.page2) continue;
+        fetch("/api/admin/ship", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "page2_live", venue: i.page2.venue, ids }),
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((r) => {
+            if (!Array.isArray(r?.live)) return;
+            const gone = ids.filter((x) => !r.live.includes(x));
+            if (gone.length) setSold((s) => ({ ...s, [i.id]: new Set(gone) }));
+          })
+          .catch(() => {});
+      }
+    } catch {}
+  }, [invoices]);
+  const setOption = (id: string, patch: Partial<InvoiceOptions>) => {
+    const next = withOption(options, id, patch);
+    setOptions(next);
+    try {
+      localStorage.setItem(OPTIONS_KEY, JSON.stringify(next));
+    } catch {}
+  };
+  const hasPage2 = (i: InvoiceData) => !!i.page2 && (options[i.id]?.page2 ?? page2On);
+  const page2Able = invoices.filter((i) => i.page2).length;
+  const page2Count = invoices.filter(hasPage2).length;
+  const storyFor = (i: InvoiceData): Story | null => {
+    const line = storyLine(options[i.id]?.story ?? storyMode, i.haul?.slug ?? null, i.lines.reduce((n, l) => n + l.qty, 0));
+    return line && { ...line, qrSvg: line.slug ? i.haul?.qrSvg ?? null : journalQr };
+  };
   const choosePickSorted = (on: boolean) => {
     setPickSorted(on);
     try {
@@ -693,7 +805,23 @@ export function InvoiceSheets({ invoices }: { invoices: InvoiceData[] }) {
         <label title="Print the labels in the same order as the pick list for these packages, so they come off the printer already sorted.">
           <input type="checkbox" checked={pickSorted} onChange={(e) => choosePickSorted(e.target.checked)} /> Pick list order
         </label>
-        {page2Count > 0 && (
+        <label title="A line and QR code to the story behind the items: the package's own haul when FIA knows it, or the general journal page. Each invoice can differ.">
+          Haul story{" "}
+          <select
+            value={storyMode}
+            onChange={(e) => {
+              setStoryMode(e.target.value as StoryMode);
+              try {
+                localStorage.setItem(STORY_KEY, e.target.value);
+              } catch {}
+            }}
+          >
+            <option value="haul">Its own haul</option>
+            <option value="general">General page</option>
+            <option value="off">Off</option>
+          </select>
+        </label>
+        {page2Able > 0 && (
           <>
             <label title="Print a second label for each marketplace package (eBay, Depop, Poshmark, Mercari, Whatnot, HipPostcard): follow us there, a few items from the same shelf, and the We buy line.">
               <input
@@ -704,9 +832,9 @@ export function InvoiceSheets({ invoices }: { invoices: InvoiceData[] }) {
                   remember(PAGE2_KEY, e.target.checked);
                 }}
               />{" "}
-              2nd page{page2On ? ` (+${page2Count} label${page2Count === 1 ? "" : "s"})` : ""}
+              2nd page{page2Count > 0 ? ` (+${page2Count} label${page2Count === 1 ? "" : "s"})` : ""}
             </label>
-            {page2On && (
+            {page2Count > 0 && (
               <label title="Small photos beside the items on the second label. Try a test print: photos are coarse on the Zebra.">
                 <input
                   type="checkbox"
@@ -747,13 +875,40 @@ export function InvoiceSheets({ invoices }: { invoices: InvoiceData[] }) {
         recorded; if you took an offer, click a price to change it.
       </p>
       {!invoices.length && <p className="no-print inv-hint">No packages selected.</p>}
-      {shown.map((inv) => (
-        <Fragment key={inv.id}>
-          {/* With a second label, "We buy" is said there, not twice. */}
-          <Invoice inv={page2On && inv.page2 && inv.weBuy ? { ...inv, weBuy: null } : inv} photos={photos} onFit={onFit} force={forced.includes(inv.id)} onForce={onForce} />
-          {page2On && inv.page2 && <SecondPage key={`${inv.id}-${page2Photos ? "p" : "t"}`} inv={inv} photos={page2Photos} />}
-        </Fragment>
-      ))}
+      {shown.map((inv) => {
+        const o = options[inv.id] ?? {};
+        const second = hasPage2(inv);
+        const story = storyFor(inv);
+        const gone = sold[inv.id] ?? NO_SOLD;
+        const picks = o.picks ?? [];
+        const items = inv.page2 ? mergePicks(picks, inv.page2.items, gone) : [];
+        const picked = picks.filter((p) => !p.id || !gone.has(p.id)).length;
+        return (
+          <Fragment key={inv.id}>
+            <OptionsBar inv={inv} options={o} second={second} storyMode={storyMode} sold={gone} onChange={(patch) => setOption(inv.id, patch)} />
+            {/* With a second label, "We buy" and the haul story are there, not twice. */}
+            <Invoice
+              inv={second && inv.weBuy ? { ...inv, weBuy: null } : inv}
+              note={o.note?.trim() || undefined}
+              story={second ? null : story}
+              photos={photos}
+              onFit={onFit}
+              force={forced.includes(inv.id)}
+              onForce={onForce}
+            />
+            {second && (
+              <SecondPage
+                key={`${page2Photos ? "p" : "t"}|${story?.slug ?? !!story}|${items.map((x) => x.id ?? x.title).join()}`}
+                inv={inv}
+                photos={page2Photos}
+                items={items}
+                picked={picked}
+                story={story}
+              />
+            )}
+          </Fragment>
+        );
+      })}
     </div>
   );
 }
@@ -853,6 +1008,32 @@ const INVOICE_CSS = `
   .inv-coupon-skip { position: absolute; left: 0.15in; right: 0.15in; visibility: hidden; }
   .inv-coupon-note { margin: 8px 0 0; font-size: 11px; color: #b00020; text-align: center; }
   .inv-note-quiet { color: #666; }
+  /* Todd's note to the buyer. Windows has Segoe Print and Ink Free. */
+  .inv-buyer-note { margin: 10px 0 0; font-family: "Segoe Print", "Bradley Hand", "Ink Free", "Comic Sans MS", cursive; font-size: 14px; font-weight: 700;
+    line-height: 1.35; text-align: center; white-space: pre-line; overflow-wrap: anywhere; break-inside: avoid; }
+  .inv-room .inv-buyer-note { margin-top: 4px; font-size: calc(13px * var(--k)); line-height: 1.25; }
+  /* The haul story line, on page one or the second label. */
+  .inv-story { display: flex; align-items: center; justify-content: center; gap: 9px; margin-top: 8px; font-size: 10.5px; line-height: 1.3; break-inside: avoid; }
+  .inv-p2 .inv-story { margin-top: 0; }
+  .inv-story-qr { width: 0.62in; height: 0.62in; flex: 0 0 auto; }
+  .inv-story-qr svg { width: 100%; height: 100%; display: block; }
+  .inv-story-text { flex: 0 1 auto; min-width: 0; }
+  .inv-p2-short { position: absolute; left: 0; right: 0; bottom: -18px; font-size: 11px; color: #b00020; text-align: center; }
+  /* Options above each invoice, on screen only. */
+  .inv-opts { width: 4in; margin: 26px auto -12px; padding: 8px 10px; border: 1px solid #d8cfb8; border-radius: 6px; background: #faf7f0; font-size: 12px; }
+  .inv-opts-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+  .inv-opts select, .inv-opts input[type="search"], .inv-opts textarea, .inv-toolbar select { border: 1px solid #bbb; border-radius: 4px; background: #fff; padding: 2px 4px; font-size: 12px; }
+  .inv-opts textarea { display: block; width: 100%; margin-top: 6px; padding: 5px 7px; }
+  .inv-opts button { padding: 2px 9px; border: 1px solid #b8860b; border-radius: 5px; background: #fff3c4; font-weight: 600; cursor: pointer; }
+  .inv-opts-where { margin: 5px 0 0; color: #666; font-size: 11px; }
+  .inv-opts-warn { color: #b00020; }
+  .inv-pick { margin-top: 8px; border-top: 1px solid #d8cfb8; padding-top: 8px; }
+  .inv-pick form { display: flex; gap: 6px; }
+  .inv-pick input[type="search"] { flex: 1; min-width: 0; }
+  .inv-pick-list { max-height: 330px; overflow-y: auto; margin-top: 6px; }
+  .inv-pick-item { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px solid #e8e0cc; cursor: pointer; }
+  .inv-pick-item img { width: 44px; height: 44px; object-fit: cover; flex: 0 0 auto; }
+  .inv-pick-item span { flex: 1; min-width: 0; }
   /* "Make it all fit" (.inv-room, --k = ROOM_STEPS): tighter spacing and
      smaller pictures at every step, then smaller type for the order. Type
      that is already tiny (ship-to, web addresses) keeps its size. */

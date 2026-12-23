@@ -9,6 +9,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { parseSearchInput, searchPitchText } from "@/lib/shop/invoice-search";
 import { searchCounter } from "@/lib/shop/invoice-search-server";
+import { page2Live, page2Search } from "@/lib/shop/invoice-page2";
 import {
   SHIP_ACTIONS,
   applyShipAction,
@@ -54,6 +55,15 @@ export async function POST(req: NextRequest) {
       if (b.label?.trim()) ps.label = b.label.trim().slice(0, 60);
       const count = await searchCounter()(ps);
       return NextResponse.json({ ok: true, search: ps, count, text: searchPitchText(ps, count) });
+    }
+    // Invoice screen, "Choose items" for the second label (read only).
+    if (body.action === "page2_search") {
+      const b = body as unknown as { venue?: string; q?: string; target?: number | null };
+      return NextResponse.json({ ok: true, items: await page2Search(String(b.venue ?? "ebay"), String(b.q ?? "").slice(0, 120), Number(b.target) || null) });
+    }
+    if (body.action === "page2_live") {
+      const b = body as unknown as { venue?: string };
+      return NextResponse.json({ ok: true, live: await page2Live(String(b.venue ?? "ebay"), Array.isArray(body.ids) ? body.ids.map(String) : []) });
     }
     if (body.action === "pitch_shelf") {
       const b = body as unknown as { id?: string; choice?: string | null };
