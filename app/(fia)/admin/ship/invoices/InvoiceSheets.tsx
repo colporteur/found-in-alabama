@@ -8,12 +8,15 @@
 
 import { Fragment, type CSSProperties, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { planForced, planInvoiceExtras, ROOM_STEPS, type CouponLayout } from "@/lib/shop/coupon-fit";
-import { cleanOptions, JOURNAL_SHOWN, mergePicks, storyLine, withOption, type InvoiceOptions, type StoryLine, type StoryMode } from "@/lib/shop/invoice-options";
+import { chosenWeBuy, cleanOptions, JOURNAL_SHOWN, mergePicks, storyLine, withOption, type InvoiceOptions, type StoryLine, type StoryMode } from "@/lib/shop/invoice-options";
 import type { Page2Item } from "@/lib/shop/invoice-page2-core";
 import { SITES } from "@/lib/sites";
 import { OptionsBar } from "./OptionsBar";
 
 const PICK_ORDER_KEY = "fia.invoices.pickOrder";
+
+/** A store's "We buy …" line (WE_BUY in lib/shop/invoice-webuy.ts). */
+export type WeBuyLine = { site: "fia" | "tes" | "rnr"; text: string; url: string };
 
 export type InvoiceData = {
   id: string;
@@ -50,7 +53,9 @@ export type InvoiceData = {
   } | null;
   /** "We buy old paper in bulk" + the page, for a package that is mostly
    *  ephemera or mostly Alabama items; printed only when there's room. */
-  weBuy?: { text: string; url: string } | null;
+  weBuy?: WeBuyLine | null;
+  /** Known to be going to Alabama or Georgia, where Todd buys records and libraries. */
+  near?: boolean;
   /** Marketplace packages only: what the optional second label carries
    *  (lib/shop/invoice-page2.ts). Printed when "2nd page" is ticked. */
   page2?: {
@@ -202,7 +207,7 @@ function Invoice({
   // "Make it all fit": how far this invoice has been shrunk (ROOM_STEPS), or
   // that the pieces go on their own label. Anything that changes what is on
   // the label starts it over from the normal size.
-  const roomKey = JSON.stringify([force, photos, !!inv.weBuy, prices, note, storyKey]);
+  const roomKey = JSON.stringify([force, photos, inv.weBuy?.url, prices, note, storyKey]);
   const [room, setRoom] = useState({ key: roomKey, step: 0, extra: false, noStory: false });
   // noStory: the haul story line is given up before using another label.
   const { step, extra, noStory } = room.key === roomKey && force ? room : { step: 0, extra: false, noStory: false };
@@ -660,7 +665,9 @@ const SNUG_SAVES_PX = 16;
 /** Printable height of a 4 × 6 label: 6in less the 0.15in @page margins. */
 const LABEL_CONTENT_IN = 6 - 0.3;
 
-export function InvoiceSheets({ invoices, journalQr = null }: { invoices: InvoiceData[]; /** QR code (SVG) to the general journal page. */ journalQr?: string | null }) {
+const NO_LINES: WeBuyLine[] = [];
+
+export function InvoiceSheets({ invoices, journalQr = null, weBuyLines = NO_LINES }: { /** The stores buying now, for the per-invoice choice. */ weBuyLines?: WeBuyLine[]; invoices: InvoiceData[]; /** QR code (SVG) to the general journal page. */ journalQr?: string | null }) {
   const [photos, setPhotos] = useState(true);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -875,8 +882,9 @@ export function InvoiceSheets({ invoices, journalQr = null }: { invoices: Invoic
         recorded; if you took an offer, click a price to change it.
       </p>
       {!invoices.length && <p className="no-print inv-hint">No packages selected.</p>}
-      {shown.map((inv) => {
-        const o = options[inv.id] ?? {};
+      {shown.map((given) => {
+        const o = options[given.id] ?? {};
+        const inv = { ...given, weBuy: chosenWeBuy(o.weBuy, given.weBuy, weBuyLines) };
         const second = hasPage2(inv);
         const story = storyFor(inv);
         const gone = sold[inv.id] ?? NO_SOLD;
@@ -885,7 +893,7 @@ export function InvoiceSheets({ invoices, journalQr = null }: { invoices: Invoic
         const picked = picks.filter((p) => !p.id || !gone.has(p.id)).length;
         return (
           <Fragment key={inv.id}>
-            <OptionsBar inv={inv} options={o} second={second} storyMode={storyMode} sold={gone} onChange={(patch) => setOption(inv.id, patch)} />
+            <OptionsBar inv={given} weBuyLines={weBuyLines} options={o} second={second} storyMode={storyMode} sold={gone} onChange={(patch) => setOption(inv.id, patch)} />
             {/* With a second label, "We buy" and the haul story are there, not twice. */}
             <Invoice
               inv={second && inv.weBuy ? { ...inv, weBuy: null } : inv}
@@ -898,7 +906,7 @@ export function InvoiceSheets({ invoices, journalQr = null }: { invoices: Invoic
             />
             {second && (
               <SecondPage
-                key={`${page2Photos ? "p" : "t"}|${story?.slug ?? !!story}|${items.map((x) => x.id ?? x.title).join()}`}
+                key={`${page2Photos ? "p" : "t"}|${story?.slug ?? !!story}|${inv.weBuy?.site}|${items.map((x) => x.id ?? x.title).join()}`}
                 inv={inv}
                 photos={page2Photos}
                 items={items}
