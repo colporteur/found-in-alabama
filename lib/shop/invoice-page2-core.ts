@@ -1,7 +1,7 @@
 // Pure pieces of the eBay second invoice label (no database), so they can
 // be unit-tested. See invoice-page2.ts.
 
-export type Page2Item = { title: string; price: string | null; img: string | null };
+export type Page2Item = { /** eBay item number. */ id?: string; title: string; price: string | null; img: string | null };
 
 /** Pure: a category and everything under it. */
 export function withDescendants(cats: { categoryId: string; parentCategoryId: string | null }[], root: string): string[] {

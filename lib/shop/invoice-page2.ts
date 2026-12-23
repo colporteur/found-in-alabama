@@ -41,7 +41,7 @@ const cache = new Map<string, Promise<Page2Item[]>>();
  * target price: those from half to double it first, Just in first among
  * them, then closest in price. Without one: Just in first, then by price.
  */
-async function candidates(categoryIds: string[] | null, venue: string, target: number | null): Promise<Page2Item[]> {
+async function candidates(categoryIds: string[] | null, venue: string, target: number | null, extra = sql``): Promise<Page2Item[]> {
   if (categoryIds && !categoryIds.length) return [];
   const onShelf = categoryIds
     ? (() => {
@@ -61,8 +61,8 @@ async function candidates(categoryIds: string[] | null, venue: string, target: n
           abs(ln(GREATEST(c.price, 0.01)::float8 / ${target}::float8)) ASC NULLS LAST`
     : sql`c.just_in DESC, c.price DESC NULLS LAST`;
   const res = (await db.execute(sql`
-    SELECT c.title, c.price::text AS price, c.img FROM (
-      SELECT l.title, COALESCE(v.price, l.price) AS price, l.primary_image_url AS img,
+    SELECT c.id, c.title, c.price::text AS price, c.img FROM (
+      SELECT l.item_id AS id, l.title, COALESCE(v.price, l.price) AS price, l.primary_image_url AS img,
         (l.start_time > ((date_trunc('day', now() AT TIME ZONE 'America/Chicago') - make_interval(days => ${JUST_IN_DAYS})) AT TIME ZONE 'America/Chicago')
           AND NOT EXISTS (
             SELECT 1 FROM registry_items r JOIN registry_items x ON x.title_normalized = r.title_normalized
@@ -72,12 +72,13 @@ async function candidates(categoryIds: string[] | null, venue: string, target: n
           )) AS just_in
       FROM ebay_listings l
       ${there}
-      WHERE l.quantity > 0 ${onShelf}
+      WHERE l.quantity > 0 ${onShelf} ${extra}
     ) c
     ORDER BY ${order}
-    LIMIT 24
+    LIMIT 40
   `)) as unknown as { rows?: Record<string, unknown>[] };
   return (res.rows ?? []).map((r) => ({
+    id: String(r.id),
     title: String(r.title ?? ""),
     price: r.price == null ? null : String(r.price),
     img: r.img == null ? null : String(r.img),
@@ -112,4 +113,32 @@ export async function page2Picks(opts: {
     setTimeout(() => cache.delete(key), 60_000).unref?.();
   }
   return choosePicks(await cache.get(key)!, opts.boughtTitles, opts.limit ?? 4);
+}
+
+/**
+ * For the "Choose items" list on the invoice screen: anything in stock whose
+ * title has every word typed, on the marketplace the buyer used, nearest
+ * their price first.
+ */
+export async function page2Search(venue: string, q: string, target: number | null): Promise<Page2Item[]> {
+  const words = q.trim().split(/\s+/).filter(Boolean).slice(0, 8);
+  if (!words.length) return [];
+  const like = words.map((w) => sql`AND l.title ILIKE ${`%${w.replace(/[\\%_]/g, "\\$&")}%`}`);
+  return choosePicks(await candidates(null, venue, target && target > 0 ? target : null, sql.join(like, sql` `)), [], 40);
+}
+
+/** Which of these eBay item numbers can still be bought on `venue`. */
+export async function page2Live(venue: string, ids: string[]): Promise<string[]> {
+  const clean = ids.filter((x) => /^\d{6,20}$/.test(x)).slice(0, 100);
+  if (!clean.length) return [];
+  const list = sql.join(clean.map((x) => sql`${x}`), sql`, `);
+  const there =
+    venue === "ebay"
+      ? sql``
+      : sql`AND EXISTS (SELECT 1 FROM registry_items r JOIN venue_listings vl ON vl.registry_item_id = r.id
+              WHERE r.primary_ebay_item_id = l.item_id AND vl.venue = ${venue} AND vl.status = 'live')`;
+  const res = (await db.execute(sql`SELECT l.item_id AS id FROM ebay_listings l WHERE l.quantity > 0 AND l.item_id IN (${list}) ${there}`)) as unknown as {
+    rows?: Record<string, unknown>[];
+  };
+  return (res.rows ?? []).map((r) => String(r.id));
 }

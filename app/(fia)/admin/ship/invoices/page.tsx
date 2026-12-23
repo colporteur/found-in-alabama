@@ -27,6 +27,9 @@ import { searchPitchText, searchPitchUrl } from "@/lib/shop/invoice-search";
 import { alabamaCategorySet, pickWeBuy, WE_BUY } from "@/lib/shop/invoice-webuy";
 import { getBuySettings, buyingReady } from "@/lib/buying/offers";
 import { EBAY_STORE_URL, page2Picks, typicalPrice, venuePitch, type Page2Item } from "@/lib/shop/invoice-page2";
+import { JOURNAL_URL, packageHaul } from "@/lib/shop/invoice-options";
+import { haulSlugsForOrders } from "@/lib/shop/invoice-story";
+import { getAllPosts } from "@/lib/posts";
 import { InvoiceSheets, type InvoiceData } from "./InvoiceSheets";
 
 export const dynamic = "force-dynamic";
@@ -120,11 +123,15 @@ export default async function InvoicesPage({ searchParams }: { searchParams: { i
       pitches.set(o.id, { text: settings?.stockLine !== false && p ? p.text : null, qr, site });
     }
     if (second) {
+      // The first four print; the rest are what "Choose items" offers.
+      const target = typicalPrice(o.lines.map((l) => l.price));
       const items: Page2Item[] = ctx
-        ? await page2Picks({ venue: o.venue, categoryId: shelfPitch?.categoryId ?? null, cats: ctx.cats, boughtTitles: o.lines.map((l) => l.title ?? ""), target: typicalPrice(o.lines.map((l) => l.price)) }).catch(() => [])
+        ? await page2Picks({ venue: o.venue, categoryId: shelfPitch?.categoryId ?? null, cats: ctx.cats, boughtTitles: o.lines.map((l) => l.title ?? ""), target, limit: 24 }).catch(() => [])
         : [];
       page2.set(o.id, {
         site,
+        venue: o.venue,
+        target,
         pitch: { name: second.name, head: second.head, how: second.url ? second.how : second.howNoQr, why: second.why, place: second.place },
         domain: SITE_DOMAIN[site],
         stock: p?.text ?? null,
@@ -137,6 +144,25 @@ export default async function InvoicesPage({ searchParams }: { searchParams: { i
       });
     }
   }
+  // The haul story line: the journal post the package's items came from, when
+  // FIA knows it and it is published; the screen falls back to the general
+  // journal page, and Todd can send any invoice there or turn it off.
+  const qrFor = (url: string) => QRCode.toString(url, { type: "svg", margin: 0, errorCorrectionLevel: "L" }).catch(() => null);
+  const posts = new Map(getAllPosts().filter((p) => p.type === "haul" && p.date).map((p) => [p.slug, p.title]));
+  const lineHauls = await haulSlugsForOrders(orders.map((o) => o.id)).catch((err) => {
+    console.error("[invoices] haul lookup failed", err);
+    return new Map<string, Array<string | null>>();
+  });
+  const published = new Set(posts.keys());
+  const haulQr = new Map<string, string | null>();
+  const haulOf = new Map<string, string>();
+  for (const o of orders) {
+    const slug = packageHaul(lineHauls.get(o.id) ?? [], published);
+    if (!slug) continue;
+    haulOf.set(o.id, slug);
+    if (!haulQr.has(slug)) haulQr.set(slug, await qrFor(`${JOURNAL_URL}/${slug}`));
+  }
+  const journalQr = await qrFor(JOURNAL_URL);
   const data: InvoiceData[] = orders.map((o) => {
     const website = o.venue === "tes" || o.venue === "fia" || o.venue === "rnr";
     return {
@@ -174,8 +200,12 @@ export default async function InvoicesPage({ searchParams }: { searchParams: { i
       })(),
       weBuy: weBuyFor(o.id),
       page2: page2.get(o.id) ?? null,
+      haul: (() => {
+        const slug = haulOf.get(o.id);
+        return slug ? { slug, title: posts.get(slug) ?? slug, qrSvg: haulQr.get(slug) ?? null } : null;
+      })(),
       lines: o.lines.map((l) => ({ id: l.id, title: l.title ?? "(no title)", qty: l.quantity, price: l.price, img: l.imageUrl, sku: l.binSku })),
     };
   });
-  return <InvoiceSheets invoices={data} />;
+  return <InvoiceSheets invoices={data} journalQr={journalQr} />;
 }
