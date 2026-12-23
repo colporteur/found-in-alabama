@@ -82,13 +82,15 @@ export default async function InvoicesPage({ searchParams }: { searchParams: { i
     ctx ? alabamaCategorySet().catch(() => new Set<string>()) : new Set<string>(),
     buyingReady().then((ok) => (ok ? getBuySettings() : null)).catch(() => null),
   ]);
+  // Every line Todd can switch an invoice to: stores whose buying is on.
+  const weBuyLines = (["fia", "tes", "rnr"] as const).filter((k) => buying?.[k].on).map((k) => WE_BUY[k]);
   const weBuyFor = (id: string) => {
     const pitch = picked.get(id);
     const site =
       ctx && buying
         ? pickWeBuy(lineCats.get(id) ?? [], ctx.tesSet, alabamaCats, pitch && { site: pitch.site, cat: pitch.cat, alabamaAddress: alabama.has(id), nearAddress: alabama.has(id) || georgia.has(id) })
         : null;
-    return site && buying?.[site].on ? { text: WE_BUY[site].text, url: WE_BUY[site].url } : null;
+    return site && buying?.[site].on ? WE_BUY[site] : null;
   };
   const codes = await codesForOrders(orders.map((o) => ({ id: o.id, venue: o.venue, site: picked.get(o.id)!.site }))).catch((err) => {
     console.error("[invoices] coupon codes failed", err);
@@ -199,6 +201,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: { i
           : null;
       })(),
       weBuy: weBuyFor(o.id),
+      near: alabama.has(o.id) || georgia.has(o.id),
       page2: page2.get(o.id) ?? null,
       haul: (() => {
         const slug = haulOf.get(o.id);
@@ -207,5 +210,5 @@ export default async function InvoicesPage({ searchParams }: { searchParams: { i
       lines: o.lines.map((l) => ({ id: l.id, title: l.title ?? "(no title)", qty: l.quantity, price: l.price, img: l.imageUrl, sku: l.binSku })),
     };
   });
-  return <InvoiceSheets invoices={data} journalQr={journalQr} />;
+  return <InvoiceSheets invoices={data} journalQr={journalQr} weBuyLines={weBuyLines} />;
 }

@@ -10,7 +10,13 @@ import type { Page2Item } from "./invoice-page2-core";
 export type StoryMode = "haul" | "general" | "off";
 export const STORY_MODES: readonly StoryMode[] = ["haul", "general", "off"];
 
+/** Which store's "We buy" line prints; "off" = none. */
+export type WeBuyChoice = "fia" | "tes" | "rnr" | "off";
+const WE_BUY_CHOICES: readonly WeBuyChoice[] = ["fia", "tes", "rnr", "off"];
+
 export type InvoiceOptions = {
+  /** Unset = automatic (lib/shop/invoice-webuy.ts). */
+  weBuy?: WeBuyChoice;
   /** Second label for this package; unset = follow the toolbar box. */
   page2?: boolean;
   /** Hand-picked shelf items, in order; empty slots fill automatically. */
@@ -35,6 +41,7 @@ export function cleanOptions(raw: unknown): Record<string, InvoiceOptions> {
     if (typeof o.page2 === "boolean") c.page2 = o.page2;
     if (typeof o.note === "string" && o.note) c.note = o.note.slice(0, NOTE_MAX);
     if (STORY_MODES.includes(o.story as StoryMode)) c.story = o.story as StoryMode;
+    if (WE_BUY_CHOICES.includes(o.weBuy as WeBuyChoice)) c.weBuy = o.weBuy as WeBuyChoice;
     if (Array.isArray(o.picks)) {
       const picks = (o.picks as Page2Item[]).filter((p) => p && typeof p.id === "string" && typeof p.title === "string").slice(0, PICK_LIMIT);
       if (picks.length) c.picks = picks;
@@ -58,6 +65,14 @@ export function mergePicks(picks: Page2Item[], auto: Page2Item[], sold: Readonly
   const kept = picks.filter((p) => !p.id || !sold.has(p.id));
   const ids = new Set(kept.map((p) => p.id));
   return [...kept, ...auto.filter((a) => !a.id || (!ids.has(a.id) && !sold.has(a.id)))].slice(0, limit);
+}
+
+/** Pure: the "We buy" line to print: Todd's choice, else the automatic one.
+ *  `lines` holds only stores whose buying switch is on, so a saved choice
+ *  for a store that has since stopped buying prints nothing. */
+export function chosenWeBuy<T extends { site: string }>(choice: WeBuyChoice | undefined, auto: T | null | undefined, lines: readonly T[]): T | null {
+  if (!choice) return auto ?? null;
+  return choice === "off" ? null : lines.find((l) => l.site === choice) ?? null;
 }
 
 export type StoryLine = { slug: string | null; head: string; rest: string };

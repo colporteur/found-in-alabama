@@ -2,22 +2,27 @@
 
 // Options for ONE invoice, above it on the print screen (never printed):
 // second label on or off, which items it lists, a note to the buyer, and
-// where the haul story line points. Saved in this browser by InvoiceSheets.
+// where the haul story line and the We buy line point. Saved in this browser by InvoiceSheets.
 
 import { useState } from "react";
-import { NOTE_MAX, PICK_LIMIT, type InvoiceOptions, type StoryMode } from "@/lib/shop/invoice-options";
+import { NOTE_MAX, PICK_LIMIT, type InvoiceOptions, type StoryMode, type WeBuyChoice } from "@/lib/shop/invoice-options";
 import type { Page2Item } from "@/lib/shop/invoice-page2-core";
-import type { InvoiceData } from "./InvoiceSheets";
+import type { InvoiceData, WeBuyLine } from "./InvoiceSheets";
+
+const STORE = { fia: "Found in Alabama", tes: "Ephemeral State", rnr: "Revelry & Reverence" } as const;
 
 export function OptionsBar({
   inv,
+  weBuyLines,
   options,
   second,
   storyMode,
   sold,
   onChange,
 }: {
+  /** As it came, before this invoice's choices. */
   inv: InvoiceData;
+  weBuyLines: WeBuyLine[];
   options: InvoiceOptions;
   /** The second label prints for this package (after the toolbar and its own box). */
   second: boolean;
@@ -53,6 +58,20 @@ export function OptionsBar({
             <option value="off">Off</option>
           </select>
         </label>
+        {weBuyLines.length > 0 && (
+          <label>
+            We buy{" "}
+            <select value={options.weBuy ?? ""} onChange={(e) => onChange({ weBuy: (e.target.value || undefined) as WeBuyChoice | undefined })}>
+              <option value="">Automatic ({inv.weBuy ? STORE[inv.weBuy.site] : "none"})</option>
+              {weBuyLines.map((l) => (
+                <option key={l.site} value={l.site} title={l.text}>
+                  {STORE[l.site]}
+                </option>
+              ))}
+              <option value="off">Off</option>
+            </select>
+          </label>
+        )}
         {!showNote && (
           <button type="button" onClick={() => setNoteOpen(true)}>
             Add a note
@@ -61,6 +80,9 @@ export function OptionsBar({
       </div>
       {mode === "haul" && (
         <p className="inv-opts-where">{inv.haul ? `Links to: ${inv.haul.title}` : "No single published haul on record, so it links to the general page."}</p>
+      )}
+      {options.weBuy === "rnr" && !inv.near && (
+        <p className="inv-opts-where inv-opts-warn">This buyer isn&apos;t known to be in Alabama or Georgia, where you buy records and libraries.</p>
       )}
       {lost.length > 0 && (
         <p className="inv-opts-where inv-opts-warn">

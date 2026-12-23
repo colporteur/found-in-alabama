@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cleanOptions, mergePicks, packageHaul, storyLine, withOption } from "./invoice-options.ts";
+import { chosenWeBuy, cleanOptions, mergePicks, packageHaul, storyLine, withOption } from "./invoice-options.ts";
 
 const it = (id: string) => ({ id, title: `Item ${id}`, price: "5.00", img: null });
 
@@ -35,4 +35,15 @@ test("options: clearing the last choice forgets the package; junk is dropped", (
   assert.deepEqual(o, {});
   assert.deepEqual(cleanOptions({ p: { story: "nope", picks: [{ title: 3 }] }, q: 4 }), {});
   assert.deepEqual(cleanOptions([1]), {});
+});
+
+test("We buy line: automatic, another store's, none, or a store that stopped buying", () => {
+  const fia = { site: "fia" }, tes = { site: "tes" };
+  assert.equal(chosenWeBuy(undefined, fia, [fia, tes]), fia);
+  assert.equal(chosenWeBuy(undefined, null, [fia, tes]), null);
+  assert.equal(chosenWeBuy("tes", fia, [fia, tes]), tes);
+  assert.equal(chosenWeBuy("tes", null, [fia, tes]), tes);
+  assert.equal(chosenWeBuy("off", fia, [fia, tes]), null);
+  assert.equal(chosenWeBuy("rnr", fia, [fia, tes]), null);
+  assert.deepEqual(cleanOptions({ p: { weBuy: "tes" }, q: { weBuy: "x" } }), { p: { weBuy: "tes" } });
 });
