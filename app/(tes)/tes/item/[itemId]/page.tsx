@@ -12,6 +12,7 @@ import { SHIP_SCHEDULE } from "@/lib/tes/shipping";
 import { tesHome } from "@/lib/tes/host";
 import AddToCartButton from "@/components/tes/AddToCartButton";
 import ItemGallery from "@/components/tes/ItemGallery";
+import { getSceneView } from "@/lib/scenes/view";
 import { largeEbayImage } from "@/lib/tes/images";
 import { itemCanonical } from "@/lib/rnr/canonical";
 
@@ -52,6 +53,7 @@ export default async function TesItemPage({
 }) {
   const item = await getTesItemDetail(params.itemId);
   if (!item) notFound();
+  const scene = await getSceneView(item.itemId); // null when switched off
 
   const sched = SHIP_SCHEDULE[item.shipClass];
   const effective = item.salePrice ?? item.price;
@@ -90,7 +92,7 @@ export default async function TesItemPage({
 
       <div className="grid gap-8 lg:grid-cols-[1fr_380px] items-start mt-4">
         {/* Gallery */}
-        <ItemGallery images={item.images} title={item.title} />
+        <ItemGallery images={item.images} title={item.title} scene={scene} />
 
         {/* Buy box */}
         <aside className="bg-white rounded-xl ring-1 ring-tes-ink/10 p-6 space-y-4 lg:sticky lg:top-6">

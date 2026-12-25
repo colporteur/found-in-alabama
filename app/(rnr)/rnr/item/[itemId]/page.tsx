@@ -20,6 +20,7 @@ import { itemCanonical } from "@/lib/rnr/canonical";
 import { itemDetailRows } from "@/lib/rnr/specifics";
 import { SITES } from "@/lib/sites";
 import ItemGallery from "@/components/tes/ItemGallery";
+import { getSceneView } from "@/lib/scenes/view";
 import RnrAddToCartButton from "@/components/rnr/RnrAddToCartButton";
 
 // Cached like the other two stores' pages (ISR, purged on sales by
@@ -55,6 +56,7 @@ export async function generateMetadata({ params }: { params: { itemId: string } 
 export default async function RnrItemPage({ params }: { params: { itemId: string } }) {
   const item = await load(params.itemId);
   if (!item) notFound();
+  const scene = await getSceneView(item.itemId); // null when switched off
 
   const est = item.shippingEstimate;
   // Artist, label, speed, author... from the eBay listing, when fetched.
@@ -86,7 +88,7 @@ export default async function RnrItemPage({ params }: { params: { itemId: string
       </Link>
 
       <div className="grid gap-8 lg:grid-cols-[1fr_380px] items-start mt-4">
-        <ItemGallery images={item.images} title={item.title} theme="fia" />
+        <ItemGallery images={item.images} title={item.title} theme="fia" scene={scene} />
 
         <aside className="bg-white rounded-xl border-2 border-rnr-ink p-6 space-y-4 lg:sticky lg:top-6">
           <h1 className="font-display text-2xl leading-snug">{item.title}</h1>

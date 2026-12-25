@@ -1,5 +1,12 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  experimental: {
+    // The empty scenes are read from disk (lib/scenes/library.ts).
+    outputFileTracingIncludes: {
+      '/api/cron/scenes': ['./lib/scenes/plates/**/*'],
+      '/api/admin/scenes': ['./lib/scenes/plates/**/*'],
+    },
+  },
   images: {
     remotePatterns: [
       { protocol: 'https', hostname: '**.ebayimg.com' },

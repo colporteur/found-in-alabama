@@ -1,0 +1,89 @@
+{
+ "id": "easel-wide",
+ "origin": "rendered",
+ "image": "easel-wide.jpg",
+ "front": "easel-wide.front.png",
+ "size": [
+  1800,
+  1350
+ ],
+ "family": "easel",
+ "shape": "wide",
+ "alt": "on a small wooden easel beside a coffee mug",
+ "plane": {
+  "inches": [
+   7,
+   7
+  ],
+  "corners": [
+   [
+    478.3,
+    -3.13
+   ],
+   [
+    1381.92,
+    0.82
+   ],
+   [
+    1361.16,
+    920.2
+   ],
+   [
+    447.29,
+    898.07
+   ]
+  ]
+ },
+ "mount": {
+  "kind": "stand"
+ },
+ "slots": [
+  {
+   "anchor": "bottom",
+   "at": [
+    3.5,
+    7
+   ],
+   "max": [
+    6.4,
+    4.6
+   ]
+  }
+ ],
+ "shadow": {
+  "dx": 0.07,
+  "dy": 0.05,
+  "blur": 0.13,
+  "opacity": 0.5
+ },
+ "cast": {
+  "inches": [
+   10,
+   12
+  ],
+  "corners": [
+   [
+    487.75,
+    835.72
+   ],
+   [
+    1574.59,
+    860.52
+   ],
+   [
+    1552.62,
+    1167.6
+   ],
+   [
+    161.64,
+    1126.67
+   ]
+  ],
+  "x": 5,
+  "from": 8.4,
+  "to": 9.9,
+  "shift": 0.9,
+  "blur": 0.8,
+  "opacity": 0.3
+ }
+}

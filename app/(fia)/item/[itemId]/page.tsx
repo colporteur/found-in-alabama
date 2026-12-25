@@ -12,6 +12,7 @@ import { largeEbayImage } from "@/lib/tes/images";
 import { serviceLabel } from "@/lib/fia/shipping";
 import { itemCanonical } from "@/lib/rnr/canonical";
 import ItemGallery from "@/components/tes/ItemGallery";
+import { getSceneView } from "@/lib/scenes/view";
 import FiaAddToCartButton from "@/components/fia/FiaAddToCartButton";
 
 // ISR, same as the shop grid (lib/storefront-cache.ts purges on sales,
@@ -50,6 +51,7 @@ export default async function FiaItemPage({
 }) {
   const item = await getFiaItemDetail(params.itemId);
   if (!item) notFound();
+  const scene = await getSceneView(item.itemId); // null when switched off
 
   const est = item.shippingEstimate;
   const jsonLd = {
@@ -84,7 +86,7 @@ export default async function FiaItemPage({
       </Link>
 
       <div className="grid gap-8 lg:grid-cols-[1fr_380px] items-start mt-4">
-        <ItemGallery images={item.images} title={item.title} theme="fia" />
+        <ItemGallery images={item.images} title={item.title} theme="fia" scene={scene} />
 
         <aside className="bg-white rounded-xl ring-1 ring-brand-ink/10 p-6 space-y-4 lg:sticky lg:top-6">
           <h1 className="font-marker text-2xl leading-snug">{item.title}</h1>

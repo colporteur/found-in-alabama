@@ -554,6 +554,13 @@
       "when": 1797740000000,
       "tag": "0077_ebay_newsletters",
       "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1798240000000,
+      "tag": "0078_scene_photos",
+      "breakpoints": true
     }
   ]
 }

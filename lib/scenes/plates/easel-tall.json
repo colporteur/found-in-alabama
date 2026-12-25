@@ -1,0 +1,89 @@
+{
+ "id": "easel-tall",
+ "origin": "rendered",
+ "image": "easel-tall.jpg",
+ "front": "easel-tall.front.png",
+ "size": [
+  1500,
+  1750
+ ],
+ "family": "easel",
+ "shape": "tall",
+ "alt": "on a small wooden easel beside a coffee mug",
+ "plane": {
+  "inches": [
+   7,
+   7
+  ],
+  "corners": [
+   [
+    314.38,
+    337.58
+   ],
+   [
+    1247.83,
+    341.65
+   ],
+   [
+    1228.44,
+    1292.82
+   ],
+   [
+    280.38,
+    1269.83
+   ]
+  ]
+ },
+ "mount": {
+  "kind": "stand"
+ },
+ "slots": [
+  {
+   "anchor": "bottom",
+   "at": [
+    3.5,
+    7
+   ],
+   "max": [
+    4.6,
+    6.4
+   ]
+  }
+ ],
+ "shadow": {
+  "dx": 0.07,
+  "dy": 0.05,
+  "blur": 0.13,
+  "opacity": 0.5
+ },
+ "cast": {
+  "inches": [
+   10,
+   12
+  ],
+  "corners": [
+   [
+    322.48,
+    1205.08
+   ],
+   [
+    1449.67,
+    1230.83
+   ],
+   [
+    1427.85,
+    1550.18
+   ],
+   [
+    -16.76,
+    1507.56
+   ]
+  ],
+  "x": 5,
+  "from": 8.4,
+  "to": 9.9,
+  "shift": 0.9,
+  "blur": 0.8,
+  "opacity": 0.3
+ }
+}
