@@ -43,7 +43,7 @@ export default function ItemGallery({
 }: {
   images: string[];
   title: string;
-  /** "In a scene" photo (lib/scenes), shown second. The plain scan stays first. */
+  /** "In a scene" photo (lib/scenes), shown last, after every real photo. */
   scene?: SceneView | null;
   /** "fia" for foundinalabama.com product pages (Phase FIA-SHOP-1). */
   theme?: keyof typeof THEMES;
@@ -61,8 +61,7 @@ export default function ItemGallery({
     );
   }
 
-  const scan = images;
-  if (scene) images = [scan[0], scene.url, ...scan.slice(1)];
+  if (scene) images = [...images, scene.url];
   const current = images[Math.min(active, images.length - 1)];
   const onScene = scene != null && current === scene.url;
   const big = largeEbayImage(current);
