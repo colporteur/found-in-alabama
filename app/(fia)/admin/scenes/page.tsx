@@ -40,7 +40,7 @@ export default async function ScenesAdminPage() {
       <div>
         <h1 className="font-marker text-3xl md:text-4xl mb-3">Scene photos</h1>
         <p className="text-brand-ink/70 max-w-prose">
-          Your real scan on an easel, on a wall or in a frame, at true size. It shows second on foundinalabama.com,
+          Your real scan on an easel, on a wall or in a frame, at true size. It shows last, after all your real photos, on foundinalabama.com,
           theephemeralstate.com and revelryandreverence.com only. Nothing here goes to Nifty, eBay or any other marketplace.
         </p>
       </div>

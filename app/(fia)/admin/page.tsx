@@ -255,7 +255,7 @@ export default async function AdminDashboard() {
         <Tool
           href="/admin/scenes"
           title="Scene photos"
-          desc="Your real scans framed, on an easel or on a wall, shown second on your own sites. On/off switch, and hide any one photo."
+          desc="Your real scans framed, on an easel or on a wall, shown last on your own sites. On/off switch, and hide any one photo."
         />
         <Tool
           href="/admin/labels"

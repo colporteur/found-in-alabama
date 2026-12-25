@@ -1,6 +1,6 @@
 # Scene photos (SCENE-1)
 
-A second photo on Todd's own sites showing the real scan on an easel, on a wall or in a frame, at true size. Made ahead of time by plain code: no AI, no cost per item, nothing rendered while a buyer waits.
+An extra photo, shown last, on Todd's own sites showing the real scan on an easel, on a wall or in a frame, at true size. Made ahead of time by plain code: no AI, no cost per item, nothing rendered while a buyer waits.
 
 ## Turning it off
 `/admin/scenes`, **Show scene photos to buyers**. Off removes them from all three sites at once; the photos are kept. **Make photos for new listings** stops the hourly job. Each scene also has its own switch, and any one photo can be hidden. Both main switches start off.
@@ -9,7 +9,7 @@ To remove it completely: revert the PR, then `DROP TABLE scene_photos;` and dele
 
 ## Rules
 - Own sites only (FIA, TES, R&R). Scene photos are never added to a draft's photos, so they can't reach Nifty, eBay or any other marketplace. They are also left out of the page's structured data and social preview, which keep the plain scan.
-- The plain scan stays first; the scene is second.
+- The scene is the last photo, after the front, back and every other real photo (Todd, Dec 25).
 - The piece is resized and put in perspective. Its colors are never changed. A mat covers 1/8 in of each edge of an ad and 1/16 in of a postcard, as a real mat does, and the easel's lip covers about 1/8 in of a card's bottom edge.
 - A wall of six is only made for a postcard lot of six or more, and every card in it is in the lot.
 - True size is never guessed. If it isn't certain, the listing is *held* and gets no scene.
