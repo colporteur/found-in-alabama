@@ -1,0 +1,143 @@
+// Makes scene photos for live listings, ahead of time (hourly, or from
+// /admin/scenes). Reads the draft's stored scans; never changes them, the
+// draft, or anything on a marketplace. Writes only scene_photos rows and new
+// files under scenes/ in photo storage.
+import { createHash } from "node:crypto";
+import { sql } from "drizzle-orm";
+import { db } from "@/db";
+import { putObject, publicUrl, r2Config, type R2Config } from "@/lib/storage/r2";
+import { chooseFamily, pickScene, titlePieces } from "./choose";
+import { composeScene, type Piece } from "./compose";
+import { loadPlate, loadScenes } from "./library";
+import { refreshItemPages } from "./purge";
+import { getSceneSettings } from "./settings";
+import { measurePiece } from "./size";
+
+/** Raise this when the scenes or the code change, to remake every photo. */
+export const SCENES_VERSION = 1;
+
+type Row = Record<string, unknown>;
+async function rows(q: ReturnType<typeof sql>): Promise<Row[]> {
+  return ((await db.execute(q)) as { rows?: Row[] }).rows ?? [];
+}
+const plain = (s: unknown) => String(s ?? "").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&apos;|&#39;/g, "'");
+
+export type Photo = { id: string; draftId: string; position: number; role: string | null; url: string };
+
+/** The front: "front", else the first scan that isn't a cover, back, inside or detail. */
+export function frontPhoto(photos: Photo[]): Photo | null {
+  const own = [...photos].sort((a, b) => a.position - b.position).filter((p) => p.role !== "cover");
+  return own.find((p) => p.role === "front") ?? own.find((p) => !["back", "inside", "detail"].includes(p.role ?? "")) ?? null;
+}
+
+/** Photo ids piece by piece for a lot, or null for a single item. */
+export function lotPieces(aiMeta: unknown): string[][] | null {
+  const m = (aiMeta ?? {}) as { lot?: { parts?: Array<{ photos?: Array<{ id: string }> }> }; folderLot?: { pieces?: Array<{ photoId?: string }> } };
+  if (m.lot) return (m.lot.parts ?? []).map((p) => (p.photos ?? []).map((x) => String(x.id)));
+  if (m.folderLot) return (m.folderLot.pieces ?? []).map((p) => (p.photoId ? [String(p.photoId)] : []));
+  return null;
+}
+
+type Outcome = {
+  status: "ready" | "none" | "held";
+  family?: string; sceneId?: string; url?: string; width?: number; height?: number;
+  sizes?: Array<[number, number]>; pieces?: number; reason?: string;
+};
+
+async function buildOne(d: Row, cfg: R2Config): Promise<Outcome> {
+  const parts = lotPieces(d.ai_meta);
+  const title = plain(d.title);
+  const pieces = parts ? Math.max(1, parts.length) : titlePieces(title);
+  // Only an FIA lot knows its cards one by one, which the wall needs.
+  const pick = chooseFamily({ title, siteCategory: plain(d.site_category_name), storeCategories: [plain(d.cat1), plain(d.cat2)].filter(Boolean), pieces });
+  if (!pick.family) return { status: "none", reason: pick.reason, pieces };
+
+  const ids = parts?.flat() ?? [];
+  const photos = (await rows(parts && ids.length
+    ? sql`SELECT id, draft_id, position, role, url FROM draft_photos WHERE uploaded_at IS NOT NULL AND id IN (${sql.join(ids.map((i) => sql`${i}::uuid`), sql`, `)})`
+    : sql`SELECT id, draft_id, position, role, url FROM draft_photos WHERE uploaded_at IS NOT NULL AND draft_id = ${String(d.id)}::uuid AND position < 1000`
+  )).map((p): Photo => ({ id: String(p.id), draftId: String(p.draft_id), position: Number(p.position), role: (p.role as string | null) ?? null, url: String(p.url) }));
+
+  // A lot's own size is for its first piece only, so lots rely on the scans.
+  const groups = parts ? parts.map((g) => photos.filter((p) => g.includes(p.id))) : [photos];
+  const recorded = parts ? null : (d.size as string | null);
+  const need = pick.family === "wall6" ? 6 : 1;
+  const good: Piece[] = [], used: string[] = [];
+  let why = "no front scan";
+  for (const g of groups) {
+    if (good.length === need) break;
+    const f = frontPhoto(g);
+    if (!f) continue;
+    const res = await fetch(f.url, { signal: AbortSignal.timeout(20_000) });
+    if (!res.ok) throw new Error(`Couldn't read a scan (HTTP ${res.status})`);
+    const scan = Buffer.from(await res.arrayBuffer());
+    const m = await measurePiece(scan, recorded);
+    if (!m.ok) { why = m.reason; continue; }
+    good.push({ ...m, scan }); used.push(f.id);
+  }
+  if (good.length < need) return { status: "held", family: pick.family, pieces, reason: need > 1 ? `only ${good.length} of ${groups.length} cards could be measured (${why})` : why };
+
+  const scene = pickScene(await loadScenes(), pick.family, good);
+  const sizes = good.map((p): [number, number] => [Math.round(p.widthIn * 100) / 100, Math.round(p.heightIn * 100) / 100]);
+  if (!scene) return { status: "none", family: pick.family, pieces, sizes, reason: `too big for the scenes (${sizes[0].join(" × ")} in)` };
+  const out = await composeScene(await loadPlate(scene), good);
+  const hash = createHash("sha256").update(out.jpeg).digest("hex").slice(0, 12);
+  const key = `scenes/${String(d.id)}/${scene.id}-${hash}.jpg`;
+  await putObject(cfg, key, out.jpeg, "image/jpeg");
+  return { status: "ready", family: pick.family, sceneId: scene.id, url: publicUrl(cfg, key), width: out.width, height: out.height, sizes, pieces };
+}
+
+export async function scenesReady(): Promise<boolean> {
+  const [r] = await rows(sql`SELECT to_regclass('public.scene_photos') IS NOT NULL AS ok`);
+  return r?.ok === true;
+}
+
+/** Live listings with no photo decision yet, or whose draft changed since. */
+const todo = sql`
+  FROM listing_drafts l
+  LEFT JOIN registry_items r ON r.id = l.registry_item_id
+  JOIN ebay_listings e ON e.item_id = COALESCE(r.primary_ebay_item_id, l.ai_meta->>'ebayItemId')
+  LEFT JOIN scene_photos s ON s.draft_id = l.id
+  LEFT JOIN ebay_store_categories c1 ON c1.category_id = e.store_category_1_id
+  LEFT JOIN ebay_store_categories c2 ON c2.category_id = e.store_category_2_id
+  WHERE l.status = 'published' AND e.quantity > 0
+    AND (s.draft_id IS NULL OR s.version <> ${SCENES_VERSION} OR l.updated_at > s.updated_at)
+    AND (s.status IS DISTINCT FROM 'error' OR s.updated_at < now() - interval '1 day')`;
+
+export type BuildReport = { made: number; none: number; held: number; errors: number; left: number; stopped?: string };
+
+export async function buildScenes(budgetMs: number): Promise<BuildReport> {
+  const rep: BuildReport = { made: 0, none: 0, held: 0, errors: 0, left: 0 };
+  const cfg = r2Config();
+  if (!cfg) return { ...rep, stopped: "Photo storage (R2) is not configured" };
+  if (!(await getSceneSettings()).make) return { ...rep, stopped: "Making photos is switched off" };
+  const end = Date.now() + budgetMs;
+  const batch = await rows(sql`
+    SELECT l.id, l.ai_meta, l.facts->>'size_inches' AS size, e.title, e.site_category_name, c1.name AS cat1, c2.name AS cat2
+    ${todo} ORDER BY e.start_time DESC NULLS LAST LIMIT 400`);
+  for (const d of batch) {
+    if (Date.now() > end) break;
+    let o: Outcome | { status: "error"; reason: string };
+    try {
+      o = await buildOne(d, cfg);
+    } catch (err) {
+      o = { status: "error", reason: (err instanceof Error ? err.message : String(err)).slice(0, 300) };
+      console.warn(`[scenes] ${String(d.id)}:`, err);
+    }
+    const x = o as Outcome;
+    await db.execute(sql`
+      INSERT INTO scene_photos (draft_id, status, family, scene_id, url, width, height, sizes, pieces, reason, version)
+      VALUES (${String(d.id)}::uuid, ${o.status}, ${x.family ?? null}, ${x.sceneId ?? null}, ${x.url ?? null}, ${x.width ?? null}, ${x.height ?? null},
+              ${JSON.stringify(x.sizes ?? [])}::jsonb, ${x.pieces ?? 1}, ${o.reason ?? null}, ${SCENES_VERSION})
+      ON CONFLICT (draft_id) DO UPDATE SET status = EXCLUDED.status, family = EXCLUDED.family, scene_id = EXCLUDED.scene_id, url = EXCLUDED.url,
+        width = EXCLUDED.width, height = EXCLUDED.height, sizes = EXCLUDED.sizes, pieces = EXCLUDED.pieces, reason = EXCLUDED.reason,
+        version = EXCLUDED.version, updated_at = now()`);
+    if (o.status === "ready") rep.made++;
+    else if (o.status === "error") rep.errors++;
+    else rep[o.status]++;
+  }
+  if (rep.made) refreshItemPages();
+  const [c] = await rows(sql`SELECT count(*)::int AS n ${todo}`);
+  rep.left = Number(c?.n ?? 0);
+  return rep;
+}

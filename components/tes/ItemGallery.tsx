@@ -11,6 +11,7 @@
 // the main photo; thumbnails keep the small size.
 
 import { useState } from "react";
+import type { SceneView } from "@/lib/scenes/wording";
 
 export function largeEbayImage(url: string): string {
   return url.replace(/\$_\d+\.(jpe?g|png|webp)/i, "$_57.$1");
@@ -38,9 +39,12 @@ export default function ItemGallery({
   images,
   title,
   theme = "tes",
+  scene = null,
 }: {
   images: string[];
   title: string;
+  /** "In a scene" photo (lib/scenes), shown second. The plain scan stays first. */
+  scene?: SceneView | null;
   /** "fia" for foundinalabama.com product pages (Phase FIA-SHOP-1). */
   theme?: keyof typeof THEMES;
 }) {
@@ -57,7 +61,10 @@ export default function ItemGallery({
     );
   }
 
+  const scan = images;
+  if (scene) images = [scan[0], scene.url, ...scan.slice(1)];
   const current = images[Math.min(active, images.length - 1)];
+  const onScene = scene != null && current === scene.url;
   const big = largeEbayImage(current);
 
   return (
@@ -74,7 +81,9 @@ export default function ItemGallery({
           key={big}
           src={big}
           alt={
-            images.length > 1
+            onScene
+              ? `${title}, ${scene.alt}`
+              : images.length > 1
               ? `${title} — photo ${active + 1} of ${images.length}`
               : title
           }
@@ -87,6 +96,7 @@ export default function ItemGallery({
           <p className={t.caption}>
             Photo {active + 1} of {images.length}
           </p>
+          {onScene && <p className={`${t.caption} text-sm mb-2`}>{scene.note}</p>}
           <div className="grid grid-cols-5 sm:grid-cols-6 gap-2 mt-1">
             {images.map((url, i) => (
               <button

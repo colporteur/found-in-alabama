@@ -1,0 +1,58 @@
+{
+ "id": "ad-medium-wide",
+ "origin": "rendered",
+ "image": "ad-medium-wide.jpg",
+ "size": [
+  1900,
+  1686
+ ],
+ "family": "ad",
+ "shape": "wide",
+ "alt": "framed on a wall above a wooden shelf",
+ "plane": {
+  "inches": [
+   14,
+   11
+  ],
+  "corners": [
+   [
+    410.94,
+    253.58
+   ],
+   [
+    1487.11,
+    251.7
+   ],
+   [
+    1485.05,
+    1099.88
+   ],
+   [
+    412.99,
+    1095.88
+   ]
+  ]
+ },
+ "mount": {
+  "kind": "mat",
+  "overlap": 0.125,
+  "bevel": 0.06
+ },
+ "slots": [
+  {
+   "anchor": "center",
+   "at": [
+    7.0,
+    5.5
+   ],
+   "max": [
+    12,
+    9
+   ],
+   "opening": [
+    14,
+    11
+   ]
+  }
+ ]
+}

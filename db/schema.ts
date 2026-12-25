@@ -2471,3 +2471,35 @@ export const ebayNewsletters = pgTable(
     statusIdx: index("ebay_newsletters_status_idx").on(t.status, t.scheduleAt),
   })
 );
+
+// "In a scene" photos for Todd's own sites (migration 0078, docs/SCENES.md).
+// One row per listing draft: a finished photo, or why there isn't one.
+export const scenePhotos = pgTable(
+  "scene_photos",
+  {
+    draftId: uuid("draft_id")
+      .primaryKey()
+      .references(() => listingDrafts.id, { onDelete: "cascade" }),
+    /** ready | none (no scene suits it) | held (true size unsure) | error */
+    status: text("status").notNull(),
+    family: text("family"),
+    sceneId: text("scene_id"),
+    url: text("url"),
+    width: integer("width"),
+    height: integer("height"),
+    /** True sizes of the pieces shown, in inches: [[5.5, 3.5], …]. */
+    sizes: jsonb("sizes").$type<Array<[number, number]>>().default([]).notNull(),
+    /** Pieces in the listing (a lot of 8 shows six). */
+    pieces: integer("pieces").default(1).notNull(),
+    reason: text("reason"),
+    /** SCENES_VERSION when made; raising it remakes every photo. */
+    version: integer("version").notNull(),
+    /** Todd hid this one. */
+    hidden: boolean("hidden").default(false).notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (t) => ({
+    statusIdx: index("scene_photos_status_idx").on(t.status, t.updatedAt),
+  })
+);

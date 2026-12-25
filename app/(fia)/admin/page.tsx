@@ -253,6 +253,11 @@ export default async function AdminDashboard() {
           desc="Every venue's sales in one queue: printable pick list by bin, then packed and shipped."
         />
         <Tool
+          href="/admin/scenes"
+          title="Scene photos"
+          desc="Your real scans framed, on an easel or on a wall, shown second on your own sites. On/off switch, and hide any one photo."
+        />
+        <Tool
           href="/admin/labels"
           title="Inventory labels"
           desc="DYMO 57 × 32 mm labels (title, logo, price) for live items by title or bin, or new listings at intake."

@@ -59,6 +59,10 @@
     {
       "path": "/api/cron/gift",
       "schedule": "6,21,36,51 * * * *"
+    },
+    {
+      "path": "/api/cron/scenes",
+      "schedule": "27 * * * *"
     }
   ]
 }

@@ -1,0 +1,133 @@
+{
+ "id": "wall6-wide",
+ "origin": "rendered",
+ "image": "wall6-wide.jpg",
+ "size": [
+  2000,
+  1500
+ ],
+ "family": "wall6",
+ "shape": "wide",
+ "alt": "six cards framed together on a wall above a console table",
+ "plane": {
+  "inches": [
+   26.9,
+   17.5
+  ],
+  "corners": [
+   [
+    232.76,
+    112.02
+   ],
+   [
+    1773.15,
+    107.69
+   ],
+   [
+    1768.01,
+    1114.63
+   ],
+   [
+    237.79,
+    1105.89
+   ]
+  ]
+ },
+ "mount": {
+  "kind": "mat",
+  "overlap": 0.0625,
+  "bevel": 0.055
+ },
+ "slots": [
+  {
+   "anchor": "center",
+   "at": [
+    4.05,
+    4.05
+   ],
+   "max": [
+    6.1,
+    6.1
+   ],
+   "opening": [
+    7.0,
+    7.0
+   ]
+  },
+  {
+   "anchor": "center",
+   "at": [
+    13.45,
+    4.05
+   ],
+   "max": [
+    6.1,
+    6.1
+   ],
+   "opening": [
+    7.0,
+    7.0
+   ]
+  },
+  {
+   "anchor": "center",
+   "at": [
+    22.85,
+    4.05
+   ],
+   "max": [
+    6.1,
+    6.1
+   ],
+   "opening": [
+    7.0,
+    7.0
+   ]
+  },
+  {
+   "anchor": "center",
+   "at": [
+    4.05,
+    13.45
+   ],
+   "max": [
+    6.1,
+    6.1
+   ],
+   "opening": [
+    7.0,
+    7.0
+   ]
+  },
+  {
+   "anchor": "center",
+   "at": [
+    13.45,
+    13.45
+   ],
+   "max": [
+    6.1,
+    6.1
+   ],
+   "opening": [
+    7.0,
+    7.0
+   ]
+  },
+  {
+   "anchor": "center",
+   "at": [
+    22.85,
+    13.45
+   ],
+   "max": [
+    6.1,
+    6.1
+   ],
+   "opening": [
+    7.0,
+    7.0
+   ]
+  }
+ ]
+}
