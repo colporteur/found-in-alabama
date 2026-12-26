@@ -1,0 +1,58 @@
+{
+ "id": "ad-5x7-wide",
+ "origin": "rendered",
+ "image": "ad-5x7-wide.jpg",
+ "size": [
+  1900,
+  1702
+ ],
+ "family": "ad",
+ "shape": "wide",
+ "alt": "framed on a wall above a wooden shelf",
+ "plane": {
+  "inches": [
+   7,
+   5
+  ],
+  "corners": [
+   [
+    557.48,
+    331.1
+   ],
+   [
+    1335.63,
+    330.91
+   ],
+   [
+    1334.96,
+    888.06
+   ],
+   [
+    558.16,
+    886.32
+   ]
+  ]
+ },
+ "mount": {
+  "kind": "mat",
+  "overlap": 0.125,
+  "bevel": 0.06
+ },
+ "slots": [
+  {
+   "anchor": "center",
+   "at": [
+    3.5,
+    2.5
+   ],
+   "max": [
+    5,
+    3
+   ],
+   "opening": [
+    7,
+    5
+   ]
+  }
+ ]
+}

@@ -6,15 +6,17 @@ import { createHash } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import { putObject, publicUrl, r2Config, type R2Config } from "@/lib/storage/r2";
-import { chooseFamily, pickScene, titlePieces } from "./choose";
+import { largeEbayImage } from "@/lib/tes/images";
+import { chooseFamily, OLDER, pickScene, titlePieces } from "./choose";
 import { composeScene, type Piece } from "./compose";
 import { loadPlate, loadScenes } from "./library";
+import { measureOlder } from "./older";
 import { refreshItemPages } from "./purge";
 import { getSceneSettings } from "./settings";
 import { measurePiece } from "./size";
 
 /** Raise this when the scenes or the code change, to remake every photo. */
-export const SCENES_VERSION = 1;
+export const SCENES_VERSION = 2;
 
 type Row = Record<string, unknown>;
 async function rows(q: ReturnType<typeof sql>): Promise<Row[]> {
@@ -77,19 +79,44 @@ async function buildOne(d: Row, cfg: R2Config): Promise<Outcome> {
   }
   if (good.length < need) return { status: "held", family: pick.family, pieces, reason: need > 1 ? `only ${good.length} of ${groups.length} cards could be measured (${why})` : why };
 
-  const scene = pickScene(await loadScenes(), pick.family, good);
+  return finish(cfg, String(d.id), pick.family, good, pieces);
+}
+
+/** Pick the picture, put the piece(s) in it and store it. */
+async function finish(cfg: R2Config, folder: string, family: string, good: Piece[], pieces: number): Promise<Outcome> {
+  const scene = pickScene(await loadScenes(), family, good);
   const sizes = good.map((p): [number, number] => [Math.round(p.widthIn * 100) / 100, Math.round(p.heightIn * 100) / 100]);
-  if (!scene) return { status: "none", family: pick.family, pieces, sizes, reason: `too big for the scenes (${sizes[0].join(" × ")} in)` };
+  if (!scene) return { status: "none", family, pieces, sizes, reason: `too big for the scenes (${sizes[0].join(" × ")} in)` };
   const out = await composeScene(await loadPlate(scene), good);
   const hash = createHash("sha256").update(out.jpeg).digest("hex").slice(0, 12);
-  const key = `scenes/${String(d.id)}/${scene.id}-${hash}.jpg`;
+  const key = `scenes/${folder}/${scene.id}-${hash}.jpg`;
   await putObject(cfg, key, out.jpeg, "image/jpeg");
-  return { status: "ready", family: pick.family, sceneId: scene.id, url: publicUrl(cfg, key), width: out.width, height: out.height, sizes, pieces };
+  return { status: "ready", family, sceneId: scene.id, url: publicUrl(cfg, key), width: out.width, height: out.height, sizes, pieces };
 }
 
 export async function scenesReady(): Promise<boolean> {
   const [r] = await rows(sql`SELECT to_regclass('public.scene_photos') IS NOT NULL AS ok`);
   return r?.ok === true;
+}
+
+export async function olderReady(): Promise<boolean> {
+  const [r] = await rows(sql`SELECT to_regclass('public.scene_photos_older') IS NOT NULL AS ok`);
+  return r?.ok === true;
+}
+
+/** An older postcard, from the listing's own first photo at full size. */
+async function buildOlder(d: Row, cfg: R2Config): Promise<Outcome & { sizeFrom?: string }> {
+  const title = plain(d.title);
+  const pick = chooseFamily({ title, siteCategory: plain(d.site_category_name), storeCategories: [], pieces: titlePieces(title) });
+  if (pick.family !== "easel") return { status: "none", reason: pick.family ? "a lot" : pick.reason };
+  const url = largeEbayImage(String(d.photo));
+  if (!/^https:\/\/i\.ebayimg\.com\//.test(url)) return { status: "held", family: pick.family, reason: "the photo isn't on eBay's photo server" };
+  const res = await fetch(url, { signal: AbortSignal.timeout(20_000) });
+  if (!res.ok) throw new Error(`Couldn't read the listing photo (HTTP ${res.status})`);
+  const scan = Buffer.from(await res.arrayBuffer());
+  const m = await measureOlder(scan, title, d.description as string | null);
+  if (!m.ok) return { status: "held", family: pick.family, reason: m.reason };
+  return { ...(await finish(cfg, String(d.item_id), pick.family, [{ ...m, scan }], 1)), sizeFrom: m.basis };
 }
 
 /** Live listings with no photo decision yet, or whose draft changed since. */
@@ -104,13 +131,27 @@ const todo = sql`
     AND (s.draft_id IS NULL OR s.version <> ${SCENES_VERSION} OR l.updated_at > s.updated_at)
     AND (s.status IS DISTINCT FROM 'error' OR s.updated_at < now() - interval '1 day')`;
 
+/** Live postcards FIA didn't write, not looked at yet or changed since. */
+const source = sql`md5(concat_ws('|', e.image_urls->>0, e.title, e.description))`;
+const todoOlder = sql`
+  FROM ebay_listings e
+  LEFT JOIN scene_photos_older s ON s.item_id = e.item_id
+  WHERE e.quantity > 0 AND e.site_category_name ILIKE '%postcard%' AND e.image_urls->>0 IS NOT NULL
+    AND e.item_id NOT IN (
+      SELECT COALESCE(r.primary_ebay_item_id, l.ai_meta->>'ebayItemId') FROM listing_drafts l
+      LEFT JOIN registry_items r ON r.id = l.registry_item_id
+      WHERE l.status = 'published' AND COALESCE(r.primary_ebay_item_id, l.ai_meta->>'ebayItemId') IS NOT NULL)
+    AND (s.item_id IS NULL OR s.version <> ${SCENES_VERSION} OR s.source <> ${source})
+    AND (s.status IS DISTINCT FROM 'error' OR s.updated_at < now() - interval '1 day')`;
+
 export type BuildReport = { made: number; none: number; held: number; errors: number; left: number; stopped?: string };
 
 export async function buildScenes(budgetMs: number): Promise<BuildReport> {
   const rep: BuildReport = { made: 0, none: 0, held: 0, errors: 0, left: 0 };
   const cfg = r2Config();
   if (!cfg) return { ...rep, stopped: "Photo storage (R2) is not configured" };
-  if (!(await getSceneSettings()).make) return { ...rep, stopped: "Making photos is switched off" };
+  const set = await getSceneSettings();
+  if (!set.make) return { ...rep, stopped: "Making photos is switched off" };
   const end = Date.now() + budgetMs;
   const batch = await rows(sql`
     SELECT l.id, l.ai_meta, l.facts->>'size_inches' AS size, e.title, e.site_category_name, c1.name AS cat1, c2.name AS cat2
@@ -136,8 +177,34 @@ export async function buildScenes(budgetMs: number): Promise<BuildReport> {
     else if (o.status === "error") rep.errors++;
     else rep[o.status]++;
   }
+  // Then older postcards, with whatever time is left.
+  const older = !set.off.includes(OLDER.key) && (await olderReady());
+  const cards = older && Date.now() < end
+    ? await rows(sql`SELECT e.item_id, e.title, e.description, e.site_category_name, e.image_urls->>0 AS photo, ${source} AS source ${todoOlder} ORDER BY e.start_time DESC NULLS LAST LIMIT 400`)
+    : [];
+  for (const d of cards) {
+    if (Date.now() > end) break;
+    let x: Omit<Outcome, "status"> & { status: Outcome["status"] | "error"; sizeFrom?: string };
+    try {
+      x = await buildOlder(d, cfg);
+    } catch (err) {
+      x = { status: "error", reason: (err instanceof Error ? err.message : String(err)).slice(0, 300) };
+      console.warn(`[scenes] ${String(d.item_id)}:`, err);
+    }
+    await db.execute(sql`
+      INSERT INTO scene_photos_older (item_id, status, family, scene_id, url, width, height, sizes, size_from, reason, source, version)
+      VALUES (${String(d.item_id)}, ${x.status}, ${x.family ?? null}, ${x.sceneId ?? null}, ${x.url ?? null}, ${x.width ?? null}, ${x.height ?? null},
+              ${JSON.stringify(x.sizes ?? [])}::jsonb, ${x.sizeFrom ?? null}, ${x.reason ?? null}, ${String(d.source)}, ${SCENES_VERSION})
+      ON CONFLICT (item_id) DO UPDATE SET status = EXCLUDED.status, family = EXCLUDED.family, scene_id = EXCLUDED.scene_id, url = EXCLUDED.url,
+        width = EXCLUDED.width, height = EXCLUDED.height, sizes = EXCLUDED.sizes, size_from = EXCLUDED.size_from, reason = EXCLUDED.reason,
+        source = EXCLUDED.source, version = EXCLUDED.version, updated_at = now()`);
+    if (x.status === "ready") rep.made++;
+    else if (x.status === "error") rep.errors++;
+    else rep[x.status]++;
+  }
   if (rep.made) refreshItemPages();
   const [c] = await rows(sql`SELECT count(*)::int AS n ${todo}`);
-  rep.left = Number(c?.n ?? 0);
+  const [c2] = older ? await rows(sql`SELECT count(*)::int AS n ${todoOlder}`) : [];
+  rep.left = Number(c?.n ?? 0) + Number(c2?.n ?? 0);
   return rep;
 }

@@ -22,6 +22,9 @@ export const FAMILIES = [
 ] as const;
 export type Family = (typeof FAMILIES)[number]["key"];
 
+/** Not a scene: the switch for older postcards (older.ts), kept in the same "off" list. */
+export const OLDER = { key: "older", name: "Older postcards, at standard postcard size when the photo has no scale" } as const;
+
 const isPostcard = (l: Listing) => /post\s?card/i.test(l.siteCategory) || /\b(rppc|post\s?cards?)\b/i.test(l.title);
 const AD_SHELVES = /^(print ads|advertising ephemera|automotive advertising)$/i;
 
@@ -55,6 +58,9 @@ export function chooseFamily(l: Listing): { family: Family } | { family: null; r
 
 type Size = { widthIn: number; heightIn: number };
 
+/** A mat looks right at about this width; frames are chosen to come closest. */
+const MAT_IN = 1.5;
+
 /** The picture in the family that suits the piece(s); null if none is big enough. */
 export function pickScene(scenes: Scene[], family: string, pieces: Size[]): Scene | null {
   const fits = (s: Scene) =>
@@ -64,11 +70,12 @@ export function pickScene(scenes: Scene[], family: string, pieces: Size[]): Scen
   const score = (s: Scene) => {
     const o = s.slots[0].opening;
     if (s.slots.length === 1 && o) {
-      // Frames: even borders first, then the smaller frame.
       const mx = (o[0] - pieces[0].widthIn) / 2, my = (o[1] - pieces[0].heightIn) / 2;
-      return Math.abs(mx - my) + o[0] * o[1] * 0.02;
+      return Math.abs(mx - MAT_IN) + Math.abs(my - MAT_IN) + o[0] * o[1] * 0.0001;
     }
-    return (s.shape === "tall") === tallCards ? 0 : 1;
+    // Frames shaped like the cards fit only when all six lie the same way.
+    // Square ones take a mix.
+    return (o && o[0] === o[1] ? 2 : 0) + ((s.shape === "tall") === tallCards ? 0 : 1);
   };
   return scenes.filter((s) => s.family === family && fits(s)).sort((a, b) => score(a) - score(b))[0] ?? null;
 }

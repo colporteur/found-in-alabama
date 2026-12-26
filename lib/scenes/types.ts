@@ -57,8 +57,9 @@ export type PieceSpec = {
   heightIn: number;
   /** Rounded corners, in inches (0 = square). */
   radiusIn: number;
-  /** recorded: the size saved at scanning. scan: measured from a scan of known resolution. */
-  sizeFrom: "recorded" | "scan";
+  /** recorded: saved at scanning. scan: measured from a scan of known resolution.
+   *  The rest are older postcards (older.ts): the listing gives it, or inferred from the shape. */
+  sizeFrom: "recorded" | "scan" | "stated" | "standard" | "continental";
 };
 
 export type Held = { ok: false; reason: string };

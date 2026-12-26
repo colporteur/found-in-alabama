@@ -5,14 +5,14 @@ An extra photo, shown last, on Todd's own sites showing the real scan on an ease
 ## Turning it off
 `/admin/scenes`, **Show scene photos to buyers**. Off removes them from all three sites at once; the photos are kept. **Make photos for new listings** stops the hourly job. Each scene also has its own switch, and any one photo can be hidden. Both main switches start off.
 
-To remove it completely: revert the PR, then `DROP TABLE scene_photos;` and delete the `scenes/` folder in the R2 bucket. Nothing else refers to them.
+To remove it completely: revert the PR, then `DROP TABLE scene_photos, scene_photos_older;` and delete the `scenes/` folder in the R2 bucket. Nothing else refers to them.
 
 ## Rules
 - Own sites only (FIA, TES, R&R). Scene photos are never added to a draft's photos, so they can't reach Nifty, eBay or any other marketplace. They are also left out of the page's structured data and social preview, which keep the plain scan.
 - The scene is the last photo, after the front, back and every other real photo (Todd, Dec 25).
 - The piece is resized and put in perspective. Its colors are never changed. A mat covers 1/8 in of each edge of an ad and 1/16 in of a postcard, as a real mat does, and the easel's lip covers about 1/8 in of a card's bottom edge.
 - A wall of six is only made for a postcard lot of six or more, and every card in it is in the lot.
-- True size is never guessed. If it isn't certain, the listing is *held* and gets no scene.
+- "True size" is only said of a measured or recorded size. If it isn't certain, the listing is *held* and gets no scene. Older postcards are the one exception, and their wording says so (below).
 
 ## Where true size comes from (`size.ts`, `find-piece.ts`)
 | Scan | How |
@@ -23,14 +23,26 @@ To remove it completely: revert the PR, then `DROP TABLE scene_photos;` and dele
 
 Scale from there is `scene pixels = inches × pixels per inch of the plane at that spot`. The scan's own resolution only affects sharpness.
 
+## Older postcards (`older.ts`)
+Postcards listed before FIA kept the scans only have eBay's copy of the photo: the picture on a white 1600 px square. Their photos are kept in `scene_photos_older` by eBay number, and have their own switch. The white is trimmed, then:
+
+| What's left | Size used | Buyers read |
+|---|---|---|
+| The whole scanner sheet (3:2, backing showing) | Measured, as above | true size |
+| Just the card, and the listing gives a size that matches its shape | That size | the size given in the listing |
+| Shape 1.505 to 1.64 | Standard, 5.5 × 3.5 in | standard postcard size, about 5.5 × 3.5 in |
+| Shape 1.37 to 1.505 | Continental, 5.8 × 4.1 in | continental postcard size, about 5.8 × 4.1 in |
+
+From 1.505 to 1.535 the listing's word "continental" decides. Elsewhere the photo's shape beats the word, because many standard cards are described as continental. Held: other shapes, a given size that doesn't match the photo, "oversized", "jumbo" or "mini" with no size, folders and booklets, photos with scanner bed along an edge, and photos that aren't flat scans. A changed photo, title or description is looked at again.
+
 ## A scene
 Three files in `lib/scenes/plates`: `<id>.jpg`, `<id>.json` and, if something stands in front of the piece, `<id>.front.png`. The format is `types.ts`. The heart of it is the **plane**: a flat rectangle of known size in inches, and where its four corners fall in the picture (top left, top right, bottom right, bottom left). Those four points carry both the perspective and the scale. **Slots** say where pieces go on the plane and the largest that fit.
 
 | Family | Shapes | Fits | Chosen for |
 |---|---|---|---|
 | `easel` | wide, tall | cards to 6.4 × 4.6 in | a single postcard, by its orientation |
-| `wall6` | wide (3 × 2), tall (2 × 3) | six cards to 6.1 in, either way up | postcard lots of 6+, by the majority |
-| `ad` | small 8 × 10, medium 11 × 14, large 16 × 20, long 8 × 20; each tall and wide | anything leaving a 1 in mat | Print Ads, Advertising Ephemera, Automotive Advertising; the frame with the most even borders |
+| `wall6` | cards-wide and cards-tall (frames shaped like the cards); wide (3 × 2) and tall (2 × 3) with square frames | six cards to 6.3 × 4.5 in; square frames to 6.1 in either way up | postcard lots of 6+: card-shaped frames when all six lie the same way, else square |
+| `ad` | openings 5 × 7, 7 × 9, 8 × 10, 9 × 12, 11 × 14, 12 × 16, 14 × 17, 16 × 20, 5 × 12, 5 × 16, 9 × 16; each tall and wide | anything leaving a 1 in mat | Print Ads, Advertising Ephemera, Automotive Advertising; the frame whose mat comes closest to 1½ in all round |
 
 `choose.ts` holds the rules, including the title words that rule a piece out (brochure, folder, catalog, sewing pattern…).
 

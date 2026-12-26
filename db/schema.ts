@@ -2503,3 +2503,30 @@ export const scenePhotos = pgTable(
     statusIdx: index("scene_photos_status_idx").on(t.status, t.updatedAt),
   })
 );
+
+/** Scene photos for older postcards, by eBay listing (migration 0079). */
+export const scenePhotosOlder = pgTable(
+  "scene_photos_older",
+  {
+    itemId: text("item_id").primaryKey(),
+    status: text("status").notNull(),
+    family: text("family"),
+    sceneId: text("scene_id"),
+    url: text("url"),
+    width: integer("width"),
+    height: integer("height"),
+    sizes: jsonb("sizes").$type<Array<[number, number]>>().default([]).notNull(),
+    /** scan (measured) | stated (in the listing) | standard | continental */
+    sizeFrom: text("size_from"),
+    reason: text("reason"),
+    /** Fingerprint of the listing's photo and text; a change remakes it. */
+    source: text("source").notNull(),
+    version: integer("version").notNull(),
+    hidden: boolean("hidden").default(false).notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (t) => ({
+    statusIdx: index("scene_photos_older_status_idx").on(t.status, t.updatedAt),
+  }),
+);
