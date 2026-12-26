@@ -29,7 +29,7 @@ import {
 } from "@/db/schema";
 import { buildCategoryTree } from "@/lib/ebay/category-tree";
 import { sellApi, SellApiError } from "@/lib/ebay/sell-api";
-import { nextSlotFor } from "@/lib/social/schedule";
+import { SOCIAL_AUTOMATION_ON, nextSlotFor } from "@/lib/social/schedule";
 import type { ChannelKey } from "@/lib/social/channel-styles";
 
 export type WizardPlanEntry = {
@@ -361,6 +361,7 @@ export async function createWizardSocialDrafts(
   monthStart: Date,
   discountPercent: number
 ): Promise<number> {
+  if (!SOCIAL_AUTOMATION_ON) return 0; // nothing would ever post them
   const sourceId = `wizard:${wizardMonthLabel(monthStart)}`;
   const existing = await db
     .select({ id: socialDrafts.id })

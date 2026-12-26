@@ -10,7 +10,7 @@
 import { randomUUID } from "crypto";
 import { and, eq } from "drizzle-orm";
 import { db, socialDrafts } from "@/db";
-import { disabledChannels, nextSlotFor } from "@/lib/social/schedule";
+import { SOCIAL_AUTOMATION_ON, disabledChannels, nextSlotFor } from "@/lib/social/schedule";
 import type { ChannelKey } from "@/lib/social/channel-styles";
 
 const ROTATION: ChannelKey[] = ["facebook", "twitter", "bluesky"];
@@ -38,6 +38,7 @@ export async function enqueueSaleAnnouncement(opts: {
   listingCount: number;
   startsAt: Date;
 }): Promise<boolean> {
+  if (!SOCIAL_AUTOMATION_ON) return false; // nothing would ever post it
   const { tierKey, saleName, discountPercent, listingCount, startsAt } = opts;
   const sourceId = `auto-sale:${tierKey}:${startsAt.toISOString().slice(0, 10)}`;
 
