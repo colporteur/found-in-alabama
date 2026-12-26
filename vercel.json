@@ -61,6 +61,10 @@
       "schedule": "6,21,36,51 * * * *"
     },
     {
+      "path": "/api/cron/sold",
+      "schedule": "46 * * * *"
+    },
+    {
       "path": "/api/cron/scenes",
       "schedule": "27 * * * *"
     }

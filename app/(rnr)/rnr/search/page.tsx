@@ -3,6 +3,7 @@
 import type { Metadata } from "next";
 import { searchRnrItems } from "@/lib/rnr/storefront";
 import { rnrPrefix } from "@/lib/rnr/host";
+import ShelfMemory from "@/components/shop/ShelfMemory";
 import RnrItemCard from "@/components/rnr/RnrItemCard";
 
 export const dynamic = "force-dynamic";
@@ -21,6 +22,7 @@ export default async function RnrSearchPage({ searchParams }: { searchParams: SP
 
   return (
     <section className="container-content py-10">
+      <ShelfMemory name="your search" />
       <h1 className="font-display uppercase text-3xl md:text-5xl leading-tight mb-4">Search the shelves</h1>
       <form action={`${rnrPrefix()}/search`} method="get" className="flex gap-2 max-w-xl mb-6">
         <input

@@ -568,6 +568,13 @@
       "when": 1798250000000,
       "tag": "0079_scene_photos_older",
       "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "7",
+      "when": 1798260000000,
+      "tag": "0080_sold_items",
+      "breakpoints": true
     }
   ]
 }

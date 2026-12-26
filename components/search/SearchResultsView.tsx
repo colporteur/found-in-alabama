@@ -5,6 +5,7 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
+import ShelfMemory from "@/components/shop/ShelfMemory";
 import type { Facet } from "@/lib/search/search";
 import { searchHref, type SearchPageParams } from "@/lib/search/page-params";
 
@@ -72,6 +73,7 @@ export default function SearchResultsView({
   ];
   return (
     <section className="container-content py-12">
+      <ShelfMemory name="your search" />
       <h1 className={t.h1}>{title}</h1>
 
       <form method="GET" action="/search" className={t.box}>

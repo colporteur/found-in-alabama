@@ -5,6 +5,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import ShelfMemory from "@/components/shop/ShelfMemory";
+import SoldSection, { SoldJump } from "@/components/shop/SoldSection";
+import { getSoldItems } from "@/lib/shop/sold";
 import {
   getCategoryItems,
   resolveCategorySlug,
@@ -38,13 +41,15 @@ export default async function ShopCategoryPage({
   const category = await resolveCategorySlug(params.category);
   if (!category) notFound();
 
-  const [items, flatPct] = await Promise.all([
+  const [items, flatPct, sold] = await Promise.all([
     getCategoryItems(category),
     getFiaDiscountPercent(),
+    getSoldItems(category.categoryIds ?? [category.categoryId]),
   ]);
 
   return (
     <section className="container-content py-12">
+      <ShelfMemory name={category.name} />
       <Link
         href="/shop"
         className="text-sm text-brand-ink/60 hover:text-brand-ink"
@@ -58,7 +63,8 @@ export default async function ShopCategoryPage({
         {category.count} {category.count === 1 ? "piece" : "pieces"}
         {category.isNewArrivals
           ? " — listed, but not yet sorted into a category."
-          : "."}
+          : "."}{" "}
+        <SoldJump site="fia" sold={sold} />
       </p>
 
       {items.length === 0 ? (
@@ -72,6 +78,8 @@ export default async function ShopCategoryPage({
           ))}
         </div>
       )}
+
+      <SoldSection site="fia" sold={sold} />
     </section>
   );
 }

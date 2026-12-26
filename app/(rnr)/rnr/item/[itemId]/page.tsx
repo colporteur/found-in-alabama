@@ -8,7 +8,6 @@
 // music page here points at The Ephemeral State.
 
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getFiaItemDetail } from "@/lib/fia/item-detail";
 import { sanitizeListingHtml, plainTextFromHtml } from "@/lib/tes/sanitize";
@@ -20,6 +19,8 @@ import { itemCanonical } from "@/lib/rnr/canonical";
 import { itemDetailRows } from "@/lib/rnr/specifics";
 import { SITES } from "@/lib/sites";
 import ItemGallery from "@/components/tes/ItemGallery";
+import BackLinks from "@/components/shop/BackLinks";
+import { itemShelf } from "@/lib/shop/item-shelf";
 import { getSceneView } from "@/lib/scenes/view";
 import RnrAddToCartButton from "@/components/rnr/RnrAddToCartButton";
 
@@ -56,7 +57,10 @@ export async function generateMetadata({ params }: { params: { itemId: string } 
 export default async function RnrItemPage({ params }: { params: { itemId: string } }) {
   const item = await load(params.itemId);
   if (!item) notFound();
-  const scene = await getSceneView(item.itemId); // null when switched off
+  const [scene, shelf] = await Promise.all([
+    getSceneView(item.itemId), // null when switched off
+    itemShelf(item.itemId, "rnr"),
+  ]);
 
   const est = item.shippingEstimate;
   // Artist, label, speed, author... from the eBay listing, when fetched.
@@ -83,9 +87,7 @@ export default async function RnrItemPage({ params }: { params: { itemId: string
   return (
     <section className="container-content py-10">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
-      <Link href={rnrHome()} className="text-sm text-rnr-ink/60 hover:text-rnr-ink">
-        ← All shelves
-      </Link>
+      <BackLinks itemId={item.itemId} shelf={shelf} allHref={rnrHome()} allLabel="All shelves" className="text-sm text-rnr-ink/60 hover:text-rnr-ink" />
 
       <div className="grid gap-8 lg:grid-cols-[1fr_380px] items-start mt-4">
         <ItemGallery images={item.images} title={item.title} theme="fia" scene={scene} />
