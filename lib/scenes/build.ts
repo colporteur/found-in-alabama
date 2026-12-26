@@ -160,6 +160,14 @@ const todoOlder = sql`
       OR (s.scene_id LIKE 'easel%' AND e.title ~* '\\m(christmas|xmas|x-mas|santa|noel|yule|yuletide|nativity)\\M'))
     AND (s.status IS DISTINCT FROM 'error' OR s.updated_at < now() - interval '1 day')`;
 
+/** Work through a list a few at a time until the time is up. */
+async function each(list: Row[], until: number, fn: (d: Row) => Promise<void>, lanes = 3): Promise<void> {
+  let next = 0;
+  await Promise.all(Array.from({ length: lanes }, async () => {
+    while (next < list.length && Date.now() < until) await fn(list[next++]);
+  }));
+}
+
 export type BuildReport = { made: number; none: number; held: number; errors: number; left: number; stopped?: string };
 
 export async function buildScenes(budgetMs: number): Promise<BuildReport> {
@@ -169,11 +177,15 @@ export async function buildScenes(budgetMs: number): Promise<BuildReport> {
   const set = await getSceneSettings();
   if (!set.make) return { ...rep, stopped: "Making photos is switched off" };
   const end = Date.now() + budgetMs;
+  // Older postcards get at least half of each run, so a long line of scans
+  // can't hold them up. Whatever one side doesn't use goes to the other.
+  const older = !set.off.includes(OLDER.key) && (await olderReady());
+  const [w] = older ? await rows(sql`SELECT count(*)::int AS n ${todoOlder}`) : [];
+  const half = Number(w?.n ?? 0) > 0 ? Date.now() + budgetMs / 2 : end;
   const batch = await rows(sql`
     SELECT l.id, l.ai_meta, l.facts->>'size_inches' AS size, e.title, e.site_category_name, c1.name AS cat1, c2.name AS cat2
-    ${todo} ORDER BY e.start_time DESC NULLS LAST LIMIT 400`);
-  for (const d of batch) {
-    if (Date.now() > end) break;
+    ${todo} ORDER BY e.start_time DESC NULLS LAST LIMIT 1000`);
+  await each(batch, half, async (d) => {
     let o: Outcome | { status: "error"; reason: string };
     try {
       o = await buildOne(d, cfg);
@@ -192,14 +204,12 @@ export async function buildScenes(budgetMs: number): Promise<BuildReport> {
     if (o.status === "ready") rep.made++;
     else if (o.status === "error") rep.errors++;
     else rep[o.status]++;
-  }
+  });
   // Then older postcards, with whatever time is left.
-  const older = !set.off.includes(OLDER.key) && (await olderReady());
   const cards = older && Date.now() < end
-    ? await rows(sql`SELECT e.item_id, e.title, e.description, e.site_category_name, e.image_urls->>0 AS photo, ${source} AS source ${todoOlder} ORDER BY e.start_time DESC NULLS LAST LIMIT 400`)
+    ? await rows(sql`SELECT e.item_id, e.title, e.description, e.site_category_name, e.image_urls->>0 AS photo, ${source} AS source ${todoOlder} ORDER BY e.start_time DESC NULLS LAST LIMIT 1000`)
     : [];
-  for (const d of cards) {
-    if (Date.now() > end) break;
+  await each(cards, end, async (d) => {
     let x: Omit<Outcome, "status"> & { status: Outcome["status"] | "error"; sizeFrom?: string };
     try {
       x = await buildOlder(d, cfg);
@@ -217,7 +227,7 @@ export async function buildScenes(budgetMs: number): Promise<BuildReport> {
     if (x.status === "ready") rep.made++;
     else if (x.status === "error") rep.errors++;
     else rep[x.status]++;
-  }
+  });
   if (rep.made) refreshItemPages();
   const [c] = await rows(sql`SELECT count(*)::int AS n ${todo}`);
   const [c2] = older ? await rows(sql`SELECT count(*)::int AS n ${todoOlder}`) : [];

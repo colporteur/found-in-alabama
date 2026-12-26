@@ -47,7 +47,7 @@ export default function SceneControls({ initial, families, tiles, ready, childre
           help="Turn this off and they are gone from all three sites at once. The photos are kept, so turning it back on brings them back."
           onChange={(v) => save({ ...set, show: v }, v ? "Buyers now see scene photos." : "Scene photos are off everywhere.")} />
         <Switch on={set.make} busy={busy} label="Make photos for new listings"
-          help="Runs once an hour. You can leave this on with the switch above off, to look them over first."
+          help="Runs every 20 minutes. You can leave this on with the switch above off, to look them over first."
           onChange={(v) => save({ ...set, make: v }, v ? "Photos will be made every hour." : "No new photos will be made.")} />
         <fieldset className="space-y-1">
           <legend className="font-medium mb-1">Scenes in use</legend>

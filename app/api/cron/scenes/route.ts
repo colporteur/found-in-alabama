@@ -1,4 +1,4 @@
-// GET /api/cron/scenes, hourly: make scene photos for new listings
+// GET /api/cron/scenes, every 20 minutes: make scene photos for new listings
 // (lib/scenes/build.ts). Does nothing until migration 0078 has run and
 // "Make photos" is on at /admin/scenes.
 import { NextRequest, NextResponse } from "next/server";

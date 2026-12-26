@@ -66,7 +66,7 @@
     },
     {
       "path": "/api/cron/scenes",
-      "schedule": "27 * * * *"
+      "schedule": "7,27,47 * * * *"
     }
   ]
 }
