@@ -65,6 +65,8 @@ export type HaulFormValue = {
   totalCost: string;
   notes: string;
   postSlug: string;
+  expectedListings: string;
+  paidWith: string;
 };
 
 /** A published journal post, for the pickers. */
@@ -108,6 +110,8 @@ export function HaulForm({ initial, onDone, posts = [] }: { initial?: HaulFormVa
       totalCost: "",
       notes: "",
       postSlug: "",
+      expectedListings: "",
+      paidWith: "",
     }
   );
   const [busy, setBusy] = useState(false);
@@ -123,7 +127,7 @@ export function HaulForm({ initial, onDone, posts = [] }: { initial?: HaulFormVa
         setErr(null);
         try {
           await post({ action: "haul", ...f, totalCost: f.totalCost.replace(/[^0-9.]/g, "") || null });
-          if (!initial) setF({ ...f, name: "", totalCost: "", notes: "", postSlug: "" });
+          if (!initial) setF({ ...f, name: "", totalCost: "", notes: "", postSlug: "", expectedListings: "", paidWith: "" });
           onDone?.();
           router.refresh();
         } catch (x) {
@@ -171,11 +175,30 @@ export function HaulForm({ initial, onDone, posts = [] }: { initial?: HaulFormVa
       </label>
       <label className="text-sm">
         <span className="block text-brand-ink/60 mb-1">Total paid</span>
-        <input className={`${input} w-28`} inputMode="decimal" value={f.totalCost} onChange={set("totalCost")} placeholder="$" />
+        <input className={`${input} w-28`} inputMode="decimal" value={f.totalCost} onChange={set("totalCost")} placeholder="$" title="Everything you paid, including buyer's premium and tax. Leave out gas; that goes in mileage." />
+      </label>
+      <label className="text-sm">
+        <span className="block text-brand-ink/60 mb-1">Paid with (optional)</span>
+        <select className={input} value={f.paidWith} onChange={set("paidWith")}>
+          <option value="">—</option>
+          <option value="first_state">First State</option>
+          <option value="cash">Cash</option>
+          <option value="other">Other</option>
+        </select>
+      </label>
+      <label className="text-sm" title="A guess is fine, and you can change it later. Once you list more than this, the real count is used.">
+        <span className="block text-brand-ink/60 mb-1">Rough # of listings (optional)</span>
+        <input
+          className={`${input} w-28`}
+          inputMode="numeric"
+          value={f.expectedListings}
+          onChange={(e) => setF({ ...f, expectedListings: e.target.value.replace(/[^0-9]/g, "") })}
+          placeholder="a guess"
+        />
       </label>
       <label className="text-sm">
         <span className="block text-brand-ink/60 mb-1">Notes</span>
-        <input className={`${input} w-64`} value={f.notes} onChange={set("notes")} placeholder="incl. buyer's premium, gas…" />
+        <input className={`${input} w-64`} value={f.notes} onChange={set("notes")} placeholder="anything worth remembering" />
       </label>
       <button disabled={busy} className="px-4 py-2 rounded bg-brand-ink text-white text-sm disabled:opacity-50">
         {busy ? "Saving…" : initial ? "Save" : "Add haul"}

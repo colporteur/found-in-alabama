@@ -2,7 +2,9 @@
 // sale from the to-ship packages. FIA tables only; nothing leaves FIA.
 //
 // Item cost basis = registry_items.unit_cost when set, else the haul's
-// total cost split evenly across the items in it, else unknown.
+// total cost split evenly, else unknown. The split is across the items in the
+// haul or Todd's rough number of listings, whichever is larger, so the first
+// few items listed don't carry the whole haul's cost.
 //
 // An item is in a haul when it was tied to it by hand (acquisition_id), or,
 // failing that, when its journal slug (registry_items.haul_post_slug, from
@@ -37,6 +39,11 @@ export function inHaul(r: string, a: string) {
   return sql.raw(
     `(${r}.acquisition_id = ${a}.id OR (${r}.acquisition_id IS NULL AND ${a}.post_slug IS NOT NULL AND ${r}.haul_post_slug = ${a}.post_slug))`
   );
+}
+
+/** SQL: one item's even share of haul alias `a`'s cost (see the top note). */
+function haulShare(a: string) {
+  return sql`${sql.raw(a)}.total_cost / NULLIF(GREATEST(COALESCE(${sql.raw(a)}.expected_listings, 0), (SELECT count(*) FROM registry_items r2 WHERE ${inHaul("r2", a)})), 0)`;
 }
 
 /** Published journal posts, newest first, for the haul pickers. */
@@ -84,6 +91,8 @@ export async function saveBooksSettings(raw: unknown): Promise<BooksSettings> {
 
 export const ACQ_KINDS = ["estate_sale", "auction", "thrift", "yard_sale", "online", "other"] as const;
 
+export const PAID_WITH = ["first_state", "cash", "other"] as const;
+
 export type Acquisition = {
   id: string;
   name: string;
@@ -92,6 +101,9 @@ export type Acquisition = {
   totalCost: number | null;
   notes: string | null;
   postSlug: string | null;
+  /** Rough number of listings the haul will make (a guess; null = none). */
+  expectedListings: number | null;
+  paidWith: string | null;
   items: number;
   /** Of `items`, how many are in it through the journal slug only. */
   itemsViaJournal: number;
@@ -139,6 +151,8 @@ export async function listAcquisitions(limit = 200): Promise<Acquisition[]> {
     totalCost: numOrNull(r.total_cost),
     notes: (r.notes as string | null) ?? null,
     postSlug: (r.post_slug as string | null) ?? null,
+    expectedListings: numOrNull(r.expected_listings),
+    paidWith: (r.paid_with as string | null) ?? null,
     items: Number(r.items ?? 0),
     itemsViaJournal: Number(r.items_via_journal ?? 0),
     itemsSold: Number(r.items_sold ?? 0),
@@ -158,6 +172,9 @@ export async function saveAcquisition(input: {
   notes?: string | null;
   /** Journal post slug; "" or null = none. */
   postSlug?: string | null;
+  /** Rough number of listings; blank = no guess. */
+  expectedListings?: number | string | null;
+  paidWith?: string | null;
 }): Promise<string> {
   const name = String(input.name ?? "").trim().slice(0, 200);
   if (!name) throw new Error("Give the haul a name.");
@@ -167,18 +184,24 @@ export async function saveAcquisition(input: {
   if (cost != null && (!Number.isFinite(cost) || cost < 0)) throw new Error("Total cost must be a number.");
   const notes = input.notes ? String(input.notes).slice(0, 2000) : null;
   const slug = checkSlug(input.postSlug);
+  const expected = input.expectedListings == null || input.expectedListings === "" ? null : Number(input.expectedListings);
+  if (expected != null && (!Number.isInteger(expected) || expected < 1 || expected > 100000)) {
+    throw new Error("Rough number of listings must be a whole number, or blank.");
+  }
+  const paid = input.paidWith && (PAID_WITH as readonly string[]).includes(input.paidWith) ? input.paidWith : null;
   try {
     if (input.id) {
       if (!UUID.test(input.id)) throw new Error("Bad haul id");
       await exec(sql`
         UPDATE acquisitions SET name = ${name}, acquired_on = ${day}::date, kind = ${kind},
-          total_cost = ${cost}::numeric, notes = ${notes}, post_slug = ${slug}, updated_at = now()
+          total_cost = ${cost}::numeric, notes = ${notes}, post_slug = ${slug},
+          expected_listings = ${expected}::int, paid_with = ${paid}, updated_at = now()
         WHERE id = ${input.id}::uuid`);
       return input.id;
     }
     const [r] = await rows(sql`
-      INSERT INTO acquisitions (name, acquired_on, kind, total_cost, notes, post_slug)
-      VALUES (${name}, ${day}::date, ${kind}, ${cost}::numeric, ${notes}, ${slug}) RETURNING id`);
+      INSERT INTO acquisitions (name, acquired_on, kind, total_cost, notes, post_slug, expected_listings, paid_with)
+      VALUES (${name}, ${day}::date, ${kind}, ${cost}::numeric, ${notes}, ${slug}, ${expected}::int, ${paid}) RETURNING id`);
     return String(r.id);
   } catch (err) {
     if (/acquisitions_post_slug_uq|duplicate key/i.test(String((err as Error).message))) {
@@ -206,7 +229,7 @@ export async function itemCost(registryItemId: string): Promise<ItemCost | null>
   if (!UUID.test(registryItemId)) return null;
   const [r] = await rows(sql`
     SELECT r.acquisition_id, r.unit_cost, r.haul_post_slug, a.id AS haul_id, a.name AS haul_name,
-      a.total_cost / NULLIF((SELECT count(*) FROM registry_items r2 WHERE ${inHaul("r2", "a")}), 0) AS split
+      ${haulShare("a")} AS split
     FROM registry_items r LEFT JOIN acquisitions a ON ${inHaul("r", "a")}
     WHERE r.id = ${registryItemId}::uuid`);
   if (!r) return null;
@@ -322,8 +345,7 @@ export async function monthReport(month: string): Promise<MonthReport> {
       COALESCE((
         SELECT jsonb_agg(jsonb_build_object(
           'title', l.title, 'bin', l.bin_sku, 'qty', l.quantity, 'price', l.price,
-          'cost', COALESCE(r.unit_cost,
-                  a.total_cost / NULLIF((SELECT count(*) FROM registry_items r2 WHERE ${inHaul("r2", "a")}), 0)) * l.quantity)
+          'cost', COALESCE(r.unit_cost, ${haulShare("a")}) * l.quantity)
           ORDER BY l.created_at)
         FROM ship_order_lines l
         LEFT JOIN registry_items r ON r.id = l.registry_item_id

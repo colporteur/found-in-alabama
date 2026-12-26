@@ -8,6 +8,7 @@ export const dynamic = "force-dynamic";
 
 const money = (n: number) => `$${n.toFixed(2)}`;
 const KIND: Record<string, string> = { estate_sale: "Estate sale", auction: "Auction", thrift: "Thrift", yard_sale: "Yard sale", online: "Online", other: "Other" };
+const PAID: Record<string, string> = { first_state: "First State", cash: "Cash", other: "Other" };
 
 export default async function HaulsPage() {
   if (!(await booksReady())) {
@@ -35,6 +36,10 @@ export default async function HaulsPage() {
         that post&apos;s slug counts toward it automatically; you can still pick a haul by hand on an item&apos;s
         listing page, and that wins. Items without a cost of their own share the haul&apos;s total evenly.
       </p>
+      <p className="text-sm text-brand-ink/60 mb-6 max-w-2xl">
+        Total paid includes buyer&apos;s premium and tax, not gas (that goes in mileage). A rough number of listings
+        keeps the cost per item steady while you&apos;re still listing. A guess or a blank is fine.
+      </p>
       {open > 0 && (
         <p className="text-sm text-brand-ink/70 mb-3">
           {open} journal haul{open === 1 ? "" : "s"} {open === 1 ? "has" : "have"} no books entry yet — pick one under
@@ -55,7 +60,7 @@ export default async function HaulsPage() {
               <th className="py-2">Kind</th>
               <th className="py-2 text-right">Paid</th>
               <th className="py-2 text-right">Items</th>
-              <th className="py-2 text-right" title="What you paid divided by the number of items">Paid / item</th>
+              <th className="py-2 text-right" title="What you paid divided by the items listed so far, or your rough number of listings if that's larger">Paid / item</th>
               <th className="py-2 text-right">Sold</th>
               <th className="py-2 text-right">Sales so far</th>
               <th className="py-2 text-right" title="Asking prices of the items not yet sold">Unsold asking</th>
@@ -85,13 +90,18 @@ export default async function HaulsPage() {
                       totalCost: h.totalCost == null ? "" : h.totalCost.toFixed(2),
                       notes: h.notes ?? "",
                       postSlug: h.postSlug ?? "",
+                      expectedListings: h.expectedListings == null ? "" : String(h.expectedListings),
+                      paidWith: h.paidWith ?? "",
                     }}
                     posts={posts}
                   />
                 </td>
                 <td className="py-2 whitespace-nowrap">{h.acquiredOn ?? ""}</td>
                 <td className="py-2">{h.kind ? KIND[h.kind] ?? h.kind : ""}</td>
-                <td className="py-2 text-right">{h.totalCost == null ? "" : money(h.totalCost)}</td>
+                <td className="py-2 text-right">
+                  {h.totalCost == null ? "" : money(h.totalCost)}
+                  {h.paidWith && <div className="text-xs text-brand-ink/50">{PAID[h.paidWith] ?? h.paidWith}</div>}
+                </td>
                 <td className="py-2 text-right">
                   {h.items}
                   {h.itemsViaJournal > 0 && (
@@ -101,7 +111,12 @@ export default async function HaulsPage() {
                   )}
                 </td>
                 <td className="py-2 text-right">
-                  {h.totalCost != null && h.items > 0 ? money(h.totalCost / h.items) : ""}
+                  {h.totalCost != null && Math.max(h.items, h.expectedListings ?? 0) > 0
+                    ? money(h.totalCost / Math.max(h.items, h.expectedListings ?? 0))
+                    : ""}
+                  {h.expectedListings != null && h.expectedListings > h.items && (
+                    <div className="text-xs text-brand-ink/50">at about {h.expectedListings} listings</div>
+                  )}
                 </td>
                 <td className="py-2 text-right">{h.itemsSold}</td>
                 <td className="py-2 text-right">{money(h.revenue)}</td>

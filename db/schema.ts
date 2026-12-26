@@ -1864,6 +1864,11 @@ export const acquisitions = pgTable("acquisitions", {
   kind: text("kind"),
   totalCost: numeric("total_cost", { precision: 10, scale: 2 }),
   notes: text("notes"),
+  /** Todd's rough guess at how many listings the haul will make. Blank = none.
+   *  Keeps cost per item steady while a haul is still being listed. */
+  expectedListings: integer("expected_listings"),
+  /** first_state | cash | other */
+  paidWith: text("paid_with"),
   /** The journal post for this haul (its URL slug). Items whose Nifty
    *  Private Notes carry that slug count toward this haul unless they
    *  were tied to a haul by hand. One books haul per journal post. */

@@ -1,6 +1,6 @@
 // POST /api/admin/books — books (Phase 4e). FIA tables only.
 // { action: "settings", settings }
-// { action: "haul", id?, name, acquiredOn?, kind?, totalCost?, notes?, postSlug? }
+// { action: "haul", id?, name, acquiredOn?, kind?, totalCost?, notes?, postSlug?, expectedListings?, paidWith? }
 // { action: "item_cost", ids: registryItemIds[], acquisitionId?: id|null, unitCost?: n|null, haulPostSlug?: slug|null }
 // { action: "postage", orderId, cost: n|null }
 
@@ -35,6 +35,8 @@ export async function POST(req: NextRequest) {
             totalCost: (b.totalCost as string | number | null) ?? null,
             notes: (b.notes as string) || null,
             postSlug: (b.postSlug as string) || null,
+            expectedListings: (b.expectedListings as string | number | null) ?? null,
+            paidWith: (b.paidWith as string) || null,
           }),
         });
       case "item_cost": {
