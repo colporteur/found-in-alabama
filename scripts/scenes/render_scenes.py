@@ -279,18 +279,20 @@ def easel(shape):
 def wall(shape):
     id = f"wall6-{shape}"
     if ONLY and id not in ONLY: return
-    cols, rows = (3, 2) if shape == "wide" else (2, 3)
-    px = (2000, 1500) if shape == "wide" else (1500, 2100)
+    # wide / tall: square frames, for cards lying both ways.
+    # cards-wide / cards-tall: frames shaped like the cards, when all six match.
+    cols, rows, fw, fh = {"wide": (3, 2, 7.0, 7.0), "tall": (2, 3, 7.0, 7.0), "cards-wide": (3, 2, 7.7, 5.7), "cards-tall": (3, 2, 5.7, 7.7)}[shape]
+    px = {"wide": (2000, 1500), "tall": (1500, 2100), "cards-wide": (2100, 1450), "cards-tall": (1900, 1700)}[shape]
     start(px, "#d9d3c6")
     black = mat("black", "#231f1d", .38, coat=.15); board = mat("board", "#f7f4ec", .95, bump=(40, .03))
     oak = mat("oak", "#a97c50", .45, wood=("#7d5534", "x")); clay = mat("clay", "#5f7f86", .3, coat=.4)
     pages = mat("pages", "#e6dcc3", .9); rust = mat("c", "#a4512f", .85, bump=(30, .1)); navy = mat("c2", "#2c3a4d", .85, bump=(30, .1))
-    open_, rail, gap = 7.0, .55, 1.3; pitch = open_ + 2 * rail + gap; top = 40
-    W = cols * pitch - gap; Hh = rows * pitch - gap; cz = top; y = 0; slots = []
+    rail, gap = .55, 1.3; pw, ph = fw + 2 * rail + gap, fh + 2 * rail + gap; top = 40
+    W = cols * pw - gap; Hh = rows * ph - gap; cz = top; y = 0; slots = []
     for r in range(rows):
         for c in range(cols):
-            x = (c - (cols - 1) / 2) * pitch; z = cz + ((rows - 1) / 2 - r) * pitch
-            y = frame(x, z, open_, open_, rail, .95, black, black, board)
+            x = (c - (cols - 1) / 2) * pw; z = cz + ((rows - 1) / 2 - r) * ph
+            y = frame(x, z, fw, fh, rail, .95, black, black, board)
             slots.append((x, z))
     table = cz - Hh / 2 - 5.4
     box((0, -7, table - .75), (90, 14, 1.5), oak, .1)
@@ -305,19 +307,21 @@ def wall(shape):
         "family": "wall6", "shape": shape, "alt": "six cards framed together on a wall above a console table",
         "plane": {"inches": [round(W, 3), round(Hh, 3)], "corners": project([(x0, y, z1), (x1, y, z1), (x1, y, z0), (x0, y, z0)], px)},
         "mount": {"kind": "mat", "overlap": .0625, "bevel": .055},
-        "slots": [{"anchor": "center", "at": [round(x - x0, 3), round(z1 - z, 3)], "max": [6.1, 6.1], "opening": [open_, open_]} for x, z in slots],
+        "slots": [{"anchor": "center", "at": [round(x - x0, 3), round(z1 - z, 3)], "max": {"cards-wide": [6.3, 4.5], "cards-tall": [4.5, 6.3]}.get(shape, [6.1, 6.1]), "opening": [fw, fh]} for x, z in slots],
     })
 
 
 # ── scene 3: a framed ad ────────────────────────────────────────────────────
-ADS = {"small": (8, 10), "medium": (11, 14), "large": (16, 20), "long": (8, 20)}
+# Openings, chosen so nearly any piece gets a mat of about an inch and a half.
+ADS = {"5x7": (5, 7), "7x9": (7, 9), "8x10": (8, 10), "9x12": (9, 12), "11x14": (11, 14), "12x16": (12, 16), "14x17": (14, 17), "16x20": (16, 20),
+       "5x12": (5, 12), "5x16": (5, 16), "9x16": (9, 16)}
 
 
 def ad(size, shape):
     id = f"ad-{size}-{shape}"
     if ONLY and id not in ONLY: return
     a, b = ADS[size]; ow, oh = (a, b) if shape == "tall" else (b, a)
-    rail = .75 if size == "small" else .95; bw, bh = ow + 2 * rail, oh + 2 * rail
+    rail = .6 if a <= 7 else .75 if a <= 9 else .95; bw, bh = ow + 2 * rail, oh + 2 * rail
     below, above = 5.6, 2.4; seen_h = bh + below + above + 1.2; seen_w = max(bw + 9, seen_h * .8)
     if shape == "wide": seen_h = max(seen_h, seen_w * .72)
     ar = seen_w / seen_h; px = (round(1800 * ar / 2) * 2, 1800) if ar < 1 else (1900, round(1900 / ar / 2) * 2)
@@ -336,7 +340,7 @@ def ad(size, shape):
     mid = (cz + bh / 2 + above + table - 1.2) / 2
     camera((6, -110, cz + 2), (0, 0, mid), seen_w, px)
     save(id, px, {
-        "family": "ad", "shape": "long" if size == "long" else shape, "alt": "framed on a wall above a wooden shelf",
+        "family": "ad", "shape": "long" if b > 1.6 * a else shape, "alt": "framed on a wall above a wooden shelf",
         "plane": {"inches": [ow, oh], "corners": project([(-ow / 2, y, cz + oh / 2), (ow / 2, y, cz + oh / 2), (ow / 2, y, cz - oh / 2), (-ow / 2, y, cz - oh / 2)], px)},
         "mount": {"kind": "mat", "overlap": .125, "bevel": .06},
         "slots": [{"anchor": "center", "at": [ow / 2, oh / 2], "max": [ow - 2, oh - 2], "opening": [ow, oh]}],
@@ -344,6 +348,6 @@ def ad(size, shape):
 
 
 for s in ("wide", "tall"): easel(s)
-for s in ("wide", "tall"): wall(s)
+for s in ("wide", "tall", "cards-wide", "cards-tall"): wall(s)
 for z in ADS:
     for s in ("tall", "wide"): ad(z, s)

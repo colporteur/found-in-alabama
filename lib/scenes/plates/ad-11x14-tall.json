@@ -1,35 +1,35 @@
 {
- "id": "ad-long-tall",
+ "id": "ad-11x14-tall",
  "origin": "rendered",
- "image": "ad-long-tall.jpg",
+ "image": "ad-11x14-tall.jpg",
  "size": [
-  1440,
+  1570,
   1800
  ],
  "family": "ad",
- "shape": "long",
+ "shape": "tall",
  "alt": "framed on a wall above a wooden shelf",
  "plane": {
   "inches": [
-   8,
-   20
+   11,
+   14
   ],
   "corners": [
    [
-    484.71,
-    189.45
+    386.0,
+    237.59
    ],
    [
-    951.89,
-    187.59
+    1180.82,
+    235.6
    ],
    [
-    950.28,
-    1355.57
+    1178.89,
+    1249.05
    ],
    [
-    486.34,
-    1352.81
+    387.93,
+    1245.51
    ]
   ]
  },
@@ -42,16 +42,16 @@
   {
    "anchor": "center",
    "at": [
-    4.0,
-    10.0
+    5.5,
+    7.0
    ],
    "max": [
-    6,
-    18
+    9,
+    12
    ],
    "opening": [
-    8,
-    20
+    11,
+    14
    ]
   }
  ]

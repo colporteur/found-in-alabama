@@ -1,19 +1,19 @@
 // The scene photo switches, in app_settings (edited at /admin/scenes).
 //   show   buyers see the photos. This is THE off switch.
 //   make   new photos are made on the hour.
-//   off    families switched off one at a time.
+//   off    families switched off one at a time, and "older" for older postcards.
 // Both switches start off. A missing or broken row means off.
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { appSettings } from "@/db/schema";
-import { FAMILIES } from "./choose";
+import { FAMILIES, OLDER } from "./choose";
 
 const KEY = "scenePhotos";
 export type SceneSettings = { show: boolean; make: boolean; off: string[] };
 
 export function normalizeSceneSettings(v: unknown): SceneSettings {
   const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
-  const known = new Set<string>(FAMILIES.map((f) => f.key));
+  const known = new Set<string>([...FAMILIES.map((f) => f.key), OLDER.key]);
   return {
     show: o.show === true,
     make: o.make === true,

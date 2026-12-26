@@ -1,10 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { SceneSettings } from "@/lib/scenes/settings";
 
-export type SceneTile = { draftId: string; url: string; title: string; note: string; hidden: boolean; itemId: string };
+export type SceneTile = { id: string; url: string; title: string; note: string; hidden: boolean; itemId: string };
 
 async function post(body: unknown) {
   const res = await fetch("/api/admin/scenes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -25,8 +25,8 @@ function Switch({ on, label, help, busy, onChange }: { on: boolean; label: strin
   );
 }
 
-export default function SceneControls({ initial, families, tiles, ready }: {
-  initial: SceneSettings; families: Array<{ key: string; name: string }>; tiles: SceneTile[]; ready: boolean;
+export default function SceneControls({ initial, families, tiles, ready, children }: {
+  initial: SceneSettings; families: Array<{ key: string; name: string }>; tiles: SceneTile[]; ready: boolean; children?: ReactNode;
 }) {
   const router = useRouter();
   const [set, setSet] = useState(initial);
@@ -72,12 +72,13 @@ export default function SceneControls({ initial, families, tiles, ready }: {
         </div>
       </div>
 
+      {children}
       {tiles.length > 0 && (
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {tiles.map((t) => {
-            const off = hidden[t.draftId] ?? t.hidden;
+            const off = hidden[t.id] ?? t.hidden;
             return (
-              <figure key={t.draftId} className="bg-white border border-brand-ink/15 rounded-lg overflow-hidden">
+              <figure key={t.id} className="bg-white border border-brand-ink/15 rounded-lg overflow-hidden">
                 <a href={t.url} target="_blank" rel="noopener noreferrer" className="block bg-brand-paper">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={t.url} alt={t.title} loading="lazy" className={`w-full aspect-[4/3] object-contain ${off ? "opacity-30" : ""}`} />
@@ -86,7 +87,7 @@ export default function SceneControls({ initial, families, tiles, ready }: {
                   <a href={`/item/${t.itemId}`} className="underline underline-offset-2">{t.title}</a>
                   <p className="text-xs text-brand-ink/60">{t.note}</p>
                   <button type="button" disabled={busy} className="text-xs px-3 py-1.5 rounded border border-brand-ink/25"
-                    onClick={() => run(async () => { await post({ hide: t.draftId, hidden: !off }); setHidden((h) => ({ ...h, [t.draftId]: !off })); return off ? "Shown again." : "Hidden from buyers."; })}>
+                    onClick={() => run(async () => { await post({ hide: t.id, hidden: !off }); setHidden((h) => ({ ...h, [t.id]: !off })); return off ? "Shown again." : "Hidden from buyers."; })}>
                     {off ? "Show again" : "Hide this one"}
                   </button>
                 </figcaption>

@@ -7,6 +7,7 @@ import { composeScene, type Piece } from "./compose";
 import { findPiece } from "./find-piece";
 import { apply, homography, rectCorners } from "./geometry";
 import { checkScene, loadPlate, loadScenes } from "./library";
+import { measureOlder, sizeFromShape, statedSizes } from "./older";
 import { measurePiece, sizePair } from "./size";
 import type { Pt, Scene } from "./types";
 import { sceneWording } from "./wording";
@@ -121,7 +122,7 @@ test("which scene suits which listing", () => {
 
 test("every scene in the library is sound, and pieces get the right picture", async () => {
   const all = await loadScenes();
-  assert.equal(all.length, 12);
+  assert.equal(all.length, 28);
   for (const s of all) {
     assert.deepEqual(checkScene(s), []);
     const p = await loadPlate(s);
@@ -139,14 +140,19 @@ test("every scene in the library is sound, and pieces get the right picture", as
   const pick = (f: string, w: number, h: number, n = 1) => pickScene(all, f, Array(n).fill({ widthIn: w, heightIn: h }))?.id ?? null;
   assert.equal(pick("easel", 5.5, 3.5), "easel-wide");
   assert.equal(pick("easel", 3.5, 5.5), "easel-tall");
-  assert.equal(pick("wall6", 5.5, 3.5, 6), "wall6-wide");
-  assert.equal(pick("wall6", 3.5, 5.5, 6), "wall6-tall");
+  assert.equal(pick("wall6", 5.5, 3.5, 6), "wall6-cards-wide");
+  assert.equal(pick("wall6", 3.5, 5.5, 6), "wall6-cards-tall");
+  const mixed = [0, 1, 0, 0, 1, 0].map((t) => (t ? { widthIn: 3.5, heightIn: 5.5 } : { widthIn: 5.5, heightIn: 3.5 }));
+  assert.equal(pickScene(all, "wall6", mixed)?.id, "wall6-wide"); // square frames take both ways up
   assert.equal(pick("wall6", 5.5, 3.5, 5), null);
-  assert.equal(pick("ad", 8.2, 10.8), "ad-medium-tall");
-  assert.equal(pick("ad", 9.3, 12.2), "ad-large-tall");
-  assert.equal(pick("ad", 5.7, 13.2), "ad-long-tall");
-  assert.equal(pick("ad", 13.2, 5.7), "ad-long-wide");
-  assert.equal(pick("ad", 3.4, 4.7), "ad-small-tall");
+  assert.equal(pick("ad", 8.2, 10.8), "ad-11x14-tall");
+  assert.equal(pick("ad", 9.3, 12.2), "ad-12x16-tall");
+  assert.equal(pick("ad", 5.7, 13.2), "ad-9x16-tall");
+  assert.equal(pick("ad", 13.2, 5.7), "ad-9x16-wide");
+  assert.equal(pick("ad", 2.2, 13.2), "ad-5x16-tall");
+  assert.equal(pick("ad", 3.4, 4.7), "ad-7x9-tall");
+  assert.equal(pick("ad", 10.5, 13.5), "ad-14x17-tall");
+  assert.equal(pick("ad", 6.6, 8.8), "ad-9x12-tall");
   assert.equal(pick("ad", 21, 30), null);
 });
 
@@ -154,4 +160,59 @@ test("wording says what is and isn't included", () => {
   assert.match(sceneWording({ family: "easel", sizes: [[5.5, 3.5]], pieces: 1 }).note, /5\.5 × 3\.5 in.*easel, mug and books aren't included/);
   assert.match(sceneWording({ family: "ad", sizes: [[8.23, 10.84]], pieces: 1 }).note, /8\.2 × 10\.8 in.*frame, mat and props aren't included/);
   assert.match(sceneWording({ family: "wall6", sizes: [[5.5, 3.5]], pieces: 8 }).note, /six of the 8 cards in this lot/);
+});
+
+/** An eBay copy: a picture centered on a white 1600 px square. */
+async function ebayCopy(inner: Buffer, w: number, h: number) {
+  const img = await sharp(inner).resize(w, h, { fit: "fill" }).png().toBuffer();
+  return sharp({ create: { width: 1600, height: 1600, channels: 3, background: "#fff" } }).composite([{ input: img, gravity: "center" }]).jpeg({ quality: 88 }).toBuffer();
+}
+const art = (w: number, h: number, bed = 0) => sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="${w}" height="${h}" fill="#303236"/>
+  <rect y="${bed}" width="${w}" height="${h - bed}" fill="#d9c9a2"/><rect x="60" y="${60 + bed}" width="${w - 120}" height="${h - 120 - bed}" fill="#5d8fb0"/></svg>`)).png().toBuffer();
+
+test("older postcards: size from the shape and the listing's words", async () => {
+  const at = async (shape: number, text = "", bed = 0) => {
+    const h = Math.round(1600 / shape);
+    return measureOlder(await ebayCopy(await art(1600, h, bed), 1600, h), "Vintage Postcard", text);
+  };
+  const std = await at(1.57);
+  assert.ok(std.ok && std.basis === "standard" && Math.abs(std.widthIn - 5.5) < 0.06 && Math.abs(std.heightIn - 3.5) < 0.06);
+  const cont = await at(1.41);
+  assert.ok(cont.ok && cont.basis === "continental" && Math.abs(cont.widthIn - 5.83) < 0.1);
+  // The photo beats the word: a standard-shaped card called continental is standard.
+  const word = await at(1.57, "Type: Continental Postcard");
+  assert.ok(word.ok && word.basis === "standard");
+  const said = await at(1.476, "Dimensions: Approx. 6.2 x 4.2 inches");
+  assert.ok(said.ok && said.basis === "stated" && said.widthIn === 6.2 && said.heightIn === 4.2);
+  assert.equal((await at(1.57, "Vintage oversized postcard")).ok, false);
+  assert.equal((await at(1.57, "Souvenir folder, fold-out")).ok, false);
+  assert.equal((await at(1.57, "Dimensions: 9 x 4 inches")).ok, false);
+  assert.equal((await at(2.4)).ok, false);
+  assert.equal((await at(1.57, "", 20)).ok, false); // dark scanner bed along the top
+  assert.equal((await measureOlder(await flat(1600, 1600, "#777").png().toBuffer(), "Postcard", "")).ok, false);
+});
+
+test("older postcards: a whole scanner sheet is measured", async () => {
+  const r = await sheet({ w: 5.4, h: 3.45, x: 0.22, y: 0.2, tilt: 0.5, border: "#f3e6cd" });
+  const png = await sharp(r.data, { raw: { width: r.width, height: r.height, channels: r.channels as 3 } }).png().toBuffer();
+  const m = await measureOlder(await ebayCopy(png, 1600, 1067), "Vintage Postcard", "Continental size");
+  assert.ok(m.ok && m.basis === "scan", JSON.stringify(m));
+  assert.ok(m.ok && Math.abs(m.widthIn - 5.4) < 0.06 && Math.abs(m.heightIn - 3.45) < 0.06);
+});
+
+test("sizes are read out of listing text", () => {
+  assert.deepEqual(statedSizes("Dimensions: Approx. 4.1 x 5.9 inches"), [[5.9, 4.1]]);
+  assert.deepEqual(statedSizes('3 1/2 x 5 1/2"'), [[5.5, 3.5]]);
+  assert.deepEqual(statedSizes("10.5 x 14.8 cm").map((s) => s.map((v) => Math.round(v * 10) / 10)), [[5.8, 4.1]]);
+  assert.deepEqual(statedSizes("4x4 truck, Lot 3 x 5"), []);
+  assert.ok(sizeFromShape(1.57, "Size: standard (3.5 x 5.5 inches)").ok);
+});
+
+test("wording says when a size is standard, not measured", () => {
+  const say = (sizeFrom: string, s: [number, number] = [5.47, 3.52]) => sceneWording({ family: "easel", sizes: [s], pieces: 1, sizeFrom }).note;
+  assert.match(say("standard"), /at standard postcard size, about 5\.5 × 3\.5 in\. You get the card only/);
+  assert.match(say("standard", [3.5, 5.5]), /about 3\.5 × 5\.5 in/);
+  assert.match(say("continental", [5.8, 4.15]), /continental postcard size, about 5\.8 × 4\.1 in/);
+  assert.match(say("stated", [6.2, 4.2]), /size given in the listing \(6\.2 × 4\.2 in\)/);
+  assert.match(say("scan"), /at true size/);
 });

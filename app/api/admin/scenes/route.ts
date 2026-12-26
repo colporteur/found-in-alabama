@@ -1,6 +1,6 @@
 // POST /api/admin/scenes (admin session): the scene photo switches, hiding
 // one photo, and "Make some now".
-//   { settings: { show, make, off } } | { hide: draftId, hidden: bool } | { build: true }
+//   { settings: { show, make, off } } | { hide: draftId or eBay number, hidden: bool } | { build: true }
 import { NextRequest, NextResponse } from "next/server";
 import { sql } from "drizzle-orm";
 import { auth } from "@/auth";
@@ -27,6 +27,11 @@ export async function POST(req: NextRequest) {
   if (!(await scenesReady())) return fail("Run npm run db:migrate first (migration 0078).");
   if (typeof body.hide === "string" && /^[0-9a-f-]{36}$/i.test(body.hide)) {
     await db.execute(sql`UPDATE scene_photos SET hidden = ${body.hidden === true} WHERE draft_id = ${body.hide}::uuid`);
+    refreshItemPages();
+    return NextResponse.json({ ok: true });
+  }
+  if (typeof body.hide === "string" && /^\d{6,20}$/.test(body.hide)) {
+    await db.execute(sql`UPDATE scene_photos_older SET hidden = ${body.hidden === true} WHERE item_id = ${body.hide}`);
     refreshItemPages();
     return NextResponse.json({ ok: true });
   }

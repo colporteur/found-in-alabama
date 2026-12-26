@@ -2,6 +2,7 @@
 // problem (switched off, migration not run, no photo) is simply "no photo".
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
+import { OLDER } from "./choose";
 import { getSceneSettings } from "./settings";
 import { sceneWording, type SceneView } from "./wording";
 
@@ -20,6 +21,7 @@ export async function getSceneView(ebayItemId: string): Promise<SceneView | null
         AND (r.primary_ebay_item_id = ${ebayItemId} OR (r.primary_ebay_item_id IS NULL AND l.ai_meta->>'ebayItemId' = ${ebayItemId}))
       ORDER BY s.updated_at DESC LIMIT 1`)) as { rows?: Array<Record<string, unknown>> };
     const row = res.rows?.[0];
+    if (!row && !set.off.includes(OLDER.key)) return await olderView(ebayItemId, set.off);
     if (!row || set.off.includes(String(row.family))) return null;
     const p = { family: String(row.family), sizes: row.sizes as Array<[number, number]>, pieces: Number(row.pieces) };
     return { url: String(row.url), ...sceneWording(p) };
@@ -27,4 +29,14 @@ export async function getSceneView(ebayItemId: string): Promise<SceneView | null
     console.warn(`[scenes] no scene photo for ${ebayItemId}:`, err instanceof Error ? err.message : err);
     return null;
   }
+}
+
+/** An older postcard's photo, by its eBay number (migration 0079). */
+async function olderView(ebayItemId: string, off: string[]): Promise<SceneView | null> {
+  const res = (await db.execute(sql`
+    SELECT url, family, sizes, size_from FROM scene_photos_older
+    WHERE item_id = ${ebayItemId} AND status = 'ready' AND NOT hidden AND url IS NOT NULL`)) as { rows?: Array<Record<string, unknown>> };
+  const row = res.rows?.[0];
+  if (!row || off.includes(String(row.family))) return null;
+  return { url: String(row.url), ...sceneWording({ family: String(row.family), sizes: row.sizes as Array<[number, number]>, pieces: 1, sizeFrom: String(row.size_from) }) };
 }

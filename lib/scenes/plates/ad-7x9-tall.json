@@ -1,0 +1,58 @@
+{
+ "id": "ad-7x9-tall",
+ "origin": "rendered",
+ "image": "ad-7x9-tall.jpg",
+ "size": [
+  1596,
+  1800
+ ],
+ "family": "ad",
+ "shape": "tall",
+ "alt": "framed on a wall above a wooden shelf",
+ "plane": {
+  "inches": [
+   7,
+   9
+  ],
+  "corners": [
+   [
+    468.05,
+    276.27
+   ],
+   [
+    1122.15,
+    275.46
+   ],
+   [
+    1121.14,
+    1117.88
+   ],
+   [
+    469.08,
+    1115.77
+   ]
+  ]
+ },
+ "mount": {
+  "kind": "mat",
+  "overlap": 0.125,
+  "bevel": 0.06
+ },
+ "slots": [
+  {
+   "anchor": "center",
+   "at": [
+    3.5,
+    4.5
+   ],
+   "max": [
+    5,
+    7
+   ],
+   "opening": [
+    7,
+    9
+   ]
+  }
+ ]
+}

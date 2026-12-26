@@ -1,35 +1,35 @@
 {
- "id": "ad-medium-wide",
+ "id": "ad-5x16-wide",
  "origin": "rendered",
- "image": "ad-medium-wide.jpg",
+ "image": "ad-5x16-wide.jpg",
  "size": [
   1900,
-  1686
+  1368
  ],
  "family": "ad",
- "shape": "wide",
+ "shape": "long",
  "alt": "framed on a wall above a wooden shelf",
  "plane": {
   "inches": [
-   14,
-   11
+   16,
+   5
   ],
   "corners": [
    [
-    410.94,
-    253.58
+    365.79,
+    342.77
    ],
    [
-    1487.11,
-    251.7
+    1533.45,
+    342.48
    ],
    [
-    1485.05,
-    1099.88
+    1532.43,
+    709.07
    ],
    [
-    412.99,
-    1095.88
+    366.8,
+    706.46
    ]
   ]
  },
@@ -42,16 +42,16 @@
   {
    "anchor": "center",
    "at": [
-    7.0,
-    5.5
+    8.0,
+    2.5
    ],
    "max": [
-    12,
-    9
+    14,
+    3
    ],
    "opening": [
-    14,
-    11
+    16,
+    5
    ]
   }
  ]
