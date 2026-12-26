@@ -19,7 +19,7 @@ import { putObject, publicUrl, r2Config } from "@/lib/storage/r2";
 import { previewOf } from "@/lib/comms/ebay-core";
 import { recomputeCase } from "@/lib/comms/sync";
 import { replyLink } from "@/lib/comms/site-mail-core";
-import { BUY_ADDRESS, BUY_BRAND, MAX_PHOTOS, SHIP_SERVICES, alertMail, buyThreadKey, caseTitle, cleanBuySettings, confirmMail, isBuySite, replyProblem, shipEstimate, summaryText, type BuySettings, type BuyShipService, type BuySite, type BuySubmission, type ShipRates, type Handover, type PayPref } from "./core";
+import { BUY_ADDRESS, BUY_BRAND, MAX_PHOTOS, SHIP_SERVICES, alertMail, buyThreadKey, caseTitle, cleanBuySettings, confirmMail, isBuySite, isPossibleSpam, replyProblem, shipEstimate, summaryText, type BuySettings, type BuyShipService, type BuySite, type BuySubmission, type ShipRates, type Handover, type PayPref } from "./core";
 import { sendMail } from "./mail";
 import { getFiaShipSettings } from "@/lib/fia/settings";
 
@@ -33,6 +33,8 @@ const SETTINGS_KEY = "buying";
 /** Most submissions one address may start in an hour, and everyone together in a day. */
 const PER_IP_HOUR = 4;
 const ALL_PER_DAY = 60;
+/** Most "possible spam" ones kept in a day. Counted apart, so a flood of them can't close the form to people. */
+const SPAM_PER_DAY = 15;
 /** A started submission the browser never finished is finished for it after this long. */
 const STALE_MINUTES = 20;
 
@@ -91,9 +93,11 @@ export async function startOffer(s: BuySubmission, ip: string | null): Promise<S
   if (!(await buyingOpen(s.site))) return { ok: false, status: 409, error: "I'm not buying at the moment. Please check back soon." };
   const [count] = await rows(sql`
     SELECT count(*) FILTER (WHERE ip_hash = ${ip} AND created_at > now() - interval '1 hour')::int AS mine,
-           count(*) FILTER (WHERE created_at > now() - interval '1 day')::int AS everyone
+           count(*) FILTER (WHERE created_at > now() - interval '1 day' AND description NOT LIKE '%[Site note: possible spam.%')::int AS everyone,
+           count(*) FILTER (WHERE created_at > now() - interval '1 day' AND description LIKE '%[Site note: possible spam.%')::int AS spam
     FROM buy_offers`);
-  if ((ip && Number(count?.mine ?? 0) >= PER_IP_HOUR) || Number(count?.everyone ?? 0) >= ALL_PER_DAY) {
+  const full = isPossibleSpam(s) ? Number(count?.spam ?? 0) >= SPAM_PER_DAY : Number(count?.everyone ?? 0) >= ALL_PER_DAY;
+  if ((ip && Number(count?.mine ?? 0) >= PER_IP_HOUR) || full) {
     return { ok: false, status: 429, error: `The form has had a lot of submissions just now. Please try again in a little while, or email ${BUY_ADDRESS[s.site]}.` };
   }
   const [row] = await rows(sql`
@@ -230,7 +234,8 @@ export async function finishOffer(id: string): Promise<{ ok: true; caseId: strin
   if (admin && (await sendMail({ site: "fia", to: admin, from: process.env.AUTH_EMAIL_FROM, ...alert }))) {
     await db.execute(sql`UPDATE buy_offers SET alert_sent_at = now() WHERE id = ${id}::uuid`);
   }
-  if (await sendMail({ site: o.site, to: o.email, ...confirmMail(o, o.photos.length) })) {
+  // No automatic email for possible spam: the address may belong to someone who never wrote.
+  if (!isPossibleSpam(o) && (await sendMail({ site: o.site, to: o.email, ...confirmMail(o, o.photos.length) }))) {
     await db.execute(sql`UPDATE buy_offers SET confirm_sent_at = now() WHERE id = ${id}::uuid`);
   }
   return { ok: true, caseId };

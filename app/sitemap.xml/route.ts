@@ -50,6 +50,7 @@ export async function GET(req: NextRequest) {
     entries.push(urlTag(`${base}/states`, "daily", "0.9"));
     entries.push(urlTag(`${base}/types`, "daily", "0.9"));
     entries.push(urlTag(`${base}/shop/new-arrivals`, "hourly", "0.9"));
+    entries.push(urlTag(`${base}/we-buy`, "weekly", "0.5"));
     for (const p of ["about", "contact", "shipping", "returns", "privacy"]) {
       entries.push(urlTag(`${base}/${p}`, "monthly", "0.3"));
     }
