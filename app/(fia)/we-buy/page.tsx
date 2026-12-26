@@ -12,9 +12,9 @@ import LinevilleMap from "@/components/buying/LinevilleMap";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "We buy collections",
+  title: "Sell Alabama Collectibles & Estate Collections",
   description:
-    "Found in Alabama buys Alabama-related items, collectibles, books and more near Lineville, Alabama. Send photos and a description with the form.",
+    "Found in Alabama buys collections of Alabama memorabilia, collectibles, books, records and small antiques near Lineville, Alabama. Send photos by form or email.",
 };
 
 const categories = [
@@ -59,11 +59,24 @@ export default async function WeBuyPage() {
           <span className="marker-highlight">tucked in your attic.</span>
         </h1>
         <p className="text-lg text-brand-ink/80 max-w-prose leading-relaxed">
-          I buy Alabama-related things, collectibles, books and more:
-          collections, downsizes and what&apos;s left after an estate sale.
-          Send photos and a description with the form below and I&apos;ll
-          write back.
+          Found in Alabama buys collections of Alabama memorabilia,
+          collectibles, books, local cookbooks, vintage photos, records and
+          small antiques.{" "}
+          <strong className="font-semibold">Collections, not single items, please.</strong>{" "}
+          I&apos;m in Lineville, Alabama, and can drive up to an hour for
+          significant collections. Smaller collections can be shipped.
         </p>
+        {open && (
+          <p className="mt-4 text-lg text-brand-ink/80 max-w-prose leading-relaxed">
+            To sell, use the form below or email{" "}
+            <a href={`mailto:${BUY_ADDRESS.fia}`} className={link}>
+              {BUY_ADDRESS.fia}
+            </a>{" "}
+            with a few photos, your town and your asking price, if you have
+            one. I usually reply within two days with an offer, a question or
+            a polite pass. Looking is free, and there&apos;s no obligation.
+          </p>
+        )}
         {open ? (
           <div className="mt-8 flex flex-wrap gap-3">
             <a href="#sell" className="btn-primary">
@@ -92,7 +105,7 @@ export default async function WeBuyPage() {
             Things I buy:
           </h2>
           <p className="text-brand-ink/70 mb-8">
-            And more. If you&apos;re not sure, send it anyway.
+            And more. Not sure your collection fits? Send it anyway.
           </p>
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-x-6 gap-y-2">
             {categories.map((cat) => (
@@ -151,8 +164,9 @@ export default async function WeBuyPage() {
               <p className="font-marker text-3xl text-brand-yellow-dark mb-3">02</p>
               <h3 className="font-medium text-lg mb-2">I write back</h3>
               <p className="text-brand-ink/80 text-sm leading-relaxed">
-                With an offer, a question, or a polite pass. If we agree, we
-                set a time that works for both of us.
+                I usually reply within two days with an offer, a question, or
+                a polite pass. If we agree, we set a time that works for both
+                of us.
               </p>
             </div>
             <div>
@@ -186,7 +200,7 @@ export default async function WeBuyPage() {
             much more limited.
           </p>
           <p>
-            Farther away? Smaller things can be shipped. If I&apos;m covering
+            Farther away? Smaller collections can be shipped. If I&apos;m covering
             shipping I send a prepaid label, pay one third when tracking shows
             the package moving, and pay the rest once it arrives and I&apos;ve
             looked it over, within two business days of delivery.

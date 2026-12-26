@@ -29,6 +29,18 @@ export const PAY_PREFS = ["paypal", "venmo", "check"] as const;
 export type PayPref = (typeof PAY_PREFS)[number];
 export const PAY_LABEL: Record<PayPref, string> = { paypal: "PayPal", venmo: "Venmo", check: "Check" };
 
+/** The optional "How did you find us?" question. */
+export const FOUND_VIA = ["ai", "search", "marketplace", "package", "word", "other"] as const;
+export type FoundVia = (typeof FOUND_VIA)[number];
+export const FOUND_VIA_LABEL: Record<FoundVia, string> = {
+  ai: "An AI assistant (ChatGPT, Claude, Gemini or similar)",
+  search: "A web search",
+  marketplace: "eBay or another marketplace",
+  package: "A note in a package I bought",
+  word: "Someone told me",
+  other: "Somewhere else",
+};
+
 /** How the things would reach Todd (Found in Alabama form only). */
 export const HANDOVERS = ["pickup", "meet", "ship"] as const;
 export type Handover = (typeof HANDOVERS)[number];
@@ -174,7 +186,25 @@ export function cleanSubmission(raw: unknown): CleanResult {
   return { ok: true, value: { site, name, email, city, state, zip: zip || null, description, askingPrice, wantsOffer: !askingPrice || wantsOffer, shippingIncluded, estWeightLb, shipService, shipEstimate: null, handover, payPref } };
 }
 
-/** Bots fill hidden fields and submit at once; people do neither. */
+/**
+ * Notes the site adds under the seller's own words, kept in the description
+ * so they show everywhere it does (inbox, alert, connector) with no new column.
+ */
+const POSSIBLE_SPAM = "[Site note: possible spam. The hidden box was filled in, or the form was sent within seconds. An AI assistant filling in the form for a seller can look the same.]";
+export function withSiteNotes(description: string, notes: { foundVia?: unknown; suspicious?: boolean }): string {
+  const out = [description];
+  const via = String(notes.foundVia ?? "");
+  if ((FOUND_VIA as readonly string[]).includes(via)) out.push(`[Found us through: ${FOUND_VIA_LABEL[via as FoundVia]}]`);
+  if (notes.suspicious) out.push(POSSIBLE_SPAM);
+  return out.length > 1 ? `${out[0]}\n\n${out.slice(1).join("\n")}` : description;
+}
+export const isPossibleSpam = (s: { description: string }): boolean => s.description.endsWith(POSSIBLE_SPAM);
+
+/**
+ * Bots fill hidden fields and submit at once; people do neither. An AI
+ * assistant acting for a real seller might, so these are labelled and kept
+ * (see withSiteNotes), never thrown away.
+ */
 export function looksAutomated(raw: unknown): boolean {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   if (String(r.website ?? "").trim()) return true;
@@ -200,7 +230,7 @@ export function askingText(s: Pick<BuySubmission, "askingPrice" | "wantsOffer" |
 export function caseTitle(s: Pick<BuySubmission, "description" | "askingPrice" | "wantsOffer" | "shippingIncluded">): string {
   const first = s.description.split("\n")[0].replace(/\s+/g, " ").trim();
   const what = first.length > 70 ? `${first.slice(0, 67).trimEnd()}…` : first;
-  return `${s.askingPrice ? `$${s.askingPrice}` : "Offer wanted"} · ${what}`;
+  return `${isPossibleSpam(s) ? "Possible spam · " : ""}${s.askingPrice ? `$${s.askingPrice}` : "Offer wanted"} · ${what}`;
 }
 
 /** The first entry in the inbox thread: everything they sent, as plain text. */
@@ -247,7 +277,7 @@ export function confirmMail(s: BuySubmission, photoCount: number): Mail {
   const lines = [
     `Hi ${first},`,
     "",
-    `Thanks for sending this to ${brand}. I have your description${photoCount ? ` and ${photoCount} photo${photoCount === 1 ? "" : "s"}` : ""}, and I'll look it over and write back from this address.`,
+    `Thanks for sending this to ${brand}. I have your description${photoCount ? ` and ${photoCount} photo${photoCount === 1 ? "" : "s"}` : ""}, and I'll look it over and write back from this address, usually within two days.`,
     "",
     "A few things to know:",
     "- Please don't ship anything until we've agreed on a price.",

@@ -2,7 +2,7 @@
 // Every name, address and description below is made up.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { alertMail, askingText, caseTitle, cleanBuySettings, cleanSubmission, confirmMail, looksAutomated, parseMoney, replyProblem, shipEstimate, summaryText } from "./core";
+import { alertMail, askingText, caseTitle, cleanBuySettings, cleanSubmission, confirmMail, isPossibleSpam, looksAutomated, parseMoney, replyProblem, shipEstimate, summaryText, withSiteNotes } from "./core";
 import { tokenOk, uploadToken } from "./token";
 
 const tes = { site: "tes", name: "Pat Example", email: "Pat@Example.org", description: "About 400 postcards from my aunt's albums, mostly 1910s views.", askingPrice: "$1,250", owns: true, shippingIncluded: true, estWeightLb: "12", payPref: "check", zip: "36266" };
@@ -76,6 +76,22 @@ test("bots", () => {
   assert.equal(looksAutomated({ elapsedMs: 300 }), true);
   assert.equal(looksAutomated({ elapsedMs: 40000 }), false);
   assert.equal(looksAutomated({}), false);
+});
+
+test("site notes: how they found us, and possible spam is labelled, not lost", () => {
+  const r = cleanSubmission(tes);
+  assert.ok(r.ok);
+  if (!r.ok) return;
+  assert.equal(withSiteNotes("A box of cards", {}), "A box of cards");
+  assert.equal(withSiteNotes("A box of cards", { foundVia: "made up" }), "A box of cards");
+  const ai = { ...r.value, description: withSiteNotes(r.value.description, { foundVia: "ai" }) };
+  assert.match(summaryText(ai, 1), /Found us through: An AI assistant/);
+  assert.equal(isPossibleSpam(ai), false);
+  assert.match(caseTitle(ai), /^\$1250\.00 · About 400/);
+  const odd = { ...r.value, description: withSiteNotes(r.value.description, { foundVia: "ai", suspicious: true }) };
+  assert.equal(isPossibleSpam(odd), true);
+  assert.match(caseTitle(odd), /^Possible spam · \$1250\.00 · About 400/);
+  assert.match(alertMail(odd, [], "https://x.example").subject, /Possible spam/);
 });
 
 test("upload token", () => {

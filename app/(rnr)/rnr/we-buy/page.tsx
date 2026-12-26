@@ -40,7 +40,7 @@ const GOOD: string[] = [
 
 const STEPS: string[] = [
   "Send photos and a description.",
-  "I reply with an offer, a question, or a polite pass.",
+  "I usually reply within two days with an offer, a question, or a polite pass.",
   "If we agree and I'm covering shipping, I email you a prepaid label.",
   "I pay one third when tracking shows your package moving, and the rest once it arrives and I've looked it over. That's within two business days of delivery, often sooner.",
 ];
@@ -51,7 +51,22 @@ export default async function RnrWeBuyPage() {
     <RnrPolicyPage
       eyebrow="We buy"
       title="I buy record collections and church libraries"
-      intro="Collections, accumulations and clear-outs that are too much to sell one piece at a time. I pay wholesale prices, I answer every submission, and I make shipping simple."
+      intro={
+        <>
+          Collections, accumulations and clear-outs that are too much to sell one piece at a time.{" "}
+          <strong className="font-semibold">Collections, not single items, please.</strong> I pay wholesale prices, I
+          answer every submission, and I make shipping simple.
+          {open && (
+            <>
+              {" "}To sell, use the form below or email{" "}
+              <a href={`mailto:${BUY_ADDRESS.rnr}`} className={rnrLink}>
+                {BUY_ADDRESS.rnr}
+              </a>{" "}
+              with a few photos. I usually reply within two days.
+            </>
+          )}
+        </>
+      }
     >
       <RnrSection heading="What I'm looking for">
         <ul className="space-y-2">

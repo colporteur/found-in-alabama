@@ -14,9 +14,9 @@ import { SellForm } from "@/components/buying/SellForm";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "We buy collections",
+  title: "Sell Old Letters, Photos & Postcard Collections",
   description:
-    "The Ephemeral State buys collections of postcards, photographs, advertising and other old paper at wholesale prices. Send photos and a description with the form.",
+    "The Ephemeral State buys collections of old letters, photographs, postcards, advertising and other paper ephemera by mail from anywhere in the United States. Send photos by form or email.",
   alternates: { canonical: "/we-buy" },
 };
 
@@ -40,7 +40,7 @@ const GOOD: string[] = [
 
 const STEPS: string[] = [
   "Send photos and a description with the form below.",
-  "I reply with an offer, a question, or a polite pass.",
+  "I usually reply within two days with an offer, a question, or a polite pass.",
   "If we agree and I'm covering shipping, I email you a prepaid label.",
   "I pay one third when tracking shows your package moving, and the rest once it arrives and I've looked it over. That's within two business days of delivery, often sooner.",
 ];
@@ -63,10 +63,30 @@ export default async function TesWeBuyPage() {
 
       <div className="max-w-prose text-tes-ink/90 leading-relaxed text-lg">
         <p>
-          The Ephemeral State buys collections, accumulations and dealer
-          leftovers of vintage paper: the albums, shoeboxes and file drawers
-          that are too much to sell one piece at a time. I pay wholesale
-          prices, I answer every submission, and I make shipping simple.
+          The Ephemeral State buys old letters, photographs, postcards,
+          advertising, business and trade paper, and other vintage paper
+          ephemera.{" "}
+          <strong className="font-semibold">Collections, not single items, please.</strong>{" "}
+          I buy by mail from anywhere in the United States, and I&apos;m based
+          in Lineville, Alabama.
+        </p>
+        {open && (
+          <p className="mt-4">
+            To sell, use the form below or email{" "}
+            <a href={`mailto:${BUY_ADDRESS.tes}`} className={link}>
+              {BUY_ADDRESS.tes}
+            </a>{" "}
+            with a few photos, a rough count, your location and your asking
+            price, if you have one. I usually reply within two days with an
+            offer, a question or a polite pass. Looking is free, and
+            there&apos;s no obligation. It isn&apos;t an appraisal.
+          </p>
+        )}
+        <p className="mt-4">
+          Accumulations and dealer leftovers are welcome too: the albums,
+          shoeboxes and file drawers that are too much to sell one piece at a
+          time. I pay wholesale prices, I answer every submission, and I make
+          shipping simple.
         </p>
 
         {!open && (

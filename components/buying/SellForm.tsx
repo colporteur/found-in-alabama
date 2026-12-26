@@ -6,7 +6,7 @@
 // picture fits through Vercel's 4.5 MB request limit.
 
 import { useEffect, useRef, useState } from "react";
-import { HANDOVERS, HANDOVER_LABEL, MAX_DESCRIPTION, MAX_PHOTOS, MAX_PHOTO_BYTES, MEDIA_MAIL_RULES_URL, PAY_LABEL, PAY_PREFS, SHIP_SERVICES, SHIP_SERVICE_LABEL, shipEstimate, type BuyShipService, type BuySite, type ShipRates } from "@/lib/buying/core";
+import { FOUND_VIA, FOUND_VIA_LABEL, HANDOVERS, HANDOVER_LABEL, MAX_DESCRIPTION, MAX_PHOTOS, MAX_PHOTO_BYTES, MEDIA_MAIL_RULES_URL, PAY_LABEL, PAY_PREFS, SHIP_SERVICES, SHIP_SERVICE_LABEL, shipEstimate, type BuyShipService, type BuySite, type ShipRates } from "@/lib/buying/core";
 
 type Theme = { label: string; input: string; hint: string; button: string; box: string; error: string; link: string };
 const THEMES: Record<BuySite, Theme> = {
@@ -71,7 +71,7 @@ export function SellForm({ site, contactEmail, rates = null }: { site: BuySite; 
   const estimate = rates && weightOk ? shipEstimate(weight.trim(), service, rates) : null;
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<{ field: string | null; text: string } | null>(null);
-  const [sent, setSent] = useState<{ photos: number; missed: number } | null>(null);
+  const [sent, setSent] = useState<{ photos: number; missed: number; confirmed: boolean } | null>(null);
   const opened = useRef(Date.now());
   const fileInput = useRef<HTMLInputElement>(null);
   const doneRef = useRef<HTMLDivElement>(null);
@@ -125,13 +125,14 @@ export function SellForm({ site, contactEmail, rates = null }: { site: BuySite; 
       handover: val("handover"),
       payPref: val("payPref"),
       owns: f.get("owns") === "on",
+      foundVia: val("foundVia"),
       website: val("website"),
       elapsedMs: Date.now() - opened.current,
     };
     try {
       setBusy("Sending your details…");
       const res = await fetch("/api/buy", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(fields) });
-      const j = (await res.json().catch(() => ({}))) as { id?: string | null; token?: string | null; error?: string; field?: string };
+      const j = (await res.json().catch(() => ({}))) as { id?: string | null; token?: string | null; confirmed?: boolean; error?: string; field?: string };
       if (!res.ok) {
         setError({ field: j.field ?? null, text: j.error ?? "That didn't go through. Please try again." });
         return;
@@ -153,7 +154,7 @@ export function SellForm({ site, contactEmail, rates = null }: { site: BuySite; 
         await fetch("/api/buy/finish", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: j.id, token: j.token }) }).catch(() => null);
       }
       photos.forEach((p) => URL.revokeObjectURL(p.preview));
-      setSent({ photos: photos.length - missed, missed });
+      setSent({ photos: photos.length - missed, missed, confirmed: j.confirmed !== false });
     } catch {
       setError({ field: null, text: "There was a network problem and nothing was sent. Please try again." });
     } finally {
@@ -166,11 +167,11 @@ export function SellForm({ site, contactEmail, rates = null }: { site: BuySite; 
       <div ref={doneRef} className={t.box} role="status">
         <h3 className="text-xl font-semibold mb-2">Got it. Thank you.</h3>
         <p>
-          Your description{sent.photos > 0 ? ` and ${sent.photos} photo${sent.photos === 1 ? "" : "s"}` : ""} came through, and a confirmation is on its way to your email. I&apos;ll look it over and write back.
+          Your description{sent.photos > 0 ? ` and ${sent.photos} photo${sent.photos === 1 ? "" : "s"}` : ""} came through{sent.confirmed ? ", and a confirmation is on its way to your email" : ""}. I&apos;ll look it over and write back, usually within two days.
         </p>
         {sent.missed > 0 && (
           <p className="mt-2">
-            {sent.missed} photo{sent.missed === 1 ? "" : "s"} didn&apos;t upload. You can reply to the confirmation email and attach {sent.missed === 1 ? "it" : "them"}.
+            {sent.missed} photo{sent.missed === 1 ? "" : "s"} didn&apos;t upload. You can email {sent.missed === 1 ? "it" : "them"} to {contactEmail}.
           </p>
         )}
         <p className="mt-2">Please don&apos;t ship anything until we&apos;ve agreed on a price.</p>
@@ -320,7 +321,8 @@ export function SellForm({ site, contactEmail, rates = null }: { site: BuySite; 
         )}
       </div>
 
-      <div className="md:w-1/2">
+      <div className="grid gap-5 md:grid-cols-2">
+      <div>
         <label htmlFor="sell-pay" className={t.label}>How would you like to be paid?</label>
         <select id="sell-pay" name="payPref" defaultValue="" className={t.input}>
           <option value="">No preference</option>
@@ -329,10 +331,21 @@ export function SellForm({ site, contactEmail, rates = null }: { site: BuySite; 
           ))}
         </select>
       </div>
+      <div>
+        <label htmlFor="sell-found" className={t.label}>How did you find us? (optional)</label>
+        <select id="sell-found" name="foundVia" defaultValue="" className={t.input}>
+          <option value="">Choose one</option>
+          {FOUND_VIA.map((v) => (
+            <option key={v} value={v}>{FOUND_VIA_LABEL[v]}</option>
+          ))}
+        </select>
+      </div>
+      </div>
 
-      {/* Left empty by people; bots fill it in. */}
+      {/* Left empty by people; spam bots fill it in. The label tells AI
+          assistants, which can read hidden fields, to leave it alone. */}
       <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
-        <label htmlFor="sell-website">Website</label>
+        <label htmlFor="sell-website">Leave this blank</label>
         <input id="sell-website" name="website" type="text" tabIndex={-1} autoComplete="off" />
       </div>
 
