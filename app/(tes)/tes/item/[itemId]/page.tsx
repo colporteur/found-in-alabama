@@ -4,7 +4,6 @@
 // blurb from the schedule, add-to-cart, and Product JSON-LD for SEO.
 
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getTesItemDetail } from "@/lib/tes/item-detail";
 import { sanitizeListingHtml, plainTextFromHtml } from "@/lib/tes/sanitize";
@@ -12,6 +11,8 @@ import { SHIP_SCHEDULE } from "@/lib/tes/shipping";
 import { tesHome } from "@/lib/tes/host";
 import AddToCartButton from "@/components/tes/AddToCartButton";
 import ItemGallery from "@/components/tes/ItemGallery";
+import BackLinks from "@/components/shop/BackLinks";
+import { itemShelf } from "@/lib/shop/item-shelf";
 import { getSceneView } from "@/lib/scenes/view";
 import { largeEbayImage } from "@/lib/tes/images";
 import { itemCanonical } from "@/lib/rnr/canonical";
@@ -53,7 +54,10 @@ export default async function TesItemPage({
 }) {
   const item = await getTesItemDetail(params.itemId);
   if (!item) notFound();
-  const scene = await getSceneView(item.itemId); // null when switched off
+  const [scene, shelf] = await Promise.all([
+    getSceneView(item.itemId), // null when switched off
+    itemShelf(item.itemId, "tes"),
+  ]);
 
   const sched = SHIP_SCHEDULE[item.shipClass];
   const effective = item.salePrice ?? item.price;
@@ -83,12 +87,7 @@ export default async function TesItemPage({
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
-      <Link
-        href={tesHome()}
-        className="text-sm text-tes-ink/60 hover:text-tes-ink"
-      >
-        ← All categories
-      </Link>
+      <BackLinks itemId={item.itemId} shelf={shelf} allHref={tesHome()} allLabel="All categories" className="text-sm text-tes-ink/60 hover:text-tes-ink" />
 
       <div className="grid gap-8 lg:grid-cols-[1fr_380px] items-start mt-4">
         {/* Gallery */}

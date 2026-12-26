@@ -2530,3 +2530,23 @@ export const scenePhotosOlder = pgTable(
     statusIdx: index("scene_photos_older_status_idx").on(t.status, t.updatedAt),
   }),
 );
+
+/** Sold pieces for the category pages (migration 0080, lib/shop/sold.ts). */
+export const soldItems = pgTable(
+  "sold_items",
+  {
+    registryItemId: uuid("registry_item_id").primaryKey(),
+    title: text("title").notNull(),
+    category1Id: text("category_1_id").notNull(),
+    category2Id: text("category_2_id"),
+    /** The marketplace's photo, and our own copy once it is made. */
+    imageUrl: text("image_url").notNull(),
+    photoUrl: text("photo_url"),
+    photoTries: integer("photo_tries").default(0).notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (t) => ({
+    cat1Idx: index("sold_items_category_1_idx").on(t.category1Id),
+    cat2Idx: index("sold_items_category_2_idx").on(t.category2Id),
+  }),
+);

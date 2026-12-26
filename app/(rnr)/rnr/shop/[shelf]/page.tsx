@@ -5,6 +5,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import ShelfMemory from "@/components/shop/ShelfMemory";
+import SoldSection, { SoldJump } from "@/components/shop/SoldSection";
+import { getSoldItems } from "@/lib/shop/sold";
 import { getCategoryItems } from "@/lib/ebay/storefront";
 import { resolveRnrShelf } from "@/lib/rnr/storefront";
 import { rnrHome, rnrPrefix } from "@/lib/rnr/host";
@@ -32,18 +35,23 @@ export default async function RnrShelfPage({ params }: { params: { shelf: string
   const { shelf, child, category } = found;
   if (shelf.linkOnly) redirect(shelf.href ?? SITES[shelf.home].url);
 
-  const items = await getCategoryItems(category);
+  const [items, sold] = await Promise.all([
+    getCategoryItems(category),
+    getSoldItems(category.categoryIds ?? [category.categoryId]),
+  ]);
   const prefix = rnrPrefix();
 
   return (
     <section className="container-content py-10">
+      <ShelfMemory name={category.name} />
       <Link href={child ? `${prefix}/shop/${shelf.slug}` : rnrHome()} className="text-sm text-rnr-ink/60 hover:text-rnr-ink">
         ← {child ? shelf.name : "All shelves"}
       </Link>
       <h1 className="font-display uppercase text-3xl md:text-5xl leading-tight mt-3 mb-2">{category.name}</h1>
       <p className="text-rnr-ink/70 mb-6">
         {category.count.toLocaleString()} in stock
-        {items.length < category.count ? `, showing the newest ${items.length}` : ""}.
+        {items.length < category.count ? `, showing the newest ${items.length}` : ""}.{" "}
+        <SoldJump site="rnr" sold={sold} />
       </p>
 
       {!child && shelf.children.length > 0 && (
@@ -69,6 +77,8 @@ export default async function RnrShelfPage({ params }: { params: { shelf: string
           ))}
         </div>
       )}
+
+      <SoldSection site="rnr" sold={sold} />
     </section>
   );
 }

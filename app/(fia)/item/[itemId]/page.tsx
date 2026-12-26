@@ -12,6 +12,8 @@ import { largeEbayImage } from "@/lib/tes/images";
 import { serviceLabel } from "@/lib/fia/shipping";
 import { itemCanonical } from "@/lib/rnr/canonical";
 import ItemGallery from "@/components/tes/ItemGallery";
+import BackLinks from "@/components/shop/BackLinks";
+import { itemShelf } from "@/lib/shop/item-shelf";
 import { getSceneView } from "@/lib/scenes/view";
 import FiaAddToCartButton from "@/components/fia/FiaAddToCartButton";
 
@@ -51,7 +53,10 @@ export default async function FiaItemPage({
 }) {
   const item = await getFiaItemDetail(params.itemId);
   if (!item) notFound();
-  const scene = await getSceneView(item.itemId); // null when switched off
+  const [scene, shelf] = await Promise.all([
+    getSceneView(item.itemId), // null when switched off
+    itemShelf(item.itemId, "fia"),
+  ]);
 
   const est = item.shippingEstimate;
   const jsonLd = {
@@ -81,9 +86,7 @@ export default async function FiaItemPage({
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
-      <Link href="/shop" className="text-sm text-brand-ink/60 hover:text-brand-ink">
-        ← Shop all categories
-      </Link>
+      <BackLinks itemId={item.itemId} shelf={shelf} allHref="/shop" allLabel="Shop all categories" className="text-sm text-brand-ink/60 hover:text-brand-ink" />
 
       <div className="grid gap-8 lg:grid-cols-[1fr_380px] items-start mt-4">
         <ItemGallery images={item.images} title={item.title} theme="fia" scene={scene} />

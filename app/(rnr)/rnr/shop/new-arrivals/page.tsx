@@ -5,6 +5,7 @@
 
 import type { Metadata } from "next";
 import Link from "next/link";
+import ShelfMemory from "@/components/shop/ShelfMemory";
 import {
   getNewArrivals,
   NEW_ARRIVALS_LIMIT,
@@ -29,6 +30,7 @@ export default async function RnrNewArrivalsPage() {
 
   return (
     <section className="container-content py-10">
+      <ShelfMemory name="New Arrivals" />
       <Link href={rnrHome()} className="text-sm text-rnr-ink/60 hover:text-rnr-ink">
         ← All shelves
       </Link>

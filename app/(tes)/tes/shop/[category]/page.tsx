@@ -5,6 +5,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import ShelfMemory from "@/components/shop/ShelfMemory";
+import SoldSection, { SoldJump } from "@/components/shop/SoldSection";
+import { getSoldItems } from "@/lib/shop/sold";
 import {
   getCategoryItems,
   resolveCategorySlug,
@@ -44,9 +47,10 @@ export default async function TesCategoryPage({
   });
   if (!category) notFound();
 
-  const [items, flatPct] = await Promise.all([
+  const [items, flatPct, sold] = await Promise.all([
     getCategoryItems(category),
     getTesDiscountPercent(),
+    getSoldItems(category.categoryIds ?? [category.categoryId]),
   ]);
   const children = category.categoryIds
     ? (await getStorefrontCategories({ segment: "tes" })).filter((c) => category.categoryIds!.includes(c.categoryId))
@@ -54,6 +58,7 @@ export default async function TesCategoryPage({
 
   return (
     <section className="container-content py-12">
+      <ShelfMemory name={category.name} />
       <Link
         href={tesHome()}
         className="text-sm text-tes-ink/60 hover:text-tes-ink"
@@ -64,7 +69,8 @@ export default async function TesCategoryPage({
         {category.name}
       </h1>
       <p className="text-tes-ink/70 mb-8">
-        {category.count} {category.count === 1 ? "piece" : "pieces"}.
+        {category.count} {category.count === 1 ? "piece" : "pieces"}.{" "}
+        <SoldJump site="tes" sold={sold} />
       </p>
 
       {children.length > 0 && (
@@ -93,6 +99,8 @@ export default async function TesCategoryPage({
           ))}
         </div>
       )}
+
+      <SoldSection site="tes" sold={sold} />
     </section>
   );
 }

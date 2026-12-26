@@ -5,6 +5,7 @@
 
 import type { Metadata } from "next";
 import Link from "next/link";
+import ShelfMemory from "@/components/shop/ShelfMemory";
 import {
   getNewArrivals,
   NEW_ARRIVALS_LIMIT,
@@ -33,6 +34,7 @@ export default async function TesNewArrivalsPage() {
 
   return (
     <section className="container-content py-12">
+      <ShelfMemory name="New Arrivals" />
       <Link href={tesHome()} className="text-sm text-tes-ink/60 hover:text-tes-ink">
         ← All categories
       </Link>
