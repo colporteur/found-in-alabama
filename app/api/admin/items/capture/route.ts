@@ -40,6 +40,7 @@ import {
 import { syncRegistryFromCapture, type CapturedListing } from "@/lib/registry/sync";
 import { privateNotesToHaulSlug } from "@/lib/posts-slugs";
 import { buildSlug } from "@/lib/items/slug";
+import { recordSoldSync } from "@/lib/review/status";
 import { eq, sql } from "drizzle-orm";
 
 export const runtime = "nodejs";
@@ -207,6 +208,9 @@ export async function POST(req: NextRequest) {
   // Keep the item registry current. Never fails the capture: the hook
   // swallows its own errors (e.g. before the REG-1 migration has run).
   const registry = await syncRegistryFromCapture(registryListings);
+
+  // The Weekly Review shows when the Sold view was last read.
+  if (payload.filterMode === "sold") await recordSoldSync(upserted);
 
   return NextResponse.json({
     registry,
