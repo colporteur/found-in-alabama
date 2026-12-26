@@ -17,7 +17,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "We buy record collections and church libraries",
-  description: `${SITES.rnr.name} buys record collections and church libraries at wholesale prices: LPs, 45s and 78s, CDs, hymnals, Bibles, theology, church histories and church cookbooks.`,
+  description: `${SITES.rnr.name} buys record collections and church libraries in Alabama and Georgia at wholesale prices: LPs, 45s and 78s, CDs, hymnals, Bibles, theology, church histories and church cookbooks.`,
   alternates: { canonical: "/we-buy" },
 };
 
@@ -54,7 +54,7 @@ export default async function RnrWeBuyPage() {
       intro={
         <>
           Collections, accumulations and clear-outs that are too much to sell one piece at a time.{" "}
-          <strong className="font-semibold">Collections, not single items, please.</strong> I pay wholesale prices, I
+          <strong className="font-semibold">I buy in Alabama and Georgia. Collections, not single items, please.</strong> I pay wholesale prices, I
           answer every submission, and I make shipping simple.
           {open && (
             <>
@@ -62,7 +62,7 @@ export default async function RnrWeBuyPage() {
               <a href={`mailto:${BUY_ADDRESS.rnr}`} className={rnrLink}>
                 {BUY_ADDRESS.rnr}
               </a>{" "}
-              with a few photos. I usually reply within two days.
+              with a few photos and your town. I usually reply within two days.
             </>
           )}
         </>
@@ -76,6 +76,18 @@ export default async function RnrWeBuyPage() {
             </li>
           ))}
         </ul>
+      </RnrSection>
+
+      <RnrSection heading="Where I buy">
+        <p>
+          I&apos;m in Lineville, Alabama, and buy records and church libraries from sellers in Alabama and Georgia.
+          Somewhere else with old paper, such as postcards, photographs or letters? My paper shop buys collections by
+          mail from anywhere in the United States:{" "}
+          <a href={`${SITES.tes.url}/we-buy`} className={rnrLink}>
+            sell paper collections at The Ephemeral State
+          </a>
+          .
+        </p>
       </RnrSection>
 
       <RnrSection heading="What makes a good submission">
