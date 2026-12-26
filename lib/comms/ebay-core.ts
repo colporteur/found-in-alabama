@@ -79,10 +79,12 @@ export function nextState(o: {
 const NOTICE_ATTENTION =
   /return request|not received|not as described|\bcase\b|\bdispute\b|payment dispute|on hold|removed|violat|restrict|suspend|policy|below standard|action (?:is )?(?:needed|required)|respond by|cancel(?:lation)? request|feedback/i;
 const NOTICE_QUIET = /case (?:has been |was )?closed|return (?:is complete|approved)|refund issued/i;
+/** eBay's surveys and "rate your purchase" nudges, not feedback a buyer left. */
+const NOTICE_SURVEY = /\bshare feedback on your recent\b|\bwe'd love your feedback\b/i;
 
 export function noticeNeedsAttention(title: string | null | undefined): boolean {
-  const t = title ?? "";
-  return NOTICE_ATTENTION.test(t) && !NOTICE_QUIET.test(t);
+  const t = (title ?? "").replace(/\u2019/g, "'");
+  return NOTICE_ATTENTION.test(t) && !NOTICE_QUIET.test(t) && !NOTICE_SURVEY.test(t);
 }
 
 /** Collapse whitespace and trim a body for the list preview. */
