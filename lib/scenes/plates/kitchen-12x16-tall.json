@@ -1,0 +1,58 @@
+{
+ "id": "kitchen-12x16-tall",
+ "origin": "rendered",
+ "image": "kitchen-12x16-tall.jpg",
+ "size": [
+  1522,
+  1800
+ ],
+ "family": "kitchen",
+ "shape": "tall",
+ "alt": "framed on a kitchen wall above a counter",
+ "plane": {
+  "inches": [
+   12,
+   16
+  ],
+  "corners": [
+   [
+    357.64,
+    218.89
+   ],
+   [
+    1161.79,
+    216.48
+   ],
+   [
+    1159.56,
+    1290.53
+   ],
+   [
+    359.88,
+    1286.56
+   ]
+  ]
+ },
+ "mount": {
+  "kind": "mat",
+  "overlap": 0.125,
+  "bevel": 0.06
+ },
+ "slots": [
+  {
+   "anchor": "center",
+   "at": [
+    6.0,
+    8.0
+   ],
+   "max": [
+    10,
+    14
+   ],
+   "opening": [
+    12,
+    16
+   ]
+  }
+ ]
+}

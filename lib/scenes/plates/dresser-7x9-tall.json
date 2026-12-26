@@ -1,0 +1,58 @@
+{
+ "id": "dresser-7x9-tall",
+ "origin": "rendered",
+ "image": "dresser-7x9-tall.jpg",
+ "size": [
+  1790,
+  1500
+ ],
+ "family": "dresser",
+ "shape": "tall",
+ "alt": "in a small frame on a dresser",
+ "plane": {
+  "inches": [
+   7,
+   9
+  ],
+  "corners": [
+   [
+    567.75,
+    242.25
+   ],
+   [
+    1254.77,
+    246.53
+   ],
+   [
+    1241.74,
+    1137.4
+   ],
+   [
+    556.19,
+    1122.79
+   ]
+  ]
+ },
+ "mount": {
+  "kind": "mat",
+  "overlap": 0.125,
+  "bevel": 0.05
+ },
+ "slots": [
+  {
+   "anchor": "center",
+   "at": [
+    3.5,
+    4.5
+   ],
+   "max": [
+    5.9,
+    7.9
+   ],
+   "opening": [
+    7,
+    9
+   ]
+  }
+ ]
+}

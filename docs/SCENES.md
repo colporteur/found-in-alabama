@@ -23,6 +23,25 @@ To remove it completely: revert the PR, then `DROP TABLE scene_photos, scene_pho
 
 Scale from there is `scene pixels = inches × pixels per inch of the plane at that spot`. The scan's own resolution only affects sharpness.
 
+## More scenes (Dec 25, 2026)
+| Family | For | Pictures |
+|---|---|---|
+| `mantel` | Christmas cards and Christmas postcards | 1, to 7.2 × 7.4 in |
+| `card` | greeting cards | 1 ledge, to 7.2 × 7.6 in; bigger ones use `mag` |
+| `dresser` | single photos | openings 5 × 7, 7 × 9, 10 × 12, tall and wide; bigger ones use `ad` |
+| `photowall` | photo lots of 6+ whose photos kept their recorded size | the `wall6` pictures |
+| `mag` | magazines and newspapers | 1 large ledge, to 13.2 × 16.6 in |
+| `piano` | sheet music (not songbooks) | 1, to 11.6 × 14.6 in |
+| `bar`, `garage`, `kitchen` | ads, by words in the title | 11 × 14 (tall, wide), 12 × 16, 14 × 17; otherwise the plain `ad` frame |
+| `study` | maps and Alabama paper | as above |
+| `shadow` | wartime letters and covers | 9 × 12 wide, 11 × 14 tall |
+
+`chooseFamilies` lists the scenes that make sense, best first, and `pickFrom` takes the first with a picture that suits the size. A setting that would leave more than 2.4 in of mat gives way to the plain frame.
+
+**Real edges (`trim.ts`).** Scanroom crops keep a thin rim of scanner bed or backing. It is trimmed (never the piece itself) and the size corrected. A piece standing in the open is held if it isn't a clean rectangle: cut to shape, torn, or with a tab or tail past its edge. Sizes with a "+" and pieces as wide as the scanner are held, because the scan may not show the whole piece.
+
+**Versions.** `SCENES_VERSION` is for scans, `OLDER_VERSION` for older postcards, so adding scenes doesn't redo thousands of older cards.
+
 ## Older postcards (`older.ts`)
 Postcards listed before FIA kept the scans only have eBay's copy of the photo: the picture on a white 1600 px square. Their photos are kept in `scene_photos_older` by eBay number, and have their own switch. The white is trimmed, then:
 

@@ -1,0 +1,58 @@
+{
+ "id": "study-11x14-tall",
+ "origin": "rendered",
+ "image": "study-11x14-tall.jpg",
+ "size": [
+  1570,
+  1800
+ ],
+ "family": "study",
+ "shape": "tall",
+ "alt": "framed on a study wall above a desk",
+ "plane": {
+  "inches": [
+   11,
+   14
+  ],
+  "corners": [
+   [
+    386.0,
+    237.59
+   ],
+   [
+    1180.82,
+    235.6
+   ],
+   [
+    1178.89,
+    1249.05
+   ],
+   [
+    387.93,
+    1245.51
+   ]
+  ]
+ },
+ "mount": {
+  "kind": "mat",
+  "overlap": 0.125,
+  "bevel": 0.06
+ },
+ "slots": [
+  {
+   "anchor": "center",
+   "at": [
+    5.5,
+    7.0
+   ],
+   "max": [
+    9,
+    12
+   ],
+   "opening": [
+    11,
+    14
+   ]
+  }
+ ]
+}

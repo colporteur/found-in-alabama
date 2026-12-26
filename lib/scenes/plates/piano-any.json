@@ -1,0 +1,59 @@
+{
+ "id": "piano-any",
+ "origin": "rendered",
+ "image": "piano-any.jpg",
+ "front": "piano-any.front.png",
+ "size": [
+  1700,
+  1750
+ ],
+ "family": "piano",
+ "shape": "any",
+ "alt": "on the music stand of an upright piano",
+ "plane": {
+  "inches": [
+   14,
+   15
+  ],
+  "corners": [
+   [
+    390.12,
+    118.47
+   ],
+   [
+    1371.8,
+    124.34
+   ],
+   [
+    1352.9,
+    1188.56
+   ],
+   [
+    369.34,
+    1166.44
+   ]
+  ]
+ },
+ "mount": {
+  "kind": "stand"
+ },
+ "slots": [
+  {
+   "anchor": "bottom",
+   "at": [
+    7,
+    15
+   ],
+   "max": [
+    11.6,
+    14.6
+   ]
+  }
+ ],
+ "shadow": {
+  "dx": 0.12,
+  "dy": 0.06,
+  "blur": 0.16,
+  "opacity": 0.45
+ }
+}

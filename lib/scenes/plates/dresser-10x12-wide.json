@@ -1,0 +1,58 @@
+{
+ "id": "dresser-10x12-wide",
+ "origin": "rendered",
+ "image": "dresser-10x12-wide.jpg",
+ "size": [
+  2134,
+  1500
+ ],
+ "family": "dresser",
+ "shape": "wide",
+ "alt": "in a small frame on a dresser",
+ "plane": {
+  "inches": [
+   12,
+   10
+  ],
+  "corners": [
+   [
+    546.21,
+    236.84
+   ],
+   [
+    1627.66,
+    242.68
+   ],
+   [
+    1613.82,
+    1155.23
+   ],
+   [
+    534.93,
+    1131.37
+   ]
+  ]
+ },
+ "mount": {
+  "kind": "mat",
+  "overlap": 0.125,
+  "bevel": 0.05
+ },
+ "slots": [
+  {
+   "anchor": "center",
+   "at": [
+    6.0,
+    5.0
+   ],
+   "max": [
+    10.9,
+    8.9
+   ],
+   "opening": [
+    12,
+    10
+   ]
+  }
+ ]
+}

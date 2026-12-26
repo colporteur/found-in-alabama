@@ -1,0 +1,59 @@
+{
+ "id": "card-any",
+ "origin": "rendered",
+ "image": "card-any.jpg",
+ "front": "card-any.front.png",
+ "size": [
+  1700,
+  1430
+ ],
+ "family": "card",
+ "shape": "any",
+ "alt": "standing on a wooden picture ledge",
+ "plane": {
+  "inches": [
+   8,
+   8
+  ],
+  "corners": [
+   [
+    368.62,
+    246.82
+   ],
+   [
+    1322.94,
+    246.0
+   ],
+   [
+    1317.32,
+    1202.44
+   ],
+   [
+    343.65,
+    1195.06
+   ]
+  ]
+ },
+ "mount": {
+  "kind": "stand"
+ },
+ "slots": [
+  {
+   "anchor": "bottom",
+   "at": [
+    4,
+    8
+   ],
+   "max": [
+    7.2,
+    7.6
+   ]
+  }
+ ],
+ "shadow": {
+  "dx": 0.3,
+  "dy": 0.12,
+  "blur": 0.32,
+  "opacity": 0.42
+ }
+}

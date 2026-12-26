@@ -70,7 +70,7 @@ export default async function ScenesAdminPage({ searchParams }: { searchParams: 
         </nav>
       </SceneControls>
       <div className="text-sm text-brand-ink/70 max-w-prose space-y-1">
-        <p>{n("ready")} made, {n("held")} held because the size wasn&rsquo;t certain, {n("none")} with no scene that suits them{n("error") ? `, ${n("error")} that failed and will be tried again` : ""}.</p>
+        <p>{n("ready")} made, {n("held")} held because the size or edges weren&rsquo;t certain, {n("none")} with no scene that suits them{n("error") ? `, ${n("error")} that failed and will be tried again` : ""}.</p>
         {held.map((h) => <p key={String(h.why)} className="text-xs text-brand-ink/50">{String(h.n)} × {String(h.why)}</p>)}
       </div>
     </section>

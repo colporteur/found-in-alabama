@@ -15,12 +15,33 @@ export type Listing = {
   pieces: number;
 };
 
+/** Kinds of scene, each with its own switch at /admin/scenes. */
 export const FAMILIES = [
   { key: "easel", name: "Postcard on an easel" },
   { key: "wall6", name: "Wall of six (postcard lots)" },
+  { key: "mantel", name: "Holiday mantel (Christmas cards and postcards)" },
+  { key: "card", name: "Greeting card on a ledge" },
+  { key: "dresser", name: "Old photo in a dresser frame" },
+  { key: "photowall", name: "Family photo wall (lots of six or more photos)" },
+  { key: "mag", name: "Magazine or newspaper on a ledge" },
+  { key: "piano", name: "Sheet music on a piano" },
   { key: "ad", name: "Framed ad" },
+  { key: "bar", name: "Framed ad above a home bar (movies, drinks, tobacco)" },
+  { key: "garage", name: "Framed ad in a garage (cars, gas, tools)" },
+  { key: "kitchen", name: "Framed ad in a kitchen (food, soap, stoves)" },
+  { key: "study", name: "Framed on a study wall (maps, Alabama paper)" },
+  { key: "shadow", name: "Shadow box (wartime letters)" },
 ] as const;
 export type Family = (typeof FAMILIES)[number]["key"];
+
+/** Families that borrow another family's pictures. */
+const PLATES: Partial<Record<Family, string>> = { photowall: "wall6" };
+
+/** How a family shows a piece, which decides how clean its edges must be. */
+export const MATTED: Partial<Record<Family, "ad" | "photo">> = {
+  ad: "ad", bar: "ad", garage: "ad", kitchen: "ad", study: "ad", shadow: "photo", dresser: "photo", photowall: "photo",
+};
+export const SIX: ReadonlySet<string> = new Set(["wall6", "photowall"]);
 
 /** Not a scene: the switch for older postcards (older.ts), kept in the same "off" list. */
 export const OLDER = { key: "older", name: "Older postcards, at standard postcard size when the photo has no scale" } as const;
@@ -41,19 +62,48 @@ export function titlePieces(title: string): number {
   return /\b(lot|pair|post\s?cards|rppcs|photos|ads|cards)\b/i.test(title) ? 2 : 1;
 }
 
-const RULES: Array<{ family: Family; when: (l: Listing) => boolean }> = [
-  { family: "wall6", when: (l) => isPostcard(l) && l.pieces >= 6 },
-  { family: "easel", when: (l) => isPostcard(l) && l.pieces === 1 },
-  { family: "ad", when: (l) => l.pieces === 1 && l.storeCategories.some((c) => AD_SHELVES.test(c)) },
-];
+export const CHRISTMAS = /\b(christmas|xmas|x-mas|santa|noel|yule(tide)?|nativity)\b/i;
+/** Cards that aren't a flat rectangle, going by the title. */
+const SHAPED = /\b(die[\s-]?cut|pop[\s-]?up|fold(ing|[\s-]?out)|mechanical|3-?d|stand[\s-]?up|honeycomb|booklet|folder|box(ed)?|cross[\s-]?stitch|calendar)\b/i;
+const MOVIE_BAR = /\b(movie|film|cinema|theat(re|er)|herald|beer|ale|whisk(e)?y|bourbon|vodka|gin|rum|wines?|liquor|brew(ery|ing)|cocktails?|cigarettes?|cigars?|tobacco)\b/i;
+const GARAGE = /\b(gas(oline)?|motor\s?(oil|cycles?|s)?|texaco|exxon|esso|gulf|shell|sinclair|tires?|trucks?|van lines|cars?|autos?|automobiles?|ford|chevrolet|chevy|buick|dodge|pontiac|cadillac|oldsmobile|plymouth|chrysler|harley|tractors?|tools?|hardware|spark plugs?|batter(y|ies))\b/i;
+const KITCHEN = /\b(recipes?|hams?|raisins?|prunes?|coffee|tea|hamburgers?|foods?|soups?|bread|flour|milk|dairy|butter|cheese|cakes?|cereal|range|stoves?|refrigerators?|soaps?|laundry|detergent|kitchens?|coca[\s-]?cola|coke|pepsi|sodas?|colas?|candy|gum|kellogg'?s?|heinz|pillsbury)\b/i;
+const WAR_LETTER = (t: string) =>
+  /\b(letters?|covers?|telegrams?|v-?mail)\b/i.test(t) && /\b(ww\s?(i|ii|1|2)|world war|civil war|soldiers?|army|navy|marines?|a\.?p\.?o\.?|v-?mail|camp)\b/i.test(t) && !/\b(first day|fdc|stamps?|book|magazine|greeting|birthday|get well)\b/i.test(t);
 
-export function chooseFamily(l: Listing): { family: Family } | { family: null; reason: string } {
-  const no = (isPostcard(l) ? NOT_ONE_CARD : NOT_FLAT).exec(l.title);
-  if (no) return { family: null, reason: `"${no[0]}" in the title: not a flat piece to display` };
-  const rule = RULES.find((r) => r.when(l));
-  if (rule) return { family: rule.family };
-  if (isPostcard(l) && l.pieces > 1) return { family: null, reason: "a postcard lot needs six cards for the wall" };
-  return { family: null, reason: l.pieces > 1 ? "a lot" : "no scene for this kind of piece yet" };
+/** Reasonable scenes for a listing, best first. The builder takes the first
+ *  one with a picture that suits the piece's size. */
+export function chooseFamilies(l: Listing): { families: Family[] } | { families: []; reason: string } {
+  const none = (reason: string) => ({ families: [] as [], reason });
+  const t = l.title, one = l.pieces === 1, site = l.siteCategory;
+  if (isPostcard(l)) {
+    const no = NOT_ONE_CARD.exec(t);
+    if (no) return none(`"${no[0]}" in the title: not a flat piece to display`);
+    if (l.pieces >= 6) return { families: ["wall6"] };
+    if (one) return { families: CHRISTMAS.test(t) ? ["mantel", "easel"] : ["easel"] };
+    return none("a postcard lot needs six cards for the wall");
+  }
+  if (/greeting cards/i.test(site)) {
+    const no = SHAPED.exec(t);
+    if (no) return none(`"${no[0]}" in the title: not a flat card`);
+    return one ? { families: CHRISTMAS.test(t) ? ["mantel", "mag"] : ["card", "mag"] } : none("a lot");
+  }
+  if (/photographs$/i.test(site) && !/\b(negatives?|slides?|stereo\s?views?|tintypes?|albums?|buttons?|books?|yearbooks?)\b/i.test(t)) {
+    if (one) return { families: ["dresser", "ad"] };
+    return l.pieces >= 6 ? { families: ["photowall"] } : none("a photo lot needs six photos for the wall");
+  }
+  if (/sheet music/i.test(site) && !/\b(song\s?books?|books?|folios?|methods?|collections?|hymnals?|readers?|favorites|choral|hits)\b/i.test(t)) return one ? { families: ["piano", "mag"] } : none("a lot");
+  if (/magazines:magazines|publications:magazines|:newspapers/i.test(site) && !/\b(almanacs?|lot|bound|volumes?|clippings?)\b/i.test(t)) return one ? { families: ["mag"] } : none("a lot");
+  if (one && WAR_LETTER(t) && /paper|covers|postal history|militaria|correspondence/i.test(site)) return { families: ["shadow"] };
+
+  const no = NOT_FLAT.exec(t);
+  if (no) return none(`"${no[0]}" in the title: not a flat piece to display`);
+  if (one && l.storeCategories.some((c) => AD_SHELVES.test(c))) {
+    const setting: Family | null = GARAGE.test(t) || l.storeCategories.some((c) => /^automotive/i.test(c)) ? "garage" : MOVIE_BAR.test(t) ? "bar" : KITCHEN.test(t) ? "kitchen" : null;
+    return { families: setting ? [setting, "ad"] : ["ad"] };
+  }
+  if (one && (/maps & atlases|:maps\b/i.test(site) || (l.storeCategories.some((c) => /alabama/i.test(c)) && /paper:ephemera|historical memorabilia/i.test(site) && !/\b(receipts?|bills?|statements?|invoices?|orders?|tickets?|clippings?)\b/i.test(t)))) return { families: ["study", "ad"] };
+  return none(l.pieces > 1 ? "a lot" : "no scene for this kind of piece yet");
 }
 
 type Size = { widthIn: number; heightIn: number };
@@ -77,5 +127,24 @@ export function pickScene(scenes: Scene[], family: string, pieces: Size[]): Scen
     // Square ones take a mix.
     return (o && o[0] === o[1] ? 2 : 0) + ((s.shape === "tall") === tallCards ? 0 : 1);
   };
-  return scenes.filter((s) => s.family === family && fits(s)).sort((a, b) => score(a) - score(b))[0] ?? null;
+  const plates = PLATES[family as Family] ?? family;
+  return scenes.filter((s) => s.family === plates && fits(s)).sort((a, b) => score(a) - score(b))[0] ?? null;
+}
+
+/** Widest mat a setting may leave before the plain frame, with more sizes, is better. */
+const LOOSE_MAT = 2.4;
+
+/** The first family with a picture that suits, and that picture. */
+export function pickFrom(scenes: Scene[], families: Family[], pieces: Size[]): { family: Family; scene: Scene } | null {
+  let loose: { family: Family; scene: Scene } | null = null;
+  for (const family of families) {
+    const scene = pickScene(scenes, family, pieces);
+    if (!scene) continue;
+    const o = scene.slots.length === 1 ? scene.slots[0].opening : undefined;
+    if (!o || Math.max(o[0] - pieces[0].widthIn, o[1] - pieces[0].heightIn) / 2 <= LOOSE_MAT) return { family, scene };
+    loose = loose ?? { family, scene };
+  }
+  const last = families[families.length - 1];
+  const plain = loose && last !== loose.family ? pickScene(scenes, last, pieces) : null;
+  return plain ? { family: last, scene: plain } : loose;
 }
