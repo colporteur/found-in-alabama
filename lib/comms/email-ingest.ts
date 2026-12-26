@@ -4,13 +4,13 @@
 // looked at once: the ones that need Todd open or update a case, the rest
 // go to the Activity feed. Nothing is sent anywhere and no email is changed.
 
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { commsCases, commsEmailLog, commsMessages } from "@/db/schema";
 import { htmlToText } from "@/lib/sales/parse";
 import { classifyNotification } from "./classify";
 import { bodyFor, caseKindFor, dueAtFor, openUrlFrom, threadKey } from "./email-core";
-import { previewOf } from "./ebay-core";
+import { noticeNeedsAttention, previewOf } from "./ebay-core";
 import { recomputeCase } from "./sync";
 import { isReadVenue } from "./ext-core";
 
@@ -20,13 +20,13 @@ const SENDER_PATTERNS = ["%mercari.com", "%poshmark.com", "%depop.com", "%hippos
 /** Older than this when first seen → filed as Resolved. */
 const STALE_MS = 3 * 86400_000;
 
-export type EmailIngestResult = { scanned: number; cases: number; activity: number; skipped: number; expired: number; errors: string[] };
+export type EmailIngestResult = { scanned: number; cases: number; activity: number; skipped: number; expired: number; /** Open cases resolved because today's rules call them junk. */ junk: number; errors: string[] };
 
 type Row = { id: string; from_address: string | null; subject: string | null; text_body: string | null; html_body: string | null; at: Date | string | null };
 const asDate = (v: Date | string | null): Date => (v == null ? new Date() : v instanceof Date ? v : new Date(`${String(v).replace(" ", "T")}Z`));
 
 export async function ingestCommsEmails(limit = 150): Promise<EmailIngestResult> {
-  const out: EmailIngestResult = { scanned: 0, cases: 0, activity: 0, skipped: 0, expired: 0, errors: [] };
+  const out: EmailIngestResult = { scanned: 0, cases: 0, activity: 0, skipped: 0, expired: 0, junk: 0, errors: [] };
   const senders = sql.join(SENDER_PATTERNS.map((p) => sql`lower(m.from_address) LIKE ${p}`), sql` OR `);
   const res = (await db.execute(sql`
     SELECT m.id, m.from_address, m.subject, m.text_body, m.html_body, COALESCE(m.sent_at, m.received_at) AS at
@@ -127,14 +127,11 @@ export async function ingestCommsEmails(limit = 150): Promise<EmailIngestResult>
     }
   }
 
-  // Cases an earlier version of the rules opened for mail that is now known
-  // to be routine (e.g. Poshmark's "Thank you for shipping …").
-  const tidied = await db
-    .update(commsCases)
-    .set({ state: "resolved", resolvedAt: new Date(), updatedBy: "routine notice" })
-    .where(and(eq(commsCases.venue, "poshmark"), eq(commsCases.kind, "other"), eq(commsCases.state, "needs_reply"), sql`${commsCases.title} ~* '^Thank you for shipping '`))
-    .returning({ id: commsCases.id });
-  out.expired += tidied.length;
+  try {
+    out.junk = await resolveJunkCases();
+  } catch (err) {
+    out.errors.push(`junk: ${err instanceof Error ? err.message : String(err)}`);
+  }
 
   // An offer nobody answered in time is no longer waiting on Todd.
   const now = new Date();
@@ -145,6 +142,46 @@ export async function ingestCommsEmails(limit = 150): Promise<EmailIngestResult>
     .returning({ id: commsCases.id });
   out.expired += lapsed.length;
   return out;
+}
+
+/**
+ * Resolve cases that are open only because the rules didn't yet know their
+ * wording. Runs every sync, so a new rule also clears what is already in the
+ * queue. Reads the stored email (or eBay notice title) again with today's
+ * rules. Never touches a buyer's conversation or offer, nor a case someone
+ * has moved by hand (updated_by is set) — moving one back keeps it back.
+ */
+export async function resolveJunkCases(): Promise<number> {
+  const res = (await db.execute(sql`
+    SELECT c.id, c.kind, c.title, m.from_address, m.subject, m.text_body, m.html_body
+    FROM comms_cases c
+    LEFT JOIN comms_email_log l ON l.case_id = c.id
+    LEFT JOIN email_messages m ON m.id = l.message_id
+    WHERE c.state = 'needs_reply' AND c.updated_by IS NULL AND c.kind IN ('other', 'ebay_notice')
+    LIMIT 500
+  `)) as unknown as { rows?: { id: string; kind: string; title: string | null; from_address: string | null; subject: string | null; text_body: string | null; html_body: string | null }[] };
+  // Every email on a case has to be junk, not just one of them.
+  const junk = new Map<string, boolean>();
+  for (const r of res.rows ?? []) {
+    let isJunk: boolean;
+    if (r.kind === "ebay_notice") {
+      isJunk = !noticeNeedsAttention(r.title);
+    } else {
+      const text = r.text_body?.trim() ? r.text_body : r.html_body ? htmlToText(r.html_body) : "";
+      const c = classifyNotification({ from: r.from_address, subject: r.subject, text });
+      isJunk = !!c && !c.attention;
+    }
+    junk.set(r.id, (junk.get(r.id) ?? true) && isJunk);
+  }
+  const ids = [...junk].filter(([, j]) => j).map(([id]) => id);
+  if (!ids.length) return 0;
+  const now = new Date();
+  const done = await db
+    .update(commsCases)
+    .set({ state: "resolved", resolvedAt: now, updatedBy: "routine notice", updatedAt: now })
+    .where(and(inArray(commsCases.id, ids), eq(commsCases.state, "needs_reply"), isNull(commsCases.updatedBy)))
+    .returning({ id: commsCases.id });
+  return done.length;
 }
 
 export type ActivityRow = { id: string; venue: string; kind: string; username: string | null; title: string | null; amount: string | null; at: string | null };

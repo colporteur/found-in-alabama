@@ -93,3 +93,36 @@ test("hip, whatnot and strangers", () => {
   assert.equal(c({ from: "someone@example.com", subject: "hello" }), null);
   assert.equal(c({ from: "phish@ebay.com.example.net", subject: "x sent a message about y" }), null);
 });
+
+test("junk: mercari promotions stay out, anything that may matter stays in", () => {
+  const hello = "no-reply@hello.us.mercari.com";
+  for (const s of [
+    "You’ve got CREDITS*, why not spend them!", "Happy shopping! You’ve got $10 in credits*", "pat_example, your weekly shop stats are in 📊",
+    "It’s time to turn “just browsing” into “just sold” 💰", '34% price drop on "Some Lunch Box...". Now $26.53.', "Don’t miss out: Free shipping $50+* ends soon.",
+    "Give your listings a last-minute holiday refresh 🎄🎁🎅", "Meet Shipping Protection Plus+ †", "USPS Media Mail now goes up to 5 lb on eligible Mercari listings.", "📣 Final day of Green Friday 30% off† #Drops!",
+  ]) assert.deepEqual([k(hello, s).kind, k(hello, s).attention], ["promo", false], s);
+  // Wording not seen yet, from the same sender: keep it in front of Todd.
+  for (const s of ["You have a new message from a buyer", "A buyer asked a question", "Your buyer requested a return", "Your listing was removed", "Your order was canceled", "Action needed: confirm your details"])
+    assert.equal(k(hello, s).attention, true, s);
+  assert.equal(k("no-reply@alerts.us.mercari.com", "Your direct deposit is being processed!").kind, "payout");
+  // Security and unknown alerts are not promotions.
+  assert.equal(k("no-reply@alerts.us.mercari.com", "New sign-in to your account.").attention, true);
+  assert.equal(k("no-reply@alerts.us.mercari.com", "Something new").attention, true);
+});
+
+test("junk: poshmark five-star ratings and labels", () => {
+  const f = "orders@poshmark.com";
+  assert.deepEqual([k(f, "@pat_example gave you a 5-star rating").kind, k(f, "@pat_example gave you a 5-star rating").username], ["feedback", "pat_example"]);
+  assert.equal(k(f, "Shipping label for Poshmark sale Old Postcard").attention, false);
+  for (const s of ["@pat_example gave you a 2-star rating", "Order Canceled: Please do not ship Old Postcard", "Delivery Update: Old Postcard"]) assert.equal(k(f, s).attention, true, s);
+});
+
+test("junk: hip sales and account phishing, never a real buyer", () => {
+  const f = "admin@hippostcard.com";
+  assert.equal(k(f, "💰 New sale: order #900001").kind, "sale");
+  const phish = "New message from member_x Dear User, Your account has been temporarily suspended due to an update to our security policy. You need to update your information by following the link below (copy this form into your browser): example.invalid/1";
+  assert.deepEqual([k(f, "💬 New message: Important Message!", phish).kind, k(f, "💬 New message: Important Message!", phish).attention], ["spam", false]);
+  for (const text of ["I believe you have the wrong address. Please send to my new one and confirm.", "My account was locked yesterday, sorry for the late payment.", "Important! Please update your information on this listing, the date is wrong.", ""])
+    assert.equal(k(f, "💬 New message: Important Message!", text).attention, true, text);
+  assert.equal(k(f, "💬 New offer on Old Program...: $2.25").attention, true);
+});

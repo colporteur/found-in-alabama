@@ -18,7 +18,7 @@ const TAB_LABEL: Record<CaseTab, string> = { needs_reply: "Needs reply", waiting
 
 const SORT_LABEL: Record<CaseSort, string> = { waiting: "Longest waiting", newest: "Newest first", oldest: "Oldest first", buyer: "Buyer A–Z", item: "Item A–Z" };
 const KIND_LABEL: Record<CaseKindFilter, string> = { all: "Everything", buyers: "Buyer messages", offers: "Offers", ebay: "eBay notices", buying: "Selling to me" };
-const ACTIVITY_LABEL: Record<string, string> = { offer_reminder: "Offer reminder", offer_ended: "Offer ended", feedback: "Rated", ship_reminder: "Ship reminder", shipment_status: "Shipping update", payout: "Payout", digest: "Likes", case_update: "Case update" };
+const ACTIVITY_LABEL: Record<string, string> = { offer_reminder: "Offer reminder", offer_ended: "Offer ended", feedback: "Rated", ship_reminder: "Ship reminder", shipment_status: "Shipping update", payout: "Payout", digest: "Likes", promo: "Promotion", spam: "Spam", case_update: "Case update" };
 
 export default async function InboxPage({ searchParams }: { searchParams: { tab?: string; sort?: string; kind?: string; q?: string } }) {
   const ready = await commsReady();

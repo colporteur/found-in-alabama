@@ -75,3 +75,10 @@ test("notice links: returns and not-received requests by number", () => {
   assert.equal(noticeLink("Your buyer opened an item not received request: Request 5390000001")!.url, "https://www.ebay.com/ItemNotReceived/5390000001");
   assert.equal(noticeLink("Your funds are on hold due to a case"), null);
 });
+
+test("eBay surveys are junk; feedback, cases and hidden listings are not", () => {
+  for (const s of ["Todd, share feedback on your recent purchase ", "Todd, We'd love your feedback on your recent selling experience!", "Todd, We’d love your feedback on your recent selling experience!", "shop_name, take 3 minutes to share feedback on your recent eBay experience"])
+    assert.equal(noticeNeedsAttention(s), false, s);
+  for (const s of ["A buyer left you negative feedback", "We hid some of your listings: Jewelry policy", "Case #5390000001: Your case is on hold", "Your funds are on hold due to a case", "You've got a new return request 5330000001"])
+    assert.equal(noticeNeedsAttention(s), true, s);
+});

@@ -31,6 +31,8 @@ export type CommsKind =
   | "sale" // handled by lib/sales
   | "digest" // likes / closet summaries
   | "marketing"
+  | "promo" // unrecognized Mercari promotion — kept in Activity in case the guess is wrong
+  | "spam" // phishing sent through a marketplace's own messages
   | "unknown";
 
 export type Classified = {
@@ -106,7 +108,15 @@ function ebay(from: string, s: string): Partial_ {
   return { kind: "marketing" };
 }
 
-function mercari(s: string, text: string): Partial_ {
+/**
+ * Mercari sends chats, offers AND promotions from hello.us.mercari.com, and
+ * rewords the promotions weekly. Unrecognized mail from there is a promotion
+ * unless its subject hints at a person, an order or a problem.
+ */
+const MERCARI_MAY_MATTER =
+  /\b(?:chat\w*|messag\w*|offer\w*|repl(?:y|ies|ied)|respon\w*|question\w*|comment\w*|buyers?|orders?|returns?|refund\w*|cancel\w*|disputes?|claims?|cases?|issues?|problems?|account|sign-in|password|verif\w*|suspend\w*|restrict\w*|remov\w*|violat\w*|policy|prohibited|required|action needed|urgent)\b/i;
+
+function mercari(from: string, s: string, text: string): Partial_ {
   let m: RegExpMatchArray | null;
   if ((m = s.match(/^You've got a chat message for (.+?)\.?$/i))) return { kind: "message", title: m[1], username: text.match(/Profile image (\S+)/)?.[1] ?? null };
   if ((m = s.match(/^Please respond to your chat about (.+?)\.?$/i))) return { kind: "message", title: m[1] };
@@ -119,6 +129,8 @@ function mercari(s: string, text: string): Partial_ {
   if ((m = s.match(/^You've made a sale: (.+)$/i))) return { kind: "sale", title: m[1] };
   if (/cost adjustment/i.test(s)) return { kind: "warning" };
   if (/balance is calling/i.test(s)) return { kind: "marketing" };
+  if (/^Your direct deposit is being processed/i.test(s)) return { kind: "payout" };
+  if (/@hello\.us\.mercari\.com$/i.test(from) && !MERCARI_MAY_MATTER.test(s)) return { kind: "promo" };
   return { kind: "unknown" };
 }
 
@@ -137,6 +149,9 @@ function poshmark(from: string, s: string, text: string): Partial_ {
   if (/your closet has .*(likes|comments?)/i.test(s)) return { kind: "digest" };
   if (/just sold to @/i.test(s)) return { kind: "sale" };
   if (/direct deposit/i.test(s)) return { kind: "payout" };
+  // Five stars only: a lower rating is worth Todd's eye.
+  if ((m = s.match(/^@(\S+) gave you a 5-star rating$/i))) return { kind: "feedback", username: m[1] };
+  if (/^Shipping label for Poshmark sale /i.test(s)) return { kind: "sale" };
   if (/inactive listings/i.test(s)) return { kind: "marketing" };
   // support@ and orders@ are transactional; info@ is mostly promotions.
   return { kind: /^info@/i.test(from) ? "marketing" : "unknown" };
@@ -153,12 +168,25 @@ function depop(from: string, s: string, text: string): Partial_ {
   return { kind: "unknown" };
 }
 
-function hip(from: string, s: string): Partial_ {
+/**
+ * A member posing as the marketplace: "your account has been suspended,
+ * follow this link". Needs both the claim and the push to act on it, so a
+ * buyer's ordinary message is never caught.
+ */
+function isAccountPhish(text: string): boolean {
+  return (
+    /\byour account (?:has been|is|was|will be) (?:temporarily |permanently )?(?:suspended|locked|restricted|limited|blocked|disabled|deactivated)\b/i.test(text) &&
+    /\b(?:(?:follow|click|open|use) (?:on )?(?:the|this) (?:link|form)|copy this \w+ into your browser|(?:update|verify|confirm) your (?:information|account|identity|details))\b/i.test(text)
+  );
+}
+
+function hip(from: string, s: string, text: string): Partial_ {
   if (/^newsletter@/i.test(from)) return { kind: "marketing" };
   let m: RegExpMatchArray | null;
   if ((m = s.match(/^New Offer on (.+)$/i))) return { kind: "offer", title: m[1].replace(/\.\.\.$/, "") };
   if (/^You Accepted an Offer/i.test(s)) return { kind: "offer_ended" };
-  if (/^Sale Notification/i.test(s)) return { kind: "sale" };
+  if (/^Sale Notification/i.test(s) || /^(?:\S+ )?New sale: order #\d+/i.test(s)) return { kind: "sale" };
+  if (/^(?:\S+ )?New message: /i.test(s) && isAccountPhish(text)) return { kind: "spam" };
   if (/for you to browse|sale events/i.test(s)) return { kind: "marketing" };
   return { kind: "unknown" };
 }
@@ -172,10 +200,10 @@ export function classifyNotification(e: ClassifyInput): Classified | null {
   const text = tidy(e.text);
   let p: Partial_;
   if (venue === "ebay") p = ebay(from, s);
-  else if (venue === "mercari") p = mercari(s, text);
+  else if (venue === "mercari") p = mercari(from, s, text);
   else if (venue === "poshmark") p = poshmark(from, s, text);
   else if (venue === "depop") p = depop(from, s, text);
-  else if (venue === "hip") p = hip(from, s);
+  else if (venue === "hip") p = hip(from, s, text);
   else p = { kind: /^orders@/i.test(from) ? "sale" : "marketing" }; // whatnot
   return {
     venue,
