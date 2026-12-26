@@ -239,6 +239,22 @@ export function staggerFor(channel: ChannelKey): number {
 }
 
 /**
+ * The automatic side of the social tools: writing posts, scheduling them,
+ * publishing them, and queueing eBay sale announcements. Turned off Dec 26,
+ * 2026 at Todd's request; "Generate" and "Post now" in the admin still work.
+ *
+ * To turn it back on:
+ *   1. Clear old "scheduled" posts at /admin/social/queue first. Anything
+ *      past its time is published at the first run.
+ *   2. Set this to true.
+ *   3. Put { "path": "/api/cron/publish", "schedule": "*\/15 * * * *" } back
+ *      in vercel.json (without the backslash).
+ *   4. Make auto-generate.ts give up on an item after a few failures: it
+ *      retried one unreadable answer every 15 minutes and used up credits.
+ */
+export const SOCIAL_AUTOMATION_ON: boolean = false;
+
+/**
  * Channels paused via env (comma-separated SOCIAL_DISABLED_CHANNELS,
  * e.g. "pinterest" while its API approval is pending). Auto-generation
  * skips them and the scheduler leaves their existing drafts untouched —

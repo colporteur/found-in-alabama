@@ -22,6 +22,7 @@ import { db, socialDrafts } from "@/db";
 import { and, asc, eq, gt, inArray, lte, notInArray } from "drizzle-orm";
 import { postDraft } from "@/lib/posting";
 import {
+  SOCIAL_AUTOMATION_ON,
   disabledChannels,
   nextSlotFor,
   staggerFor,
@@ -64,6 +65,11 @@ async function authorized(req: NextRequest): Promise<boolean> {
 export async function GET(req: NextRequest) {
   if (!(await authorized(req))) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  // Off since Dec 26, 2026. See SOCIAL_AUTOMATION_ON for how to resume.
+  if (!SOCIAL_AUTOMATION_ON) {
+    return NextResponse.json({ ok: true, off: true });
   }
 
   const tickStart = Date.now();

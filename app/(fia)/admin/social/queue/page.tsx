@@ -7,6 +7,7 @@ import { auth } from "@/auth";
 import { redirect } from "next/navigation";
 import { db, socialDrafts } from "@/db";
 import { desc } from "drizzle-orm";
+import { SOCIAL_AUTOMATION_ON } from "@/lib/social/schedule";
 import QueueClient, { type DraftRow } from "./QueueClient";
 
 export const dynamic = "force-dynamic";
@@ -83,6 +84,13 @@ export default async function SocialQueuePage() {
         delete. Posts in the &ldquo;Due today&rdquo; section are what you should
         publish next.
       </p>
+
+      {!SOCIAL_AUTOMATION_ON && (
+        <p className="mb-8 max-w-prose border-l-4 border-brand-yellow pl-4 font-medium">
+          Automatic posting is off. Scheduled posts will not go out on their
+          own; &ldquo;Post now&rdquo; still works.
+        </p>
+      )}
 
       <QueueClient initialDrafts={serialized} />
     </section>
