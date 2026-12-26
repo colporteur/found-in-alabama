@@ -1,0 +1,58 @@
+{
+ "id": "dresser-10x12-tall",
+ "origin": "rendered",
+ "image": "dresser-10x12-tall.jpg",
+ "size": [
+  1738,
+  1500
+ ],
+ "family": "dresser",
+ "shape": "tall",
+ "alt": "in a small frame on a dresser",
+ "plane": {
+  "inches": [
+   10,
+   12
+  ],
+  "corners": [
+   [
+    486.96,
+    213.49
+   ],
+   [
+    1287.98,
+    216.48
+   ],
+   [
+    1273.46,
+    1187.93
+   ],
+   [
+    474.7,
+    1168.97
+   ]
+  ]
+ },
+ "mount": {
+  "kind": "mat",
+  "overlap": 0.125,
+  "bevel": 0.05
+ },
+ "slots": [
+  {
+   "anchor": "center",
+   "at": [
+    5.0,
+    6.0
+   ],
+   "max": [
+    8.9,
+    10.9
+   ],
+   "opening": [
+    10,
+    12
+   ]
+  }
+ ]
+}

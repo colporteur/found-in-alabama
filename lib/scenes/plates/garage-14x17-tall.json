@@ -1,0 +1,58 @@
+{
+ "id": "garage-14x17-tall",
+ "origin": "rendered",
+ "image": "garage-14x17-tall.jpg",
+ "size": [
+  1596,
+  1800
+ ],
+ "family": "garage",
+ "shape": "tall",
+ "alt": "framed on a garage wall above a workbench",
+ "plane": {
+  "inches": [
+   14,
+   17
+  ],
+  "corners": [
+   [
+    344.72,
+    210.99
+   ],
+   [
+    1249.65,
+    208.05
+   ],
+   [
+    1246.97,
+    1309.14
+   ],
+   [
+    347.38,
+    1304.45
+   ]
+  ]
+ },
+ "mount": {
+  "kind": "mat",
+  "overlap": 0.125,
+  "bevel": 0.06
+ },
+ "slots": [
+  {
+   "anchor": "center",
+   "at": [
+    7.0,
+    8.5
+   ],
+   "max": [
+    12,
+    15
+   ],
+   "opening": [
+    14,
+    17
+   ]
+  }
+ ]
+}

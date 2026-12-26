@@ -162,7 +162,7 @@ def frame(cx, cz, ow, oh, rail, depth, wood_h, wood_v, board, wall_y=0):
         import bmesh
         bm = bmesh.new(); bm.from_mesh(me); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.to_mesh(me); bm.free()
         finish(o, m, .035)
-    y = front + .32
+    y = wall_y - .3 if depth > 1.5 else front + .32  # a shadow box keeps its piece deep
     box((cx, y + .05, cz), (ow + .1, .1, oh + .1), board, 0)
     return y
 
@@ -317,33 +317,257 @@ ADS = {"5x7": (5, 7), "7x9": (7, 9), "8x10": (8, 10), "9x12": (9, 12), "11x14": 
        "5x12": (5, 12), "5x16": (5, 16), "9x16": (9, 16)}
 
 
-def ad(size, shape):
-    id = f"ad-{size}-{shape}"
+# Settings for the framed pieces. Each has its own wall, shelf and props.
+THEMES = {
+    "ad": ("#51676b", "framed on a wall above a wooden shelf"),
+    "garage": ("#8b8f8a", "framed on a garage wall above a workbench"),
+    "bar": ("#3a2a24", "framed on a wall above a home bar"),
+    "kitchen": ("#a9c5b4", "framed on a kitchen wall above a counter"),
+    "study": ("#36483f", "framed on a study wall above a desk"),
+    "shadow": ("#b9b2a2", "in a shadow box on a wall above a wooden shelf"),
+}
+
+
+def props(theme, bw, table):
+    """Things to the left and right of the frame, on the shelf below it."""
+    L, R = -bw / 2 - .8, bw / 2 + .2
+    if theme in ("ad", "shadow"):
+        amber = mat("amber", "#6b3413", .12, coat=.8); cap = mat("cap", "#d8cfbd", .5)
+        # A 9 1/4 inch bottle would hide the frame; a squat jar does not.
+        lathe([(0, .02), (1.35, 0), (1.5, .15), (1.52, 2.6), (1.4, 3.1), (1.05, 3.35), (1.05, 3.6), (0, 3.62)], (L, -4.6, table), amber)
+        lathe([(0, 3.6), (1.15, 3.6), (1.17, 3.68), (1.17, 4.2), (1.1, 4.28), (0, 4.28)], (L, -4.6, table), cap)
+        mug((R, -5, table), mat("clay", "#ece5d6", .3, coat=.35, speckle="#8d7a63"), .05)
+    elif theme == "garage":
+        red = mat("red", "#a3271d", .35, coat=.3); steel = mat("steel", "#b9bcbd", .28, metal=1); dark = mat("rub", "#26282a", .6)
+        # Pump oiler with a long spout.
+        lathe([(0, .02), (1.5, 0), (1.55, .1), (1.5, 1.5), (1.1, 2.3), (.45, 2.75), (.4, 3.1), (0, 3.12)], (L, -4.8, table), red)
+        tube([(L, -4.8, table + 3.0), (L - .3, -4.8, table + 3.7), (L - 2.4, -5.0, table + 4.6)], .11, steel)
+        # A coffee can of brushes stands in for a parts can; a wrench lies in front.
+        lathe([(0, .02), (1.9, 0), (1.95, .08), (1.9, .2), (1.9, 3.9), (1.97, 4.0), (1.9, 4.05), (1.8, 4.0), (1.8, .4), (0, .35)], (R, -4.4, table), steel)
+        tube([(R + .3, -4.4, table + .6), (R + 1.0, -4.0, table + 5.0)], .2, mat("h1", "#b88642", .5)); tube([(R - .4, -4.6, table + .6), (R - .9, -4.6, table + 4.7)], .17, red)
+        box((0, -7.6, table + .14), (6.0, .55, .24), steel, .1, (0, 0, .12))
+        for x in (-3.0, 3.0):
+            bpy.ops.mesh.primitive_torus_add(major_radius=.55, minor_radius=.2, location=(x * math.cos(.12), -7.6 + x * math.sin(.12), table + .17))
+            o = bpy.context.object; finish(o, steel, smooth=True)
+    elif theme == "bar":
+        green = mat("green", "#1f3a24", .08, coat=1); amber = mat("amber", "#7a3f12", .08, coat=1); cork = mat("cork", "#b08a5c", .8); brass = mat("brass", "#b98d3e", .25, metal=1)
+        def bottle(x, y, m, k):
+            lathe([(0, .02), (1.35 * k, 0), (1.42 * k, .15), (1.42 * k, 3.0 * k), (1.1 * k, 3.6 * k), (.48 * k, 4.1 * k), (.42 * k, 4.9 * k), (.5 * k, 5.0 * k), (.5 * k, 5.15 * k), (0, 5.16 * k)], (x, y, table), m)
+            lathe([(0, 5.1 * k), (.36 * k, 5.1 * k), (.36 * k, 5.45 * k), (0, 5.46 * k)], (x, y, table), cork)
+        bottle(L - .6, -4.0, amber, .95); bottle(L + 1.9, -5.4, green, .78)
+        ice = mat("glass", "#d9c39a", .05, coat=1)
+        lathe([(0, .02), (1.3, 0), (1.4, .1), (1.55, 3.3), (1.45, 3.3), (1.32, .5), (0, .45)], (R, -5.2, table), ice)
+        lathe([(0, .02), (1.0, 0), (.4, .4), (.9, 1.9), (.95, 2.0), (.8, 1.9), (.3, .5), (0, .45)], (R + 2.8, -4.4, table), brass)
+    elif theme == "kitchen":
+        cream = mat("enamel", "#f0ead9", .22, coat=.7); red = mat("red", "#b03a2c", .25, coat=.6); steel = mat("steel", "#c9ccce", .2, metal=1)
+        lathe([(0, .02), (1.9, 0), (2.0, .12), (2.0, 3.6), (1.95, 3.7), (0, 3.72)], (L - .4, -4.2, table), cream)
+        lathe([(0, 3.7), (2.05, 3.7), (2.05, 4.1), (1.8, 4.25), (.35, 4.3), (.35, 4.6), (.45, 4.8), (0, 4.95)], (L - .4, -4.2, table), red)
+        for x in (R - .9, R + .9):
+            lathe([(0, .02), (.75, 0), (.8, .1), (.62, 2.0), (.62, 2.1), (0, 2.12)], (x, -5.4, table), cream if x < R else red)
+            lathe([(0, 2.1), (.66, 2.1), (.66, 2.4), (.4, 2.75), (0, 2.8)], (x, -5.4, table), steel)
+    else:  # study
+        pages = mat("pages", "#e6dcc3", .9); brass = mat("brass", "#b98d3e", .28, metal=1)
+        a, b, c = (mat("c%d" % i, h, .7, bump=(30, .1)) for i, h in enumerate(("#5a2a22", "#2c3a4d", "#6b5a33")))
+        book((L + .4, -5, table + .55), (7.2, 5, 1.1), a, pages, .06); book((L + .2, -5, table + 1.55), (6.6, 4.6, .9), b, pages, -.05); book((L + .5, -5, table + 2.4), (6.0, 4.2, .8), c, pages, .1)
+        sea = mat("sea", "#7f9a93", .4, coat=.4, speckle="#c5ad79"); gz = table + 2.75  # a small desk globe
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=64, ring_count=32, radius=1.75, location=(R + .6, -4.6, gz)); finish(bpy.context.object, sea, smooth=True)
+        tube([(R + .6 + 2.0 * math.sin(t), -4.6, gz + 2.0 * math.cos(t)) for t in [i * math.pi / 8 + .3 for i in range(9)]], .09, brass)
+        lathe([(0, .02), (1.2, 0), (1.25, .12), (.5, .3), (.2, .5), (.2, .85), (0, .86)], (R + .6, -4.6, table), brass)
+
+
+def ad(size, shape, theme="ad"):
+    id = f"{theme}-{size}-{shape}"
     if ONLY and id not in ONLY: return
     a, b = ADS[size]; ow, oh = (a, b) if shape == "tall" else (b, a)
     rail = .6 if a <= 7 else .75 if a <= 9 else .95; bw, bh = ow + 2 * rail, oh + 2 * rail
     below, above = 5.6, 2.4; seen_h = bh + below + above + 1.2; seen_w = max(bw + 9, seen_h * .8)
     if shape == "wide": seen_h = max(seen_h, seen_w * .72)
     ar = seen_w / seen_h; px = (round(1800 * ar / 2) * 2, 1800) if ar < 1 else (1900, round(1900 / ar / 2) * 2)
-    start(px, "#51676b", 1.1)
-    walnut_x = mat("wx", "#8a5a36", .4, wood=("#5a351f", "x")); walnut_z = mat("wz", "#8a5a36", .4, wood=("#5a351f", "z"))
+    start(px, THEMES[theme][0], 1.1)
+    if theme in ("garage", "kitchen"):  # painted black / white frames
+        walnut_x = walnut_z = mat("paint", "#26241f" if theme == "garage" else "#f2efe6", .4, coat=.2)
+    else:
+        tone = ("#a5773f", "#6d4a22") if theme in ("bar", "study") else ("#8a5a36", "#5a351f")
+        walnut_x = mat("wx", tone[0], .4, wood=(tone[1], "x")); walnut_z = mat("wz", tone[0], .4, wood=(tone[1], "z"))
+    if theme == "bar":  # tongue-and-groove paneling
+        panel = mat("panel", "#4a2f20", .5, wood=("#2b1a12", "z"))
+        for i in range(-9, 10): box((i * 5.0, -.12, 45), (4.86, .24, 110), panel, .06)
+    if theme == "kitchen":  # tile up to the shelf
+        tile = mat("tile", "#eef0ea", .15, coat=.8)
+        for i in range(-12, 13):
+            for j in range(3): box((i * 4.1 + (j % 2) * 2.05, -.1, 50 - oh / 2 - rail - 3.6 - 2.05 * j), (4.0, .2, 1.95), tile, .05)
     board = mat("board", "#f7f4ec", .95, bump=(40, .03)); oak = mat("oak", "#c09468", .5, wood=("#94683f", "x"))
-    cz = 50; y = frame(0, cz, ow, oh, rail, 1.0, walnut_x, walnut_z, board)
+    cz = 50; wy = -.24 if theme == "bar" else 0; y = frame(0, cz, ow, oh, rail, 1.9 if theme == "shadow" else 1.0, walnut_x, walnut_z, board, wy)
     table = cz - bh / 2 - below
-    box((0, -5, table - .6), (90, 10, 1.2), oak, .08)
-    cream = mat("clay", "#ece5d6", .3, coat=.35, speckle="#8d7a63"); mug((bw / 2 + .2, -5, table), cream, .05)
-    amber = mat("amber", "#6b3413", .12, coat=.8); cap = mat("cap", "#d8cfbd", .5)
-    bx = -bw / 2 - .8  # a 9 1/4 inch stoneware bottle would hide the frame; a squat jar does not
-    lathe([(0, .02), (1.35, 0), (1.5, .15), (1.52, 2.6), (1.4, 3.1), (1.05, 3.35), (1.05, 3.6), (0, 3.62)], (bx, -4.6, table), amber)
-    lathe([(0, 3.6), (1.15, 3.6), (1.17, 3.68), (1.17, 4.2), (1.1, 4.28), (0, 4.28)], (bx, -4.6, table), cap)
+    box((0, -5, table - .6), (90, 10, 1.2), mat("bench", "#8f7a5c", .7, wood=("#6b5940", "x")) if theme == "garage" else mat("top", "#5b3a26", .25, coat=.6, wood=("#38221a", "x")) if theme in ("bar", "study") else oak, .08)
+    props(theme, bw, table)
     window((-60, -75, cz + 42), (0, 0, cz), (46, 56), 112000)
     mid = (cz + bh / 2 + above + table - 1.2) / 2
     camera((6, -110, cz + 2), (0, 0, mid), seen_w, px)
     save(id, px, {
-        "family": "ad", "shape": "long" if b > 1.6 * a else shape, "alt": "framed on a wall above a wooden shelf",
+        "family": theme, "shape": "long" if b > 1.6 * a else shape, "alt": THEMES[theme][1],
         "plane": {"inches": [ow, oh], "corners": project([(-ow / 2, y, cz + oh / 2), (ow / 2, y, cz + oh / 2), (ow / 2, y, cz - oh / 2), (-ow / 2, y, cz - oh / 2)], px)},
         "mount": {"kind": "mat", "overlap": .125, "bevel": .06},
         "slots": [{"anchor": "center", "at": [ow / 2, oh / 2], "max": [ow - 2, oh - 2], "opening": [ow, oh]}],
+    })
+
+
+# ── scene 4: cards, magazines and music standing on something ───────────────
+def lean_plane(y, z, lean, half, tall):
+    """A plane that leans back from the line (y, z): P(x, height) and its corners."""
+    up = Vector((0, math.sin(lean), math.cos(lean)))
+    P = lambda x, h: Vector((x, y, z)) + up * h
+    return P, [P(-half, tall), P(half, tall), P(half, 0), P(-half, 0)]
+
+
+def candle(at, tall, wax, metal, wick):
+    lathe([(0, .02), (1.0, 0), (1.05, .1), (.4, .3), (.28, .8), (.45, 1.1), (.55, 1.3), (.5, 1.5), (0, 1.5)], at, metal)
+    x, y, z = at; lathe([(0, 1.4), (.4, 1.4), (.4, tall), (.3, tall + .03), (0, tall)], (x, y, z), wax)
+    tube([(x, y, z + tall), (x + .02, y, z + tall + .3)], .03, wick)
+
+
+def garland(points, material, berry, per=120, spread=1.3, seed=3):
+    """Evergreen: thousands of thin needles along a line, as one mesh."""
+    import random
+    rnd = random.Random(seed); vs, fs = [], []
+    P = [Vector(p) for p in points]
+    for a, b in zip(P, P[1:]):
+        n = max(2, int((b - a).length * per)); ax = (b - a).normalized()
+        for i in range(n):
+            c = a.lerp(b, rnd.random()); d = Vector((rnd.gauss(0, 1), rnd.gauss(0, 1), rnd.gauss(0, 1))); d = (d - ax * d.dot(ax) * .4).normalized()
+            twig = c + d * rnd.uniform(.1, spread)
+            for _ in range(7):
+                e = (d * .9 + Vector((rnd.gauss(0, .7), rnd.gauss(0, .7), rnd.gauss(0, .7)))).normalized(); L = rnd.uniform(.35, .75)
+                w = e.cross(Vector((rnd.random(), rnd.random(), 1))).normalized() * .045
+                k = len(vs); vs += [twig - w, twig + w, twig + e * L]; fs.append((k, k + 1, k + 2))
+        for _ in range(max(1, int((b - a).length * .7))):
+            c = a.lerp(b, rnd.random()) + Vector((rnd.uniform(-.7, .7), -rnd.uniform(.5, 1.0), rnd.uniform(-.5, .7)))
+            for q in range(3):
+                bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=10, radius=.17, location=c + Vector((rnd.uniform(-.25, .25), 0, rnd.uniform(-.25, .25)))); finish(bpy.context.object, berry, smooth=True)
+    me = bpy.data.meshes.new("g"); me.from_pydata(vs, [], fs); o = bpy.data.objects.new("g", me); bpy.context.collection.objects.link(o); o.data.materials.append(material)
+
+
+def stand_doc(id, px, family, alt, P, half, tall, most, shadow, front):
+    save(id, px, {
+        "family": family, "shape": "any", "alt": alt,
+        "plane": {"inches": [2 * half, tall], "corners": project([P(-half, tall), P(half, tall), P(half, 0), P(-half, 0)], px)},
+        "mount": {"kind": "stand"},
+        "slots": [{"anchor": "bottom", "at": [half, tall], "max": most}],
+        "shadow": shadow,
+    }, front=front)
+
+
+def ledge(id, family, half, tall, most, seen, px, wall_color, alt, big):
+    if ONLY and id not in ONLY: return
+    start(px, wall_color)
+    oak = mat("oak", "#b98a5c", .5, wood=("#8a5f3a", "x")); D = 5.2 if big else 4.2; z = 40
+    board = box((0, -D / 2, z - .4), (70 if big else 44, D, .8), oak, .06)
+    lip = box((0, -D + .2, z + .18), (70 if big else 44, .4, .75), oak, .06)
+    clay = mat("clay", "#5f7f86", .3, coat=.4); twig = mat("twig", "#5b4a35", .8); leaf = mat("leaf", "#5e7450", .6)
+    pages = mat("pages", "#e6dcc3", .9)
+    if big:
+        vase((-most[0] / 2 - 2.6, -2.4, z), clay, twig, leaf, 5.6)
+        x = most[0] / 2 + 1.3
+        for i, (w, h, c) in enumerate([(1.1, 8.6, "#7a3b2a"), (.9, 7.8, "#2c3a4d"), (1.3, 9.0, "#6b5a33"), (.8, 7.4, "#3c4f4a")]):  # books on end
+            box((x, -2.6, z + h / 2), (w, 4.4 if D > 5 else 3.6, h), mat("b%d" % i, c, .75, bump=(30, .1)), .08); x += w + .04
+        mug((x + 2.2, -2.6, z), mat("cl", "#ece5d6", .3, coat=.35, speckle="#8d7a63"), .1)
+    else:
+        vase((-most[0] / 2 - 1.7, -1.9, z), clay, twig, leaf, 2.7)
+        wax = mat("wax", "#efe6d2", .5, coat=.2); brass = mat("brass", "#b98d3e", .28, metal=1)
+        candle((most[0] / 2 + 1.3, -2.0, z), 4.6, wax, brass, mat("wick", "#2a2320", .9))
+    window((-60, -70, z + 40), (0, 0, z + tall / 2), (44, 54), 96000)
+    camera((5, -90 if big else -70, z + tall / 2 + (4 if big else 3)), (0, -1, z + seen * px[1] / px[0] / 2 - (3.2 if big else 2.2)), seen, px)
+    gap = D - .75; lean = math.asin(min(.3, (gap - .3) / (tall + 3))) * .75
+    P, _ = lean_plane(-gap, z, lean, half, tall)
+    stand_doc(id, px, family, alt, P, half, tall, most, {"dx": .3, "dy": .12, "blur": .32, "opacity": .42}, [lip])
+
+
+def mantel():
+    id = "mantel-any"
+    if ONLY and id not in ONLY: return
+    px = (1800, 1400); start(px, "#a98f7c", 1.0)
+    brick = [mat("br%d" % i, c, .9, bump=(6, .4)) for i, c in enumerate(("#8a4a38", "#7a4030", "#95563f", "#6f3b30"))]
+    import random
+    rnd = random.Random(2); z = 40
+    for j in range(-1, 12):  # brick chimney breast
+        for i in range(-6, 7): box((i * 4.2 + (j % 2) * 2.1, -.2, z + 1.2 + j * 1.35), (4.0, .5, 1.15), rnd.choice(brick), .05)
+    white = mat("white", "#efece3", .4, coat=.25)
+    D = 7.4; box((0, -D / 2, z - .7), (70, D, 1.4), white, .12); box((0, -D / 2 + .6, z - 2.0), (68, D - 1.2, 1.2), white, .2); box((0, -D / 2 + 1.2, z - 6), (66, D - 2.4, 7), white, .1)
+    green = mat("fir", "#2f4a2c", .75); berry = mat("berry", "#a01c1c", .2, coat=.8); gold = mat("gold", "#c39a45", .22, metal=1); red = mat("ball", "#8e1f1f", .12, metal=.4, coat=1)
+    garland([(-20, -2.4, z + 1.1), (-12, -2.6, z + 1.2), (-5.6, -2.6, z + .7)], green, berry)
+    garland([(5.6, -2.6, z + .7), (12, -2.6, z + 1.2), (20, -2.4, z + 1.1)], green, berry, seed=5)
+    wax = mat("wax", "#f3ead6", .5, coat=.2); wick = mat("wick", "#2a2320", .9)
+    candle((-5.0, -5.0, z), 4.4, wax, gold, wick); candle((-7.0, -4.8, z), 6.2, wax, gold, wick)
+    for x, y, r, m in ((5.4, -4.9, 1.05, red), (7.5, -4.7, .85, gold), (6.6, -6.0, .6, red)):
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=48, ring_count=24, radius=r, location=(x, y, z + r)); finish(bpy.context.object, m, smooth=True)
+        lathe([(0, 2 * r - .04), (.2, 2 * r - .04), (.2, 2 * r + .18), (0, 2 * r + .19)], (x, y, z), gold)
+    window((-60, -70, z + 36), (0, 0, z + 4), (40, 50), 84000, "#fff1dd")
+    camera((5, -74, z + 8), (0, -2, z + 3.1), 16.4, px)
+    P, _ = lean_plane(-2.6, z, math.radians(12), 4, 8)
+    stand_doc(id, px, "mantel", "on a holiday mantel with greenery and candles", P, 4, 8, [7.2, 7.4], {"dx": .34, "dy": .12, "blur": .34, "opacity": .45}, [])
+
+
+def piano():
+    id = "piano-any"
+    if ONLY and id not in ONLY: return
+    px = (1700, 1750); start(px, "#c9bfae", 1.0); z = 40
+    wood_x = mat("px", "#5a3320", .22, coat=.7, wood=("#331a10", "x")); wood_z = mat("pz", "#5a3320", .22, coat=.7, wood=("#331a10", "z"))
+    ivory = mat("ivory", "#f1ece0", .25, coat=.5); ebony = mat("ebony", "#15110f", .25, coat=.6); felt = mat("felt", "#6e1f1f", .95)
+    # Upright piano: case front, music desk leaning back, shelf, keys.
+    box((0, -4, z + 3), (58, 8, 32), wood_z, .1); box((0, -4.4, z + 19.6), (61, 10, 1.2), wood_x, .15)
+    lean = math.radians(12); y0 = -9.6
+    P, _ = lean_plane(y0, z, lean, 7, 15)
+    c = P(0, 6.6); o = box((0, 0, 0), (40, .7, 13.2), wood_x, .12); o.matrix_world = Matrix.Translation(c + Vector((0, .42, 0))) @ Matrix.Rotation(-lean, 4, "X")
+    shelf = box((0, y0 - .3, z - .3), (42, 2.4, .6), wood_x, .1)
+    lip = box((0, y0 - 1.25, z + .12), (42, .35, .5), wood_x, .08)
+    box((0, -10, z - 2.6), (58, 5, 4.2), wood_x, .1); box((0, -12.4, z - 5.0), (56, .5, .5), felt, 0)
+    kz = z - 5.6; box((0, -16, kz - 1.6), (60, 13, 1.6), wood_x, .15)
+    for i in range(-26, 26): box((i * .925 + .46, -15.4, kz), (.895, 6, .9), ivory, .05)
+    for i in range(-26, 26):
+        if (i % 7) in (0, 1, 3, 4, 5): box((i * .925 + .925, -14.3, kz + .6), (.5, 3.8, .6), ebony, .08)
+    window((-60, -80, z + 44), (0, -8, z + 4), (44, 54), 118000)
+    camera((7, -88, z + 20), (0, -11, z + 4.6), 23.5, px)
+    P2, _ = lean_plane(y0 - .25, z, lean, 7, 15)
+    stand_doc(id, px, "piano", "on the music stand of an upright piano", P2, 7, 15, [11.6, 14.6], {"dx": .12, "dy": .06, "blur": .16, "opacity": .45}, [lip])
+
+
+# ── scene 5: a photo in a frame on a dresser ────────────────────────────────
+PHOTO = {"5x7": (5, 7), "7x9": (7, 9), "10x12": (10, 12)}
+
+
+def dresser(size, shape):
+    id = f"dresser-{size}-{shape}"
+    if ONLY and id not in ONLY: return
+    a, b = PHOTO[size]; ow, oh = (a, b) if shape == "tall" else (b, a)
+    rail = .55 if a <= 5 else .7 if a <= 7 else .85; bw, bh = ow + 2 * rail, oh + 2 * rail
+    seen_w = max(bw + 9.5, (bh + 5) * .9); seen_h = bh + 4.6
+    ar = max(.86, min(1.45, seen_w / seen_h)); seen_w = max(seen_w, seen_h * ar); px = (round(1500 * ar / 2) * 2, 1500)
+    start(px, "#c8b7b0")
+    top = mat("top", "#8a5a3a", .3, coat=.4, wood=("#5d3823", "x"))
+    box((0, -14, -1), (120, 28, 2), top, .08)
+    gold = mat("gilt", "#b8924a", .35, metal=.85); gold2 = gold; board = mat("board", "#f7f4ec", .95, bump=(40, .03))
+    before = set(bpy.data.objects)
+    y = frame(0, bh / 2, ow, oh, rail, .7, gold, gold2, board)
+    lean = math.radians(9); M = Matrix.Translation((0, -9.6, 0)) @ Matrix.Rotation(-lean, 4, "X") @ Matrix.Translation((0, .7, 0))
+    bpy.context.view_layer.update()
+    for o in set(bpy.data.objects) - before: o.matrix_world = M @ o.matrix_world
+    strut = box((0, -9.6 + bh * .33 + .8, bh * .33), (1.6, .15, bh * .72), mat("strut", "#2a2622", .8), .02, (math.radians(16), 0, 0))
+    # Dresser things: a scent bottle, a trinket box, a string of beads.
+    glass = mat("glass", "#a86f7c", .06, coat=1); brass = mat("brass", "#b98d3e", .25, metal=1); pearl = mat("pearl", "#efe6da", .2, coat=.7)
+    lx = -bw / 2 - 2.0
+    lathe([(0, .02), (.9, 0), (1.15, .2), (1.2, .9), (.8, 1.7), (.32, 2.0), (.3, 2.3), (0, 2.31)], (lx, -10, 0), glass); lathe([(0, 2.25), (.42, 2.25), (.42, 2.5), (.3, 2.6), (.55, 3.1), (.2, 3.6), (0, 3.62)], (lx, -10, 0), brass)
+    rx = bw / 2 + 2.2
+    box((rx, -8.8, .75), (3.4, 2.4, 1.5), mat("bx", "#3f5a57", .4, coat=.3), .12); box((rx, -8.8, 1.62), (3.55, 2.55, .3), mat("bx2", "#3f5a57", .4, coat=.3), .1); box((rx, -10.08, 1.3), (.4, .12, .5), brass, .04)
+    for i in range(26):
+        t = i / 25 * 5.2; bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=10, radius=.17, location=(rx - .6 + 1.3 * math.cos(t), -12.2 + .8 * math.sin(t), .17)); finish(bpy.context.object, pearl, smooth=True)
+    window((-34, -42, 34), (0, -8, 4), (26, 34), 30000)
+    camera((4.5, -60, 8 + bh * .5), (0, -9.4, bh / 2 + .1 - .7), seen_w, px)
+    mats = [M @ Vector(v) for v in ((-ow / 2, y, bh / 2 + oh / 2), (ow / 2, y, bh / 2 + oh / 2), (ow / 2, y, bh / 2 - oh / 2), (-ow / 2, y, bh / 2 - oh / 2))]
+    save(id, px, {
+        "family": "dresser", "shape": shape, "alt": "in a small frame on a dresser",
+        "plane": {"inches": [ow, oh], "corners": project(mats, px)},
+        "mount": {"kind": "mat", "overlap": .125, "bevel": .05},
+        "slots": [{"anchor": "center", "at": [ow / 2, oh / 2], "max": [ow - 1.1, oh - 1.1], "opening": [ow, oh]}],
     })
 
 
@@ -351,3 +575,11 @@ for s in ("wide", "tall"): easel(s)
 for s in ("wide", "tall", "cards-wide", "cards-tall"): wall(s)
 for z in ADS:
     for s in ("tall", "wide"): ad(z, s)
+for t in ("garage", "bar", "kitchen", "study"):
+    for z, s in (("11x14", "tall"), ("11x14", "wide"), ("12x16", "tall"), ("14x17", "tall")): ad(z, s, t)
+ad("9x12", "wide", "shadow"); ad("11x14", "tall", "shadow")
+ledge("card-any", "card", 4, 8, [7.2, 7.6], 14.4, (1700, 1430), "#c9d0c4", "standing on a wooden picture ledge", False)
+ledge("mag-any", "mag", 9, 17, [13.2, 16.6], 27.5, (1700, 1650), "#d8cdbb", "standing on a wooden picture ledge", True)
+mantel(); piano()
+for z in PHOTO:
+    for s in ("tall", "wide"): dresser(z, s)

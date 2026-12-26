@@ -1,0 +1,58 @@
+{
+ "id": "dresser-7x9-wide",
+ "origin": "rendered",
+ "image": "dresser-7x9-wide.jpg",
+ "size": [
+  2176,
+  1500
+ ],
+ "family": "dresser",
+ "shape": "wide",
+ "alt": "in a small frame on a dresser",
+ "plane": {
+  "inches": [
+   9,
+   7
+  ],
+  "corners": [
+   [
+    620.02,
+    301.27
+   ],
+   [
+    1588.55,
+    308.94
+   ],
+   [
+    1577.25,
+    1070.16
+   ],
+   [
+    610.34,
+    1051.13
+   ]
+  ]
+ },
+ "mount": {
+  "kind": "mat",
+  "overlap": 0.125,
+  "bevel": 0.05
+ },
+ "slots": [
+  {
+   "anchor": "center",
+   "at": [
+    4.5,
+    3.5
+   ],
+   "max": [
+    7.9,
+    5.9
+   ],
+   "opening": [
+    9,
+    7
+   ]
+  }
+ ]
+}

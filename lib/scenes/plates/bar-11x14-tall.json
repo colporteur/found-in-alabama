@@ -1,0 +1,58 @@
+{
+ "id": "bar-11x14-tall",
+ "origin": "rendered",
+ "image": "bar-11x14-tall.jpg",
+ "size": [
+  1570,
+  1800
+ ],
+ "family": "bar",
+ "shape": "tall",
+ "alt": "framed on a wall above a home bar",
+ "plane": {
+  "inches": [
+   11,
+   14
+  ],
+  "corners": [
+   [
+    384.18,
+    236.8
+   ],
+   [
+    1180.74,
+    234.8
+   ],
+   [
+    1178.81,
+    1250.48
+   ],
+   [
+    386.12,
+    1246.92
+   ]
+  ]
+ },
+ "mount": {
+  "kind": "mat",
+  "overlap": 0.125,
+  "bevel": 0.06
+ },
+ "slots": [
+  {
+   "anchor": "center",
+   "at": [
+    5.5,
+    7.0
+   ],
+   "max": [
+    9,
+    12
+   ],
+   "opening": [
+    11,
+    14
+   ]
+  }
+ ]
+}

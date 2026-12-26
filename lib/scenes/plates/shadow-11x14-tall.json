@@ -1,0 +1,58 @@
+{
+ "id": "shadow-11x14-tall",
+ "origin": "rendered",
+ "image": "shadow-11x14-tall.jpg",
+ "size": [
+  1570,
+  1800
+ ],
+ "family": "shadow",
+ "shape": "tall",
+ "alt": "in a shadow box on a wall above a wooden shelf",
+ "plane": {
+  "inches": [
+   11,
+   14
+  ],
+  "corners": [
+   [
+    388.86,
+    238.83
+   ],
+   [
+    1180.94,
+    236.86
+   ],
+   [
+    1179.02,
+    1246.8
+   ],
+   [
+    390.78,
+    1243.29
+   ]
+  ]
+ },
+ "mount": {
+  "kind": "mat",
+  "overlap": 0.125,
+  "bevel": 0.06
+ },
+ "slots": [
+  {
+   "anchor": "center",
+   "at": [
+    5.5,
+    7.0
+   ],
+   "max": [
+    9,
+    12
+   ],
+   "opening": [
+    11,
+    14
+   ]
+  }
+ ]
+}

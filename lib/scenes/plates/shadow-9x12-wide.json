@@ -1,0 +1,58 @@
+{
+ "id": "shadow-9x12-wide",
+ "origin": "rendered",
+ "image": "shadow-9x12-wide.jpg",
+ "size": [
+  1900,
+  1664
+ ],
+ "family": "shadow",
+ "shape": "wide",
+ "alt": "in a shadow box on a wall above a wooden shelf",
+ "plane": {
+  "inches": [
+   12,
+   9
+  ],
+  "corners": [
+   [
+    441.65,
+    265.37
+   ],
+   [
+    1458.6,
+    264.11
+   ],
+   [
+    1457.01,
+    1029.06
+   ],
+   [
+    443.23,
+    1025.79
+   ]
+  ]
+ },
+ "mount": {
+  "kind": "mat",
+  "overlap": 0.125,
+  "bevel": 0.06
+ },
+ "slots": [
+  {
+   "anchor": "center",
+   "at": [
+    6.0,
+    4.5
+   ],
+   "max": [
+    10,
+    7
+   ],
+   "opening": [
+    12,
+    9
+   ]
+  }
+ ]
+}

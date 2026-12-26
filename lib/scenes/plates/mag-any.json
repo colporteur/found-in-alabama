@@ -1,0 +1,59 @@
+{
+ "id": "mag-any",
+ "origin": "rendered",
+ "image": "mag-any.jpg",
+ "front": "mag-any.front.png",
+ "size": [
+  1700,
+  1650
+ ],
+ "family": "mag",
+ "shape": "any",
+ "alt": "standing on a wooden picture ledge",
+ "plane": {
+  "inches": [
+   18,
+   17
+  ],
+  "corners": [
+   [
+    288.82,
+    412.62
+   ],
+   [
+    1412.02,
+    409.55
+   ],
+   [
+    1416.92,
+    1485.68
+   ],
+   [
+    265.03,
+    1476.27
+   ]
+  ]
+ },
+ "mount": {
+  "kind": "stand"
+ },
+ "slots": [
+  {
+   "anchor": "bottom",
+   "at": [
+    9,
+    17
+   ],
+   "max": [
+    13.2,
+    16.6
+   ]
+  }
+ ],
+ "shadow": {
+  "dx": 0.3,
+  "dy": 0.12,
+  "blur": 0.32,
+  "opacity": 0.42
+ }
+}

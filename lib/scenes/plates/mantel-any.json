@@ -1,0 +1,58 @@
+{
+ "id": "mantel-any",
+ "origin": "rendered",
+ "image": "mantel-any.jpg",
+ "size": [
+  1800,
+  1400
+ ],
+ "family": "mantel",
+ "shape": "any",
+ "alt": "on a holiday mantel with greenery and candles",
+ "plane": {
+  "inches": [
+   8,
+   8
+  ],
+  "corners": [
+   [
+    476.06,
+    179.92
+   ],
+   [
+    1343.23,
+    180.07
+   ],
+   [
+    1337.42,
+    1049.18
+   ],
+   [
+    456.79,
+    1042.38
+   ]
+  ]
+ },
+ "mount": {
+  "kind": "stand"
+ },
+ "slots": [
+  {
+   "anchor": "bottom",
+   "at": [
+    4,
+    8
+   ],
+   "max": [
+    7.2,
+    7.4
+   ]
+  }
+ ],
+ "shadow": {
+  "dx": 0.34,
+  "dy": 0.12,
+  "blur": 0.34,
+  "opacity": 0.45
+ }
+}

@@ -2,12 +2,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import sharp from "sharp";
-import { chooseFamily, pickScene, titlePieces } from "./choose";
+import { chooseFamilies, pickFrom, pickScene, titlePieces } from "./choose";
 import { composeScene, type Piece } from "./compose";
 import { findPiece } from "./find-piece";
 import { apply, homography, rectCorners } from "./geometry";
 import { checkScene, loadPlate, loadScenes } from "./library";
 import { measureOlder, sizeFromShape, statedSizes } from "./older";
+import { trimToPiece } from "./trim";
 import { measurePiece, sizePair } from "./size";
 import type { Pt, Scene } from "./types";
 import { sceneWording } from "./wording";
@@ -103,26 +104,30 @@ test("an empty or unclear sheet is held", async () => {
 });
 
 const listing = (title: string, over = {}) => ({ title, siteCategory: "", storeCategories: [] as string[], pieces: 1, ...over });
+/** The first choice of scene, or null. */
+const fam = (l: Parameters<typeof chooseFamilies>[0]) => chooseFamilies(l).families[0] ?? null;
+
 test("which scene suits which listing", () => {
   const pc = { siteCategory: "Collectibles:Postcards" };
-  assert.equal(chooseFamily(listing("Vintage 1909 Bridge of Sighs Pittsburg PA", pc)).family, "easel");
-  assert.equal(chooseFamily(listing("Lot of 8 Arizona Chrome Postcards", { ...pc, pieces: 8 })).family, "wall6");
-  assert.equal(chooseFamily(listing("Lot of 3 Postcards", { ...pc, pieces: 3 })).family, null); // never five cards that aren't in the sale
-  assert.equal(chooseFamily(listing("1967 The Big Mouth Movie Print Ad", { storeCategories: ["Print Ads"] })).family, "ad");
-  assert.equal(chooseFamily(listing("Souvenir Folder Postcards Lookout Mountain", pc)).family, null);
-  assert.equal(chooseFamily(listing("1978 Chippewa Boots Dealer Catalog", { storeCategories: ["Advertising Ephemera"] })).family, null);
-  assert.equal(chooseFamily(listing("Simplicity 8123 Sewing Pattern", { storeCategories: ["Sewing Patterns"] })).family, null);
+  assert.equal(fam(listing("Vintage 1909 Bridge of Sighs Pittsburg PA", pc)), "easel");
+  assert.equal(fam(listing("Lot of 8 Arizona Chrome Postcards", { ...pc, pieces: 8 })), "wall6");
+  assert.equal(fam(listing("Lot of 3 Postcards", { ...pc, pieces: 3 })), null); // never five cards that aren't in the sale
+  assert.equal(fam(listing("1967 The Big Mouth Movie Print Ad", { storeCategories: ["Print Ads"] })), "bar");
+  assert.equal(fam(listing("1959 Bayer Aspirin Print Ad Virus Colds Flu", { storeCategories: ["Print Ads"] })), "ad");
+  assert.equal(fam(listing("Souvenir Folder Postcards Lookout Mountain", pc)), null);
+  assert.equal(fam(listing("1978 Chippewa Boots Dealer Catalog", { storeCategories: ["Advertising Ephemera"] })), null);
+  assert.equal(fam(listing("Simplicity 8123 Sewing Pattern", { storeCategories: ["Sewing Patterns"] })), null);
   // Real titles that a first version got wrong.
   for (const t of ["Hot Springs National Park Arkansas AR Route 70 Scene Postcard Tichnor White", "Birthday Greetings Embossed Pink Wild Roses Lake Scene Germany Ser 541 Postcard",
     "Times Square at Night New York City Neon Pepsi-Cola Chevrolet Bond Signs Chrome", "Ridgway PA Elk County Fall Foliage View US 219 Chrome Postcard 1959 TB Slogan"])
-    assert.equal(chooseFamily(listing(t, { ...pc, pieces: titlePieces(t) })).family, "easel", t);
+    assert.equal(fam(listing(t, { ...pc, pieces: titlePieces(t) })), "easel", t);
   assert.deepEqual(["Lot of 8 Arizona Chrome Postcards", "Vintage Birthday Postcards", "Set of 4 Print Ads", "Two Women RPPC 1908"].map(titlePieces), [8, 2, 4, 1]);
-  assert.equal(chooseFamily(listing("NAPA Valley Pants", { storeCategories: ["Women's Clothing"] })).family, null);
+  assert.equal(fam(listing("NAPA Valley Pants", { storeCategories: ["Women's Clothing"] })), null);
 });
 
 test("every scene in the library is sound, and pieces get the right picture", async () => {
   const all = await loadScenes();
-  assert.equal(all.length, 28);
+  assert.equal(all.length, 56);
   for (const s of all) {
     assert.deepEqual(checkScene(s), []);
     const p = await loadPlate(s);
@@ -215,4 +220,74 @@ test("wording says when a size is standard, not measured", () => {
   assert.match(say("continental", [5.8, 4.15]), /continental postcard size, about 5\.8 × 4\.1 in/);
   assert.match(say("stated", [6.2, 4.2]), /size given in the listing \(6\.2 × 4\.2 in\)/);
   assert.match(say("scan"), /at true size/);
+});
+
+test("cards, photos, music, magazines and letters get their own scenes", () => {
+  const f = (title: string, siteCategory: string, more = {}) => chooseFamilies(listing(title, { siteCategory, pieces: titlePieces(title), ...more })).families as string[];
+  const card = "Collectibles:Paper:Vintage Greeting Cards:Birthday", photo = "Collectibles:Photographic Images:Photographs", pc = "Collectibles:Postcards";
+  assert.deepEqual(f("Vtg Gibson Anniversary Card Couple Pink Convertible Car", card), ["card", "mag"]);
+  assert.equal(f("Vtg Christmas Card Hurray Santa's Coming", card)[0], "mantel");
+  assert.deepEqual(f("Vintage Die Cut Valentine Card Cartoon Duck", card), []);
+  assert.deepEqual(f("Vintage Christmas Postcard Children Sledding Wreath", pc), ["mantel", "easel"]);
+  assert.deepEqual(f("Christmas Cove Maine Harbor Postcard", pc)[1], "easel");
+  assert.equal(f("Early 1900s US Navy Battleship Photo", photo)[0], "dresser");
+  assert.deepEqual(f("J. E. Whitney Stereoview Minnehaha Falls", "Collectibles:Photographic Images:Stereoviews & Stereoscopes"), []);
+  assert.deepEqual(f("Lot of 6 Antique 1920s Era Snapshot Photos", photo), ["photowall"]);
+  assert.deepEqual(f("2 WWII Photos Camp Livingston", photo), []); // never photos that aren't in the sale
+  assert.equal(f("Gypsy Love Song Vintage Sheet Music Victor Herbert", "Musical Instruments & Gear:Sheet Music & Song Books:Vintage & Antique")[0], "piano");
+  assert.deepEqual(f("Best of Dan Coates Easy Piano Songbook", "Musical Instruments & Gear:Sheet Music & Song Books:Contemporary"), []);
+  assert.equal(f("Life Magazine January 19 1942", "Books & Magazines:Magazines")[0], "mag");
+  assert.equal(f("1943 WWII Soldier Letter Walter Reed", "Collectibles:Paper:Correspondence:1900-49")[0], "shadow");
+  assert.deepEqual(f("1992 Space Station Hologram First Day Cover Army", "Stamps:United States:Covers:FDCs"), []);
+  const ad = { storeCategories: ["Print Ads"] };
+  assert.equal(f("Vtg Allied Van Lines Print Ad Kangaroo", "Ads", ad)[0], "garage");
+  assert.equal(f("1950s Kellogg's Corn Flakes Print Ad", "Ads", ad)[0], "kitchen");
+  assert.deepEqual(f("1951 Medical Clinic Receipt Birmingham", "Collectibles:Paper:Ephemera:1940-59", { storeCategories: ["Alabama Ephemera"] }), []);
+});
+
+test("a setting gives way to the plain frame when its mat would be too wide", async () => {
+  const all = await loadScenes();
+  const pick = (families: string[], widthIn: number, heightIn: number) => pickFrom(all, families as never, [{ widthIn, heightIn }])?.scene.id;
+  assert.equal(pick(["bar", "ad"], 8.2, 10.8), "bar-11x14-tall");
+  assert.equal(pick(["bar", "ad"], 2.4, 3.7), "ad-5x7-tall");
+  assert.equal(pick(["garage", "ad"], 2.2, 13.2), "ad-5x16-tall");
+  assert.equal(pick(["card", "mag"], 5, 6), "card-any");
+  assert.equal(pick(["card", "mag"], 8.1, 11), "mag-any");
+  assert.equal(pick(["dresser", "ad"], 3.5, 5), "dresser-7x9-tall");
+  assert.equal(pick(["dresser", "ad"], 10, 8), "dresser-10x12-wide");
+  assert.equal(pick(["dresser", "ad"], 11, 14), "ad-14x17-tall");
+  assert.equal(pick(["piano", "mag"], 9.1, 12), "piano-any");
+  assert.equal(pick(["mag"], 16.3, 11.6), undefined);
+});
+
+/** A crop with a rim of scanner bed: the piece is `inner`, tilted, on `bed`. 150 px per inch. */
+async function crop(bed: string, w: number, h: number, body: string) {
+  const { data, info } = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="${w}" height="${h}" fill="${bed}"/>${body}</svg>`)).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  return trimToPiece({ data, width: info.width, height: info.height, channels: info.channels }, 150);
+}
+test("the scanner's rim is trimmed off, and only the rim", async () => {
+  const piece = (x: number, y: number, w: number, h: number, more = "") => `<g transform="rotate(0.5 ${x + w / 2} ${y + h / 2})"><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#e8c9a8"/><rect x="${x + 40}" y="${y + 40}" width="${w - 80}" height="${h - 80}" fill="#7a4030"/>${more}</g>`;
+  for (const bed of ["#4a464c", "#e4eaee"]) {
+    const r = await crop(bed, 660, 860, piece(12, 14, 630, 828));
+    assert.ok(r.ok, JSON.stringify(r));
+    assert.ok(r.ok && Math.abs(r.w - 630) < 7 && Math.abs(r.h - 828) < 7 && Math.abs(r.angle - 0.0087) < 0.004, JSON.stringify(r));
+  }
+  const tight = await crop("#e8c9a8", 600, 800, "");
+  assert.ok(tight.ok && tight.w === 600 && tight.h === 800 && tight.angle === 0);
+  // A tail past the edge would be cut off, and an oval isn't a rectangle.
+  assert.equal((await crop("#e4eaee", 700, 860, piece(12, 14, 630, 828, `<circle cx="650" cy="430" r="40" fill="#7a4030"/>`))).ok, false);
+  assert.equal((await crop("#4a464c", 660, 860, `<ellipse cx="330" cy="430" rx="325" ry="425" fill="#e8c9a8"/>`)).ok, false);
+});
+
+test("a piece that ran off the scanner is held", async () => {
+  const buf = await flat(1755, 2400, "#ddccaa").png().toBuffer();
+  assert.equal((await measurePiece(buf, "5.8+x8")).ok, false);
+  const wide = await measurePiece(await flat(3510, 4560, "#ddccaa").png().toBuffer(), "11.7x15.2");
+  assert.ok(!wide.ok && /as wide as the scanner/.test(wide.reason));
+});
+
+test("each new scene says what isn't included", () => {
+  const say = (family: string, pieces = 1) => sceneWording({ family, sizes: [[5, 7]], pieces }).note;
+  assert.match(say("photowall", 11), /six of the 11 photos in this lot, shown at true size.*photos only/);
+  for (const f of ["mantel", "card", "dresser", "mag", "piano", "shadow", "bar", "garage", "kitchen", "study"]) assert.match(say(f), /at true size in the scene \(5 × 7 in\)\. You get .* only\. .*n't included\.$/, f);
 });
