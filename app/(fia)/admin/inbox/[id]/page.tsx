@@ -22,6 +22,9 @@ import { venueName } from "@/lib/comms/email-core";
 import { offerForCase as buyOfferForCase } from "@/lib/buying/offers";
 import { BUY_ADDRESS, BUY_BRAND, HANDOVER_LABEL, PAY_LABEL, SHIP_SERVICE_LABEL, askingText, whereText } from "@/lib/buying/core";
 import { BuyReply } from "./BuyReply";
+import { JunkControls } from "../junk/JunkControls";
+import { junkForCase } from "@/lib/comms/junk";
+import { JUNK_KINDS } from "@/lib/comms/junk-core";
 import { dealForCase } from "@/lib/buying/deal";
 import { DealPanel } from "../buying/DealPanel";
 import { estimateForOffer } from "@/lib/buying/estimate";
@@ -51,6 +54,8 @@ export default async function CasePage({ params }: { params: { id: string } }) {
   const HOW: Record<string, string> = { listing: "from the listing", title: "matched by title", "title start": "matched by the start of the title" };
   const isBuyerThread = c.venue === "ebay" && c.kind === "message";
   // Mail to the shops' own addresses (COMMS-6e): answered from Todd's mail app.
+  // Marked as junk, or caught by a junk filter (JUNK-1).
+  const junk = JUNK_KINDS.has(c.kind) ? await junkForCase(c.id) : null;
   const isSiteMail = c.venue === "fia" || c.venue === "tes" || c.venue === "rnr";
   const mailHref = isSiteMail && c.openUrl && /^mailto:[^\s<>"']+$/.test(c.openUrl) ? c.openUrl : null;
   // Venues with no API: an approved reply waits for the desk extension.
@@ -373,6 +378,7 @@ export default async function CasePage({ params }: { params: { id: string } }) {
       {buy && <BuyReply id={c.id} to={buy.email} from={BUY_ADDRESS[buy.site]} draft={c.draftText ?? ""} draftBy={c.draftBy} />}
       {c.venue !== "ebay" && !buy && <CopyAndOpen id={c.id} draft={c.draftText ?? ""} draftBy={c.draftBy} url={isSiteMail ? mailHref : c.openUrl && /^https:\/\//.test(c.openUrl) ? c.openUrl : null} venue={isSiteMail ? "your email" : venueName(c.venue)} deskLimit={canQueue ? replyLimit(c.venue) : 0} />}
       <CaseControls id={c.id} state={c.state} canReply={isBuyerThread} max={REPLY_MAX} draft={c.draftText ?? ""} draftBy={c.draftBy} />
+      {JUNK_KINDS.has(c.kind) && <JunkControls id={c.id} junk={junk} />}
     </div>
   );
 }

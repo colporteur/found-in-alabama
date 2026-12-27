@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { CaseListRow } from "@/lib/comms/cases";
+import { JUNK_KINDS } from "@/lib/comms/junk-core";
 
 function ago(v: string | null): string {
   if (!v) return "";
@@ -65,6 +66,31 @@ export function InboxList({ cases, tab }: { cases: CaseListRow[]; tab: string })
     }
   }
 
+  const junkable = cases.filter((c) => picked.has(c.id) && JUNK_KINDS.has(c.kind));
+
+  async function junk() {
+    setBusy(true);
+    setNote(null);
+    try {
+      const res = await fetch("/api/admin/inbox", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "junk", ids: junkable.map((c) => c.id) }),
+      });
+      const j = (await res.json()) as { marked?: number; filters?: number; alsoCleared?: number; error?: string };
+      setNote(
+        j.error ??
+          `${j.marked ?? 0} filed as junk; ${j.filters ? `${j.filters} filter${j.filters === 1 ? "" : "s"} on` : "no filter added"}${j.alsoCleared ? `, ${j.alsoCleared} more like ${j.alsoCleared === 1 ? "it" : "them"} cleared` : ""}`
+      );
+      setPicked(new Set());
+      router.refresh();
+    } catch {
+      setNote("That didn't work. Reload to see what was filed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div>
       <div className="flex flex-wrap items-center gap-2 text-sm mb-2 min-h-[2.25rem]">
@@ -80,6 +106,11 @@ export function InboxList({ cases, tab }: { cases: CaseListRow[]; tab: string })
                 {m.label}
               </button>
             ))}
+            {junkable.length > 0 && (
+              <button type="button" disabled={busy} onClick={junk} title="File as junk and filter the same notice from now on. Offers and buying submissions are left alone." className="px-3 py-1 rounded border border-red-700/40 text-red-700 hover:border-red-700 disabled:opacity-50">
+                Junk{junkable.length < picked.size ? ` (${junkable.length})` : ""}
+              </button>
+            )}
           </>
         )}
         {note && <span className="text-brand-ink/60">{note}</span>}
