@@ -11,6 +11,7 @@ import { ResolveOlder, SyncNow } from "./[id]/CaseControls";
 import { deskCounts } from "@/lib/comms/actions";
 import { claimCounts } from "@/lib/comms/claims";
 import { noteCounts } from "@/lib/comms/ship-notes";
+import { suggestedCount } from "@/lib/comms/junk";
 
 export const dynamic = "force-dynamic";
 
@@ -18,7 +19,7 @@ const TAB_LABEL: Record<CaseTab, string> = { needs_reply: "Needs reply", waiting
 
 const SORT_LABEL: Record<CaseSort, string> = { waiting: "Longest waiting", newest: "Newest first", oldest: "Oldest first", buyer: "Buyer A–Z", item: "Item A–Z" };
 const KIND_LABEL: Record<CaseKindFilter, string> = { all: "Everything", buyers: "Buyer messages", offers: "Offers", ebay: "eBay notices", buying: "Selling to me" };
-const ACTIVITY_LABEL: Record<string, string> = { offer_reminder: "Offer reminder", offer_ended: "Offer ended", feedback: "Rated", ship_reminder: "Ship reminder", shipment_status: "Shipping update", payout: "Payout", digest: "Likes", promo: "Promotion", spam: "Spam", case_update: "Case update" };
+const ACTIVITY_LABEL: Record<string, string> = { offer_reminder: "Offer reminder", offer_ended: "Offer ended", feedback: "Rated", ship_reminder: "Ship reminder", shipment_status: "Shipping update", payout: "Payout", digest: "Likes", promo: "Promotion", spam: "Spam", junk: "Junk", case_update: "Case update" };
 
 export default async function InboxPage({ searchParams }: { searchParams: { tab?: string; sort?: string; kind?: string; q?: string } }) {
   const ready = await commsReady();
@@ -46,7 +47,7 @@ export default async function InboxPage({ searchParams }: { searchParams: { tab?
           ))}
           <span className="px-3 py-1.5 rounded-full border bg-brand-ink text-white border-brand-ink">Activity</span>
         </nav>
-        <p className="text-sm text-brand-ink/60 mb-3">Marketplace notifications that need no reply. Kept for reference.</p>
+        <p className="text-sm text-brand-ink/60 mb-3">Marketplace notifications that need no reply. Kept for reference. Wrongly filed as junk? Turn its filter off on <Link href="/admin/inbox/junk" className="underline">Junk filters</Link>.</p>
         {activity.length === 0 ? (
           <p className="text-sm text-brand-ink/60 py-8 text-center">Nothing yet.</p>
         ) : (
@@ -76,6 +77,7 @@ export default async function InboxPage({ searchParams }: { searchParams: { tab?
   const desk = await deskCounts();
   const claim = await claimCounts();
   const notes = await noteCounts();
+  const junkSuggested = await suggestedCount();
 
   return (
     <div className="max-w-3xl mx-auto px-4 py-6">
@@ -135,6 +137,9 @@ export default async function InboxPage({ searchParams }: { searchParams: { tab?
         <Link href="/admin/inbox/claims" className="px-3 py-1.5 rounded-full border border-brand-ink/20 hover:border-brand-ink/50">Claims</Link>
         <Link href="/admin/inbox/notes" className="px-3 py-1.5 rounded-full border border-brand-ink/20 hover:border-brand-ink/50">Envelope note</Link>
         <Link href="/admin/inbox/report" className="px-3 py-1.5 rounded-full border border-brand-ink/20 hover:border-brand-ink/50">Problem report</Link>
+        <Link href="/admin/inbox/junk" className={`px-3 py-1.5 rounded-full border hover:border-brand-ink/50 ${junkSuggested > 0 ? "border-brand-yellow bg-brand-yellow/30" : "border-brand-ink/20"}`}>
+          Junk filters{junkSuggested > 0 && <span className="opacity-70"> {junkSuggested} suggested</span>}
+        </Link>
       </nav>
 
       <form method="get" action="/admin/inbox" className="flex flex-wrap items-center gap-2 mb-3 text-sm">

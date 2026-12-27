@@ -575,6 +575,13 @@
       "when": 1798260000000,
       "tag": "0080_sold_items",
       "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "7",
+      "when": 1798345000000,
+      "tag": "0082_comms_junk",
+      "breakpoints": true
     }
   ]
-}
+}

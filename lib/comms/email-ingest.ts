@@ -13,6 +13,8 @@ import { bodyFor, caseKindFor, dueAtFor, openUrlFrom, threadKey } from "./email-
 import { noticeNeedsAttention, previewOf } from "./ebay-core";
 import { recomputeCase } from "./sync";
 import { isReadVenue } from "./ext-core";
+import { activeRules, recordHit } from "./junk";
+import { findRule } from "./junk-core";
 
 /** eBay is read through its API, so its mail is left out here. */
 const SENDER_PATTERNS = ["%mercari.com", "%poshmark.com", "%depop.com", "%hippostcard.com", "%whatnot.com"];
@@ -20,7 +22,7 @@ const SENDER_PATTERNS = ["%mercari.com", "%poshmark.com", "%depop.com", "%hippos
 /** Older than this when first seen → filed as Resolved. */
 const STALE_MS = 3 * 86400_000;
 
-export type EmailIngestResult = { scanned: number; cases: number; activity: number; skipped: number; expired: number; /** Open cases resolved because today's rules call them junk. */ junk: number; errors: string[] };
+export type EmailIngestResult = { scanned: number; cases: number; activity: number; skipped: number; expired: number; /** Filtered on arrival, or open and resolved because today's rules call it junk. */ junk: number; errors: string[] };
 
 type Row = { id: string; from_address: string | null; subject: string | null; text_body: string | null; html_body: string | null; at: Date | string | null };
 const asDate = (v: Date | string | null): Date => (v == null ? new Date() : v instanceof Date ? v : new Date(`${String(v).replace(" ", "T")}Z`));
@@ -37,6 +39,8 @@ export async function ingestCommsEmails(limit = 150): Promise<EmailIngestResult>
     LIMIT ${limit}
   `)) as unknown as { rows?: Row[] };
 
+  const rules = await activeRules();
+
   for (const m of res.rows ?? []) {
     out.scanned++;
     try {
@@ -46,6 +50,16 @@ export async function ingestCommsEmails(limit = 150): Promise<EmailIngestResult>
       if (!c) {
         out.skipped++;
         await db.insert(commsEmailLog).values({ messageId: m.id, venue: "other", kind: "unknown", at }).onConflictDoNothing();
+        continue;
+      }
+      // Todd's junk filters. Only notices the rules above couldn't place:
+      // a buyer's message, an offer or a warning is never filtered.
+      const junkRule = c.kind === "unknown" ? findRule(rules, { venue: c.venue, sender: m.from_address, subject: m.subject }) : null;
+      if (junkRule) {
+        await recordHit(junkRule.id, { messageId: m.id, subject: m.subject });
+        await db.insert(commsEmailLog).values({ messageId: m.id, venue: c.venue, kind: "junk", attention: false, title: c.title ?? m.subject, at }).onConflictDoNothing();
+        out.activity++;
+        out.junk++;
         continue;
       }
       let caseId: string | null = null;
@@ -128,7 +142,7 @@ export async function ingestCommsEmails(limit = 150): Promise<EmailIngestResult>
   }
 
   try {
-    out.junk = await resolveJunkCases();
+    out.junk += await resolveJunkCases();
   } catch (err) {
     out.errors.push(`junk: ${err instanceof Error ? err.message : String(err)}`);
   }
@@ -162,14 +176,27 @@ export async function resolveJunkCases(): Promise<number> {
   `)) as unknown as { rows?: { id: string; kind: string; title: string | null; from_address: string | null; subject: string | null; text_body: string | null; html_body: string | null }[] };
   // Every email on a case has to be junk, not just one of them.
   const junk = new Map<string, boolean>();
+  // The junk filter (Todd's Junk button) that caught a case, when one did.
+  const rules = await activeRules();
+  const caught = new Map<string, { ruleId: string; subject: string | null }>();
   for (const r of res.rows ?? []) {
     let isJunk: boolean;
     if (r.kind === "ebay_notice") {
       isJunk = !noticeNeedsAttention(r.title);
+      const rule = isJunk ? null : findRule(rules, { venue: "ebay", sender: null, subject: r.title });
+      if (rule) {
+        caught.set(r.id, { ruleId: rule.id, subject: r.title });
+        isJunk = true;
+      }
     } else {
       const text = r.text_body?.trim() ? r.text_body : r.html_body ? htmlToText(r.html_body) : "";
       const c = classifyNotification({ from: r.from_address, subject: r.subject, text });
       isJunk = !!c && !c.attention;
+      const rule = c?.kind === "unknown" ? findRule(rules, { venue: c.venue, sender: r.from_address, subject: r.subject }) : null;
+      if (rule) {
+        caught.set(r.id, { ruleId: rule.id, subject: r.subject });
+        isJunk = true;
+      }
     }
     junk.set(r.id, (junk.get(r.id) ?? true) && isJunk);
   }
@@ -181,6 +208,10 @@ export async function resolveJunkCases(): Promise<number> {
     .set({ state: "resolved", resolvedAt: now, updatedBy: "routine notice", updatedAt: now })
     .where(and(inArray(commsCases.id, ids), eq(commsCases.state, "needs_reply"), isNull(commsCases.updatedBy)))
     .returning({ id: commsCases.id });
+  for (const { id } of done) {
+    const hit = caught.get(id);
+    if (hit) await recordHit(hit.ruleId, { caseId: id, subject: hit.subject });
+  }
   return done.length;
 }
 

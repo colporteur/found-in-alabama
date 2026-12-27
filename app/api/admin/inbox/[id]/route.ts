@@ -2,6 +2,7 @@
 //   { action: "reply", text }   send into that case's eBay conversation
 //   { action: "buy_reply", text }   email the seller of a We buy submission
 //   { action: "resolve" | "reopen" | "waiting" }
+//   { action: "junk" | "not_junk" }   file as junk and filter its like / undo that
 //   { action: "quick_draft" }   write a reply into the box (sends nothing)
 //   { action: "clear_draft" }
 //   { action: "queue_reply", text }   approve a reply for the desk extension
@@ -16,6 +17,8 @@ import { saveDraft, sendReply, setCaseState } from "@/lib/comms/cases";
 import { quickDraft } from "@/lib/comms/quick-draft";
 import { queueReply, settleAction } from "@/lib/comms/actions";
 import { answerOffer, offerForCase } from "@/lib/comms/ebay-offers";
+import { resolveJunkCases } from "@/lib/comms/email-ingest";
+import { junkReady, markJunk, NOT_READY, unmarkJunk } from "@/lib/comms/junk";
 import { sendBuyReply } from "@/lib/buying/offers";
 
 export const runtime = "nodejs";
@@ -66,6 +69,18 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
       if (!offer || offer.id !== body.offerId) return NextResponse.json({ error: "No such offer on this case." }, { status: 404 });
       const r = await answerOffer(offer.id, body.action === "offer_accept" ? "accept" : "decline", who);
       return NextResponse.json(r, { status: r.ok ? 200 : 400 });
+    }
+    case "junk": {
+      if (!(await junkReady())) return NextResponse.json({ error: NOT_READY }, { status: 503 });
+      const r = await markJunk([params.id], who);
+      if (!r.marked) return NextResponse.json({ error: "This one can't be marked as junk." }, { status: 400 });
+      if (r.filters) await resolveJunkCases();
+      return NextResponse.json({ ok: true, ...r });
+    }
+    case "not_junk": {
+      if (!(await junkReady())) return NextResponse.json({ error: NOT_READY }, { status: 503 });
+      const ok = await unmarkJunk(params.id, who);
+      return NextResponse.json({ ok }, { status: ok ? 200 : 404 });
     }
     case "resolve":
     case "reopen":

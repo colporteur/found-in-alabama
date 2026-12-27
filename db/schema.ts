@@ -2356,6 +2356,67 @@ export const commsEmailLog = pgTable(
   })
 );
 
+// The inbox's Junk button (JUNK-1, migration 0082). See lib/comms/junk.ts.
+// Kept in tables of their own: the inbox reads none of these until they exist.
+export const commsJunkRules = pgTable(
+  "comms_junk_rules",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    venue: text("venue").notNull(),
+    /** Sender address; "" = any sender at that marketplace. */
+    sender: text("sender").default("").notNull(),
+    /** Tidied subject, * where the wording varies. */
+    pattern: text("pattern").notNull(),
+    /** on | off | suggested (by Claude, waiting on Todd) | dismissed */
+    status: text("status").default("on").notNull(),
+    /** todd | claude */
+    origin: text("origin").default("todd").notNull(),
+    reason: text("reason"),
+    createdBy: text("created_by"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (t) => ({ ruleUq: uniqueIndex("comms_junk_rules_uq").on(t.venue, t.sender, t.pattern) })
+);
+
+/** What Todd marked as junk: the examples Claude learns from. */
+export const commsJunkSamples = pgTable(
+  "comms_junk_samples",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    caseId: uuid("case_id").notNull().references(() => commsCases.id, { onDelete: "cascade" }),
+    venue: text("venue").notNull(),
+    kind: text("kind").notNull(),
+    sender: text("sender").default("").notNull(),
+    subject: text("subject"),
+    excerpt: text("excerpt"),
+    ruleId: uuid("rule_id").references(() => commsJunkRules.id, { onDelete: "set null" }),
+    markedBy: text("marked_by"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    reviewedAt: timestamp("reviewed_at"),
+    reviewNote: text("review_note"),
+  },
+  (t) => ({ caseUq: uniqueIndex("comms_junk_samples_case_uq").on(t.caseId) })
+);
+
+/** What a filter has caught, so it can be checked and put back. */
+export const commsJunkHits = pgTable(
+  "comms_junk_hits",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ruleId: uuid("rule_id").notNull().references(() => commsJunkRules.id, { onDelete: "cascade" }),
+    messageId: uuid("message_id").references(() => emailMessages.id, { onDelete: "cascade" }),
+    caseId: uuid("case_id").references(() => commsCases.id, { onDelete: "cascade" }),
+    subject: text("subject"),
+    at: timestamp("at").defaultNow().notNull(),
+  },
+  (t) => ({
+    messageUq: uniqueIndex("comms_junk_hits_message_uq").on(t.messageId),
+    caseUq: uniqueIndex("comms_junk_hits_case_uq").on(t.caseId),
+    ruleIdx: index("comms_junk_hits_rule_idx").on(t.ruleId, t.at),
+  })
+);
+
 // ─── GIFT-1: gift certificates (migration 0074) ─────────────────────────────
 // Stored money, not a discount. balance_cents is what can be spent right
 // now (amounts held by an open checkout are already taken out of it);
