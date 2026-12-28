@@ -377,12 +377,14 @@ export function shelfLabel(ctx: Pick<PitchContext, "cats">, id: string, count: n
 export async function shelfChoices(
   orders: Array<{ id: string; venue: string; pitchCategoryId?: string | null }>,
   min: number,
-  alabama: Set<string> = new Set()
+  alabama: Set<string> = new Set(),
+  /** Already loaded by the caller (the invoice screen). */
+  loaded?: { ctx: PitchContext; lines: Map<string, PitchLine[]> }
 ): Promise<{ perOrder: Record<string, { auto: string; site: PitchSite; options: ShelfChoice[] }>; all: ShelfChoice[] }> {
   const perOrder: Record<string, { auto: string; site: PitchSite; options: ShelfChoice[] }> = {};
   if (!orders.length) return { perOrder, all: [] };
-  const ctx = await loadPitchContext();
-  const lines = await orderLines(orders.map((o) => o.id));
+  const ctx = loaded?.ctx ?? (await loadPitchContext());
+  const lines = loaded?.lines ?? (await orderLines(orders.map((o) => o.id)));
   for (const o of orders) {
     const ls = lines.get(o.id) ?? [];
     const plan = planPitch(o.venue, ls, null, ctx.tesSet, alabama.has(o.id), ctx.rnr);

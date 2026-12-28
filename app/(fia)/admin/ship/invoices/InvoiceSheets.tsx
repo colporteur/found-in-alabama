@@ -12,6 +12,7 @@ import { chosenWeBuy, cleanOptions, JOURNAL_SHOWN, mergePicks, storyLine, withOp
 import type { Page2Item } from "@/lib/shop/invoice-page2-core";
 import { SITES } from "@/lib/sites";
 import { OptionsBar } from "./OptionsBar";
+import { ShelfPick, type Counted, type Searches, type Shelves } from "../ShelfPick";
 
 const PICK_ORDER_KEY = "fia.invoices.pickOrder";
 
@@ -207,7 +208,7 @@ function Invoice({
   // "Make it all fit": how far this invoice has been shrunk (ROOM_STEPS), or
   // that the pieces go on their own label. Anything that changes what is on
   // the label starts it over from the normal size.
-  const roomKey = JSON.stringify([force, photos, inv.weBuy?.url, prices, note, storyKey]);
+  const roomKey = JSON.stringify([force, photos, inv.weBuy?.url, prices, note, storyKey, inv.coupon?.stock]);
   const [room, setRoom] = useState({ key: roomKey, step: 0, extra: false, noStory: false });
   // noStory: the haul story line is given up before using another label.
   const { step, extra, noStory } = room.key === roomKey && force ? room : { step: 0, extra: false, noStory: false };
@@ -667,10 +668,17 @@ const LABEL_CONTENT_IN = 6 - 0.3;
 
 const NO_LINES: WeBuyLine[] = [];
 
-export function InvoiceSheets({ invoices, journalQr = null, weBuyLines = NO_LINES }: { /** The stores buying now, for the per-invoice choice. */ weBuyLines?: WeBuyLine[]; invoices: InvoiceData[]; /** QR code (SVG) to the general journal page. */ journalQr?: string | null }) {
+/** What is saved now for one package's category. */
+export type ShelfPicked = { value: string | null; search: Counted["search"] | null; printed: boolean };
+const NO_PICKS: Record<string, ShelfPicked> = {};
+
+export function InvoiceSheets({ invoices, journalQr = null, weBuyLines = NO_LINES, shelves = null, searches = null, shelfPicks = NO_PICKS }: { /** The category menu (null = not offered). */ shelves?: Shelves; searches?: Searches; shelfPicks?: Record<string, ShelfPicked>; /** The stores buying now, for the per-invoice choice. */ weBuyLines?: WeBuyLine[]; invoices: InvoiceData[]; /** QR code (SVG) to the general journal page. */ journalQr?: string | null }) {
   const [photos, setPhotos] = useState(true);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  // Packages whose new category isn't on the label yet: Print waits for them.
+  const [updating, setUpdating] = useState<string[]>([]);
+  const onUpdating = (id: string, on: boolean) => setUpdating((u) => (on ? [...u.filter((x) => x !== id), id] : u.filter((x) => x !== id)));
   // On by default; the choice is remembered on this computer.
   const [pickSorted, setPickSorted] = useState(true);
   useEffect(() => {
@@ -856,8 +864,8 @@ export function InvoiceSheets({ invoices, journalQr = null, weBuyLines = NO_LINE
             )}
           </>
         )}
-        <button type="button" onClick={print} disabled={busy || !invoices.length}>
-          {busy ? "Loading photos…" : "Print"}
+        <button type="button" onClick={print} disabled={busy || updating.length > 0 || !invoices.length}>
+          {busy ? "Loading photos…" : updating.length > 0 ? "Updating…" : "Print"}
         </button>
         {withCode.length > 0 && (
           <span className="inv-dymo">
@@ -893,7 +901,24 @@ export function InvoiceSheets({ invoices, journalQr = null, weBuyLines = NO_LINE
         const picked = picks.filter((p) => !p.id || !gone.has(p.id)).length;
         return (
           <Fragment key={inv.id}>
-            <OptionsBar inv={given} weBuyLines={weBuyLines} options={o} second={second} storyMode={storyMode} sold={gone} onChange={(patch) => setOption(inv.id, patch)} />
+            <OptionsBar inv={given} weBuyLines={weBuyLines} options={o} second={second} storyMode={storyMode} sold={gone} onChange={(patch) => setOption(inv.id, patch)}>
+              {shelves?.perOrder[inv.id] && (
+                <ShelfPick
+                  key={`${shelfPicks[inv.id]?.value ?? ""}:${JSON.stringify(shelfPicks[inv.id]?.search ?? null)}`}
+                  id={inv.id}
+                  value={shelfPicks[inv.id]?.value ?? null}
+                  auto={shelves.perOrder[inv.id].auto}
+                  site={shelves.perOrder[inv.id].site === "tes" ? "tes" : "fia"}
+                  options={shelves.perOrder[inv.id].options}
+                  all={shelves.all}
+                  printed={!!shelfPicks[inv.id]?.printed}
+                  current={searches?.current[inv.id] ?? null}
+                  suggested={searches?.suggested[inv.id] ?? []}
+                  recent={searches?.recent ?? []}
+                  onBusy={(on) => onUpdating(inv.id, on)}
+                />
+              )}
+            </OptionsBar>
             {/* With a second label, "We buy" and the haul story are there, not twice. */}
             <Invoice
               inv={second && inv.weBuy ? { ...inv, weBuy: null } : inv}
@@ -906,7 +931,7 @@ export function InvoiceSheets({ invoices, journalQr = null, weBuyLines = NO_LINE
             />
             {second && (
               <SecondPage
-                key={`${page2Photos ? "p" : "t"}|${story?.slug ?? !!story}|${inv.weBuy?.site}|${items.map((x) => x.id ?? x.title).join()}`}
+                key={`${page2Photos ? "p" : "t"}|${story?.slug ?? !!story}|${inv.weBuy?.site}|${inv.page2?.stock}|${items.map((x) => x.id ?? x.title).join()}`}
                 inv={inv}
                 photos={page2Photos}
                 items={items}
@@ -1033,6 +1058,10 @@ const INVOICE_CSS = `
   .inv-opts select, .inv-opts input[type="search"], .inv-opts textarea, .inv-toolbar select { border: 1px solid #bbb; border-radius: 4px; background: #fff; padding: 2px 4px; font-size: 12px; }
   .inv-opts textarea { display: block; width: 100%; margin-top: 6px; padding: 5px 7px; }
   .inv-opts button { padding: 2px 9px; border: 1px solid #b8860b; border-radius: 5px; background: #fff3c4; font-weight: 600; cursor: pointer; }
+  .inv-opts-shelf { display: flex; align-items: flex-start; gap: 8px; margin-top: 6px; }
+  .inv-opts-shelf > span { padding-top: 3px; }
+  .inv-opts-shelf > div { flex: 1 1 0; min-width: 0; max-width: none; }
+  .inv-opts-shelf button { color: #000; }
   .inv-opts-where { margin: 5px 0 0; color: #666; font-size: 11px; }
   .inv-opts-warn { color: #b00020; }
   .inv-pick { margin-top: 8px; border-top: 1px solid #d8cfb8; padding-top: 8px; }
