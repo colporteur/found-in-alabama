@@ -4,7 +4,7 @@
 // second label on or off, which items it lists, a note to the buyer, and
 // where the haul story line and the We buy line point. Saved in this browser by InvoiceSheets.
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { NOTE_MAX, PICK_LIMIT, type InvoiceOptions, type StoryMode, type WeBuyChoice } from "@/lib/shop/invoice-options";
 import type { Page2Item } from "@/lib/shop/invoice-page2-core";
 import type { InvoiceData, WeBuyLine } from "./InvoiceSheets";
@@ -19,6 +19,7 @@ export function OptionsBar({
   storyMode,
   sold,
   onChange,
+  children,
 }: {
   /** As it came, before this invoice's choices. */
   inv: InvoiceData;
@@ -30,6 +31,8 @@ export function OptionsBar({
   storyMode: StoryMode;
   sold: ReadonlySet<string>;
   onChange: (patch: Partial<InvoiceOptions>) => void;
+  /** The category menu (saved with the package, not in this browser). */
+  children?: ReactNode;
 }) {
   const [noteOpen, setNoteOpen] = useState(false);
   const [picking, setPicking] = useState(false);
@@ -78,6 +81,12 @@ export function OptionsBar({
           </button>
         )}
       </div>
+      {children && (
+        <div className="inv-opts-shelf">
+          <span title="The category this invoice's stock line, QR code and second-page items come from. Same as Invoice shelf on the Ship page.">Category</span>
+          {children}
+        </div>
+      )}
       {mode === "haul" && (
         <p className="inv-opts-where">{inv.haul ? `Links to: ${inv.haul.title}` : "No single published haul on record, so it links to the general page."}</p>
       )}

@@ -20,9 +20,10 @@ import { addressLabels } from "@/lib/labels/address";
 import { isAlabamaAddress, isGeorgiaAddress } from "@/lib/shop/alabama";
 import { pickOrder } from "@/lib/fulfillment/sku";
 import { codesForOrders, couponSettings } from "@/lib/shop/coupons";
-import { choosePitch, SITE_DOMAIN, type PitchSite } from "@/lib/shop/invoice-pitch";
+import { choosePitch, shelfChoices, SITE_DOMAIN, type PitchSite } from "@/lib/shop/invoice-pitch";
 import { planInvoicePitches } from "@/lib/shop/invoice-plan";
 import QRCode from "qrcode";
+import { searchChoices } from "@/lib/shop/invoice-search-server";
 import { searchPitchText, searchPitchUrl } from "@/lib/shop/invoice-search";
 import { alabamaCategorySet, pickWeBuy, WE_BUY } from "@/lib/shop/invoice-webuy";
 import { getBuySettings, buyingReady } from "@/lib/buying/offers";
@@ -146,6 +147,24 @@ export default async function InvoicesPage({ searchParams }: { searchParams: { i
       });
     }
   }
+  // The category menu above each invoice: the Ship page's own menu, saved in
+  // the same place, for packages whose labels name a category.
+  const withShelf = orders.filter((o) => (codes.has(o.id) && settings?.stockLine !== false) || page2.has(o.id));
+  const shelves =
+    ctx && withShelf.length
+      ? await shelfChoices(withShelf, settings?.stockMin ?? 25, alabama, { ctx, lines: lineCats }).catch((err) => (console.error("[invoices] shelf choices failed", err), null))
+      : null;
+  const searches = shelves
+    ? await searchChoices(
+        withShelf.map((o) => ({
+          id: o.id,
+          titles: o.lines.map((l) => l.title ?? ""),
+          site: shelves.perOrder[o.id]?.site === "tes" ? "tes" : "fia",
+          pitchSearch: o.pitchSearch,
+        }))
+      ).catch((err) => (console.error("[invoices] search choices failed", err), null))
+    : null;
+  const shelfPicks = Object.fromEntries(orders.map((o) => [o.id, { value: o.pitchCategoryId, search: o.pitchSearch ?? null, printed: !!o.invoicePrintedAt }]));
   // The haul story line: the journal post the package's items came from, when
   // FIA knows it and it is published; the screen falls back to the general
   // journal page, and Todd can send any invoice there or turn it off.
@@ -210,5 +229,5 @@ export default async function InvoicesPage({ searchParams }: { searchParams: { i
       lines: o.lines.map((l) => ({ id: l.id, title: l.title ?? "(no title)", qty: l.quantity, price: l.price, img: l.imageUrl, sku: l.binSku })),
     };
   });
-  return <InvoiceSheets invoices={data} journalQr={journalQr} weBuyLines={weBuyLines} />;
+  return <InvoiceSheets invoices={data} journalQr={journalQr} weBuyLines={weBuyLines} shelves={shelves} searches={searches} shelfPicks={shelfPicks} />;
 }
