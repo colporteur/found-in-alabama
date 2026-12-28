@@ -9,6 +9,7 @@ import { sql } from "drizzle-orm";
 import { buildCategoryOptions } from "@/lib/ebay/auto-categorize";
 import { suggestCategoryForListing, type CategoryOption } from "@/lib/ebay/categorize";
 import { EDITABLE_STATUS_LIST } from "./drafts";
+import { MAX_WEIGHT_OZ, WEIGHT_STATUSES } from "./weight-input";
 
 type Row = Record<string, unknown>;
 async function rows(q: ReturnType<typeof sql>): Promise<Row[]> {
@@ -280,4 +281,22 @@ export async function setBin(
     changed++;
   }
   return { changed, hadBin, skipped, bin: b };
+}
+
+// ─── bulk weight ─────────────────────────────────────────────────────────────
+// One shipping weight on one or many drafts from the listings page. A weight
+// set here counts as given by hand, so it wins over the writer's assumption
+// (lib/listings/weight.ts); null takes it off again. Same drafts as the bin:
+// any not yet sent to Nifty. The shipping profile is left alone.
+
+export async function setWeight(ids: string[], oz: number | null): Promise<{ changed: number; skipped: number }> {
+  if (oz !== null && !(oz > 0 && oz <= MAX_WEIGHT_OZ)) throw new Error("Give a weight above 0, up to 70 lb.");
+  const clean = Array.from(new Set(ids.filter((id) => /^[0-9a-f-]{36}$/i.test(id)))).slice(0, 500);
+  if (!clean.length) return { changed: 0, skipped: 0 };
+  const done = await rows(sql`
+    UPDATE listing_drafts SET weight_oz = ${oz}, updated_at = now()
+    WHERE id IN (${sql.join(clean.map((id) => sql`${id}::uuid`), sql`, `)})
+      AND status IN (${sql.join(WEIGHT_STATUSES.map((st) => sql`${st}`), sql`, `)})
+    RETURNING id`);
+  return { changed: done.length, skipped: clean.length - done.length };
 }
