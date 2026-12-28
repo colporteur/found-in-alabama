@@ -17,10 +17,13 @@ import { ApproveControl } from "./ApproveControl";
 import { DiscardControl } from "./DiscardControl";
 import { FixRequest } from "./FixRequest";
 import { HoverZoom } from "./HoverZoom";
+import { WeightCell, WeightControl } from "./WeightControl";
+import { WEIGHT_STATUSES } from "@/lib/listings/weight-input";
 
 const FIXABLE_STATUS = new Set(["review", "sent_back", "approved"]);
 
 const PICKABLE = new Set(["ready", "review", "sent_back", "uploading"]);
+const WEIGHABLE = new Set(WEIGHT_STATUSES);
 const SELECTABLE = new Set([...Array.from(PICKABLE), "approved"]);
 
 const STATUS_LABEL: Record<string, string> = {
@@ -53,36 +56,27 @@ const SHIP_LABEL: Record<string, { label: string; cls: string }> = {
   media: { label: "Media Mail", cls: "bg-emerald-100 text-emerald-900" },
 };
 
-/** 1 → "1 oz", 16 → "1 lb", 20 → "1 lb 4 oz". */
-function weightText(totalOz: number): string {
-  const lb = Math.floor(totalOz / 16);
-  const oz = Math.round((totalOz - lb * 16) * 10) / 10;
-  return [lb ? `${lb} lb` : "", oz || !lb ? `${oz} oz` : ""].filter(Boolean).join(" ");
-}
-
 /** Shipping selection and weight, to check at a glance. Same values and "*"
- *  as the table view. Hidden until a draft is written or has either one. */
-function ShipLine({ d }: { d: DraftSummary }) {
-  const oz = d.weightOz || d.assumedWeightOz || null;
-  if (!d.title && !d.shippingProfile && !oz) return null;
+ *  as the table view. The weight can be changed right here. */
+function ShipLine({
+  d,
+  ...edit
+}: {
+  d: DraftSummary;
+  open: boolean;
+  onOpen: () => void;
+  onClose: () => void;
+  onNext: () => void;
+}) {
   const ship = d.shippingProfile ? SHIP_LABEL[d.shippingProfile] ?? { label: d.shippingProfile, cls: "bg-brand-ink/10" } : null;
   const chip = "rounded px-1.5 py-0.5 font-semibold";
   const missing = "bg-red-100 text-red-900";
+  const written = !!(d.title || d.shippingProfile);
   return (
-    <p className="flex flex-wrap items-center gap-1.5 text-xs mt-1.5">
-      <span className={`${chip} ${ship?.cls ?? missing}`}>{ship?.label ?? "No shipping set"}</span>
-      {oz ? (
-        <span
-          className={`${chip} bg-brand-ink/5 text-brand-ink`}
-          title={d.weightOz ? "Weight given at intake or by hand" : "* assumed by the writer, not weighed"}
-        >
-          {weightText(oz)}
-          {!d.weightOz && "*"}
-        </span>
-      ) : (
-        <span className={`${chip} ${missing}`}>No weight</span>
-      )}
-    </p>
+    <div className="flex flex-wrap items-center gap-1.5 text-xs">
+      {written && <span className={`${chip} ${ship?.cls ?? missing}`}>{ship?.label ?? "No shipping set"}</span>}
+      <WeightCell d={d} editable={WEIGHABLE.has(d.status)} {...edit} />
+    </div>
   );
 }
 
@@ -103,6 +97,9 @@ export function DraftGrid({
   const [msg, setMsg] = useState<string | null>(null);
   const [run, setRun] = useState<{ done: number; failed: number; total: number; spent: number } | null>(null);
   const stop = useRef(false);
+  /** The card whose weight boxes are open. */
+  const [weighing, setWeighing] = useState<string | null>(null);
+  const weighable = drafts.filter((d) => WEIGHABLE.has(d.status)).map((d) => d.id);
 
   const reviewable = drafts.filter((d) => d.status === "review");
   const toggle = (id: string) =>
@@ -281,6 +278,9 @@ export function DraftGrid({
         />
       </div>
       <div className="mb-6 -mt-4">
+        <WeightControl drafts={drafts} selected={weighable.filter((id) => picked.has(id))} shown={weighable} />
+      </div>
+      <div className="mb-6 -mt-4">
         <BinControl selected={Array.from(picked)} shown={drafts.filter((d) => SELECTABLE.has(d.status)).map((d) => d.id)} />
       </div>
       <div className="mb-6 -mt-4">
@@ -349,13 +349,21 @@ export function DraftGrid({
                     {d.price != null && <> · ${d.price.toFixed(2)}</>}
                     {d.tier && <> · {d.tier}</>}
                   </p>
-                  <ShipLine d={d} />
-                  {d.generationError && d.status !== "generating" && (
-                    <p className="text-xs text-red-800 mt-1 line-clamp-2">Write failed: {d.generationError}</p>
-                  )}
-                  {d.sourceLabel && <p className="text-xs text-brand-ink/40 mt-1 truncate">{d.sourceLabel}</p>}
                 </div>
               </Link>
+              <div className="px-3 pb-3 -mt-1.5 text-sm">
+                <ShipLine
+                  d={d}
+                  open={weighing === d.id}
+                  onOpen={() => setWeighing(d.id)}
+                  onClose={() => setWeighing((w) => (w === d.id ? null : w))}
+                  onNext={() => setWeighing(weighable[weighable.indexOf(d.id) + 1] ?? null)}
+                />
+                {d.generationError && d.status !== "generating" && (
+                  <p className="text-xs text-red-800 mt-1 line-clamp-2">Write failed: {d.generationError}</p>
+                )}
+                {d.sourceLabel && <p className="text-xs text-brand-ink/40 mt-1 truncate">{d.sourceLabel}</p>}
+              </div>
             </div>
           ))}
         </div>

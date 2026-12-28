@@ -18,6 +18,8 @@ import { ApproveControl } from "./ApproveControl";
 import { DiscardControl } from "./DiscardControl";
 import { FixRequest } from "./FixRequest";
 import { HoverZoom } from "./HoverZoom";
+import { WeightControl } from "./WeightControl";
+import { WEIGHT_STATUSES } from "@/lib/listings/weight-input";
 
 const FIXABLE_STATUS = new Set(["review", "sent_back", "approved"]);
 
@@ -100,6 +102,7 @@ export function DraftTable({ drafts, shelves, parents = [] }: { drafts: DraftSum
   const dirtyIds = drafts.filter((d) => changed(d.id).length > 0).map((d) => d.id);
   const editableIds = drafts.filter((d) => EDITABLE.has(d.status)).map((d) => d.id);
   const pickableIds = drafts.filter((d) => EDITABLE.has(d.status) || d.status === "approved").map((d) => d.id);
+  const weighableIds = drafts.filter((d) => WEIGHT_STATUSES.includes(d.status)).map((d) => d.id);
   // Discarded rows get a checkbox too (for "Restore selected"), but stay out of select-all.
 
   const set = (id: string, f: keyof Row) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
@@ -219,6 +222,9 @@ export function DraftTable({ drafts, shelves, parents = [] }: { drafts: DraftSum
       </div>
       <div className="mb-4">
         <PriceAdjustControl drafts={drafts} selected={Array.from(picked).filter((id) => editableIds.includes(id))} shown={editableIds} />
+      </div>
+      <div className="mb-4">
+        <WeightControl drafts={drafts} selected={weighableIds.filter((id) => picked.has(id))} shown={weighableIds} />
       </div>
       <div className="mb-4">
         <BinControl selected={Array.from(picked)} shown={pickableIds} />
