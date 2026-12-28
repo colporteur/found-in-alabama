@@ -3,6 +3,7 @@
 //   { action: "buy_reply", text }   email the seller of a We buy submission
 //   { action: "resolve" | "reopen" | "waiting" }
 //   { action: "junk" | "not_junk" }   file as junk and filter its like / undo that
+//   { action: "todo", title?, dueDate? }   add it to the To-Do app; the case stays put
 //   { action: "quick_draft" }   write a reply into the box (sends nothing)
 //   { action: "clear_draft" }
 //   { action: "queue_reply", text }   approve a reply for the desk extension
@@ -19,6 +20,7 @@ import { queueReply, settleAction } from "@/lib/comms/actions";
 import { answerOffer, offerForCase } from "@/lib/comms/ebay-offers";
 import { resolveJunkCases } from "@/lib/comms/email-ingest";
 import { junkReady, markJunk, NOT_READY, unmarkJunk } from "@/lib/comms/junk";
+import { sendToTodo } from "@/lib/comms/todo";
 import { sendBuyReply } from "@/lib/buying/offers";
 
 export const runtime = "nodejs";
@@ -32,7 +34,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if (!UUID.test(params.id)) return NextResponse.json({ error: "Bad id" }, { status: 400 });
   const who = session.user.email ?? "admin";
-  const body = (await req.json().catch(() => null)) as { action?: string; text?: string; actionId?: string; offerId?: string } | null;
+  const body = (await req.json().catch(() => null)) as { action?: string; text?: string; actionId?: string; offerId?: string; title?: string; dueDate?: string | null } | null;
   switch (body?.action) {
     case "reply": {
       const r = await sendReply(params.id, String(body.text ?? ""), who);
@@ -41,6 +43,12 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     case "buy_reply": {
       const r = await sendBuyReply(params.id, String(body.text ?? ""), who);
       return NextResponse.json(r, { status: r.ok ? 200 : 400 });
+    }
+    case "todo": {
+      const due = body.dueDate ? String(body.dueDate) : null;
+      if (due && !/^\d{4}-\d{2}-\d{2}$/.test(due)) return NextResponse.json({ error: "Bad date" }, { status: 400 });
+      const r = await sendToTodo(req.headers.get("x-vercel-oidc-token"), params.id, { title: String(body.title ?? ""), dueDate: due });
+      return NextResponse.json(r, { status: r.ok ? 200 : 502 });
     }
     case "quick_draft": {
       const r = await quickDraft(params.id, who);

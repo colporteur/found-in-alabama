@@ -22,6 +22,9 @@ import { venueName } from "@/lib/comms/email-core";
 import { offerForCase as buyOfferForCase } from "@/lib/buying/offers";
 import { BUY_ADDRESS, BUY_BRAND, HANDOVER_LABEL, PAY_LABEL, SHIP_SERVICE_LABEL, askingText, whereText } from "@/lib/buying/core";
 import { BuyReply } from "./BuyReply";
+import { TodoControls } from "./TodoControls";
+import { TODO_URL } from "@/lib/comms/todo";
+import { todoTitle } from "@/lib/comms/todo-core";
 import { JunkControls } from "../junk/JunkControls";
 import { junkForCase } from "@/lib/comms/junk";
 import { JUNK_KINDS } from "@/lib/comms/junk-core";
@@ -378,6 +381,7 @@ export default async function CasePage({ params }: { params: { id: string } }) {
       {buy && <BuyReply id={c.id} to={buy.email} from={BUY_ADDRESS[buy.site]} draft={c.draftText ?? ""} draftBy={c.draftBy} />}
       {c.venue !== "ebay" && !buy && <CopyAndOpen id={c.id} draft={c.draftText ?? ""} draftBy={c.draftBy} url={isSiteMail ? mailHref : c.openUrl && /^https:\/\//.test(c.openUrl) ? c.openUrl : null} venue={isSiteMail ? "your email" : venueName(c.venue)} deskLimit={canQueue ? replyLimit(c.venue) : 0} />}
       <CaseControls id={c.id} state={c.state} canReply={isBuyerThread} max={REPLY_MAX} draft={c.draftText ?? ""} draftBy={c.draftBy} />
+      <TodoControls id={c.id} todoUrl={TODO_URL} suggested={todoTitle({ id: c.id, venue: c.venue, kind: c.kind, buyer: c.buyerUsername, title: listing?.title ?? c.title })} />
       {JUNK_KINDS.has(c.kind) && <JunkControls id={c.id} junk={junk} />}
     </div>
   );
