@@ -3,7 +3,7 @@
 // The inbox list with tick boxes: select some or all, then move them.
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { CaseListRow } from "@/lib/comms/cases";
 import { JUNK_KINDS } from "@/lib/comms/junk-core";
@@ -35,6 +35,21 @@ export function InboxList({ cases, tab }: { cases: CaseListRow[]; tab: string })
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  // Which of these are already on the To-Do list. Filled in after the page
+  // loads; if the To-Do app can't be reached the badges just don't show.
+  const [onTodo, setOnTodo] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    let gone = false;
+    fetch("/api/admin/inbox/todo")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j: { tasks?: { ref: string }[] } | null) => {
+        if (!gone && j?.tasks) setOnTodo(new Set(j.tasks.map((t) => t.ref)));
+      })
+      .catch(() => {});
+    return () => {
+      gone = true;
+    };
+  }, []);
   const all = cases.length > 0 && picked.size === cases.length;
 
   function toggle(id: string) {
@@ -133,6 +148,7 @@ export function InboxList({ cases, tab }: { cases: CaseListRow[]; tab: string })
                   <span className="font-medium truncate">
                     {c.kind === "ebay_notice" ? "eBay" : c.buyerUsername ?? (c.kind === "offer" ? "Offer" : c.kind === "buy_offer" ? "Seller" : c.kind === "message" || c.kind === "comment" ? "Buyer" : "Notice")}
                     {c.kind === "buy_offer" && <span className="ml-2 text-xs px-1.5 py-0.5 rounded bg-brand-ink text-white">selling to you</span>}
+                    {onTodo.has(c.id) && <span className="ml-2 text-xs px-1.5 py-0.5 rounded border border-green-800/40 text-green-800">on To-Do</span>}
                     {c.kind === "offer" && <span className="ml-2 text-xs px-1.5 py-0.5 rounded bg-brand-yellow/40">offer</span>}
                     <span className="ml-2 text-xs uppercase tracking-wide text-brand-earth">{c.venue}</span>
                   </span>
