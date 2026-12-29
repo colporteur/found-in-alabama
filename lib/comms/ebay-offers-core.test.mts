@@ -2,7 +2,7 @@
 // Shapes as fast-xml-parser hands them over; all ids and names invented.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { awaitingSeller, parseBestOffers, parseItemPrices, respondSucceeded } from "./ebay-offers-core";
+import { awaitingSeller, checkCounter, ebayOffersUrl, parseBestOffers, parseItemPrices, respondSucceeded } from "./ebay-offers-core";
 
 const NOW = new Date("2026-11-30T18:00:00Z");
 const offer = (id: string, price: number, extra: Record<string, unknown> = {}) => ({
@@ -59,4 +59,20 @@ test("respond result", () => {
   assert.deepEqual(respondSucceeded({ RespondToBestOffer: { BestOffer: { BestOfferID: "1", CallStatus: "Success" } } }), { ok: true, detail: null });
   assert.equal(respondSucceeded({ RespondToBestOffer: { BestOffer: { BestOfferID: "1", CallStatus: "Failure" } } }).ok, false);
   assert.equal(respondSucceeded({ Ack: "Success" }).ok, false);
+});
+
+test("counter price: above the offer, up to the asking price, one item only", () => {
+  const o = { amount: 20, asking: 1500, quantity: 1 };
+  assert.deepEqual(checkCounter("24.50", o), { ok: true, price: 24.5 });
+  assert.deepEqual(checkCounter(" $1,200 ", o), { ok: true, price: 1200 });
+  assert.deepEqual(checkCounter("1500", o), { ok: true, price: 1500 });
+  for (const bad of ["", "abc", "20", "19.99", "1500.01", "24.505", "24,50", "-30", "1e3", null, undefined]) assert.equal(checkCounter(bad, o).ok, false, String(bad));
+  assert.equal(checkCounter("30", { ...o, asking: null }).ok, true);
+  assert.equal(checkCounter("30", { ...o, quantity: 2 }).ok, false);
+});
+
+test("the offer's page on eBay", () => {
+  assert.equal(ebayOffersUrl("111111111111"), "https://www.ebay.com/bo/seller/showOffers/111111111111");
+  assert.equal(ebayOffersUrl(null), null);
+  assert.equal(ebayOffersUrl("x/../y"), null);
 });

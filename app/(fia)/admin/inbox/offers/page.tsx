@@ -7,7 +7,7 @@ import { OfferSettingsForm } from "./OfferSettingsForm";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Offer rule" };
 
-const STATUS: Record<string, string> = { accepted: "Accepted", declined: "Declined", open: "Waiting on you", accepting: "Accepting…", failed: "Accept failed", gone: "Ended" };
+const STATUS: Record<string, string> = { accepted: "Accepted", declined: "Declined", countered: "Countered", open: "Waiting on you", accepting: "Answering…", failed: "Answer failed", gone: "Ended" };
 const money = (v: string | null) => (v == null ? "—" : `$${Number(v).toFixed(2)}`);
 const when = (d: Date) => d.toLocaleString("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 

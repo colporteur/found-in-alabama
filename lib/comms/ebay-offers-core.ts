@@ -120,6 +120,27 @@ export function parseItemPrices(res: unknown): EbayItemPrices | null {
   };
 }
 
+/** eBay's limit on the note that goes with a counter. */
+export const COUNTER_NOTE_MAX = 250;
+
+/** eBay's own page for the offers on one listing. */
+export const ebayOffersUrl = (itemId: string | null): string | null => (itemId && /^\d{6,20}$/.test(itemId) ? `https://www.ebay.com/bo/seller/showOffers/${itemId}` : null);
+
+/**
+ * May Todd counter this offer at this price? eBay wants the counter's total
+ * for the quantity, and whether it reports a multi-item offer per item or in
+ * total isn't known, so those are answered on eBay.
+ */
+export function checkCounter(price: unknown, offer: { amount: number; asking: number | null; quantity: number }): { ok: true; price: number } | { ok: false; error: string } {
+  const raw = String(price ?? "").trim().replace(/^\$/, "").replace(/,(?=\d{3}(\D|$))/g, "");
+  if (!/^(\d+(\.\d{1,2})?|\.\d{1,2})$/.test(raw)) return { ok: false, error: "Enter the counter as a dollar amount, like 24.50." };
+  const n = Number(raw);
+  if (offer.quantity > 1) return { ok: false, error: `This offer is for ${offer.quantity} items. Counter it on eBay.` };
+  if (n <= offer.amount) return { ok: false, error: `A counter has to be more than the buyer's $${offer.amount.toFixed(2)}.` };
+  if (offer.asking != null && n > offer.asking) return { ok: false, error: `A counter can't be more than your $${offer.asking.toFixed(2)} asking price.` };
+  return { ok: true, price: n };
+}
+
 /** Did RespondToBestOffer say the action took? */
 export function respondSucceeded(res: unknown): { ok: boolean; detail: string | null } {
   const offers = arr((((res ?? {}) as Row).RespondToBestOffer as Row | undefined)?.BestOffer);

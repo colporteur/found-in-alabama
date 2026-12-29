@@ -11,13 +11,14 @@
 //   { action: "cancel_action" | "requeue_action" | "mark_sent", actionId }
 //   { action: "offer_accept" | "offer_decline", offerId }   answer an eBay Best
 //                                     Offer; accepting commits to the sale
+//   { action: "offer_counter", offerId, price, note? }   counter it instead
 
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { saveDraft, sendReply, setCaseState } from "@/lib/comms/cases";
 import { quickDraft } from "@/lib/comms/quick-draft";
 import { queueReply, settleAction } from "@/lib/comms/actions";
-import { answerOffer, offerForCase } from "@/lib/comms/ebay-offers";
+import { answerOffer, counterOffer, offerForCase } from "@/lib/comms/ebay-offers";
 import { resolveJunkCases } from "@/lib/comms/email-ingest";
 import { junkReady, markJunk, NOT_READY, unmarkJunk } from "@/lib/comms/junk";
 import { sendToTodo } from "@/lib/comms/todo";
@@ -34,7 +35,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if (!UUID.test(params.id)) return NextResponse.json({ error: "Bad id" }, { status: 400 });
   const who = session.user.email ?? "admin";
-  const body = (await req.json().catch(() => null)) as { action?: string; text?: string; actionId?: string; offerId?: string; title?: string; dueDate?: string | null } | null;
+  const body = (await req.json().catch(() => null)) as { action?: string; text?: string; actionId?: string; offerId?: string; price?: string; note?: string; title?: string; dueDate?: string | null } | null;
   switch (body?.action) {
     case "reply": {
       const r = await sendReply(params.id, String(body.text ?? ""), who);
@@ -71,11 +72,12 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
       return NextResponse.json({ ok, ...(ok ? {} : { error: "That reply has already moved on; reload the page." }) }, { status: ok ? 200 : 409 });
     }
     case "offer_accept":
-    case "offer_decline": {
+    case "offer_decline":
+    case "offer_counter": {
       // Only the offer that belongs to this case.
       const offer = await offerForCase(params.id);
       if (!offer || offer.id !== body.offerId) return NextResponse.json({ error: "No such offer on this case." }, { status: 404 });
-      const r = await answerOffer(offer.id, body.action === "offer_accept" ? "accept" : "decline", who);
+      const r = body.action === "offer_counter" ? await counterOffer(offer.id, body.price, String(body.note ?? ""), who) : await answerOffer(offer.id, body.action === "offer_accept" ? "accept" : "decline", who);
       return NextResponse.json(r, { status: r.ok ? 200 : 400 });
     }
     case "junk": {

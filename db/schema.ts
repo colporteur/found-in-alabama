@@ -2315,7 +2315,7 @@ export const commsOffers = pgTable(
     /** accept | leave — what the rule said. */
     verdict: text("verdict").notNull(),
     reason: text("reason"),
-    /** open | accepting | accepted | declined | failed | gone */
+    /** open | accepting (an answer is on its way) | accepted | declined | countered | failed | gone */
     status: text("status").default("open").notNull(),
     actedBy: text("acted_by"),
     actedAt: timestamp("acted_at"),

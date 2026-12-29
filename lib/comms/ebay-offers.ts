@@ -21,7 +21,7 @@ import { appSettings, commsCases, commsMessages, commsOffers } from "@/db/schema
 import { tradingCall } from "@/lib/ebay/client";
 import { getOnSaleLookup } from "@/lib/ebay/active-sales";
 import { decodeEntities } from "@/lib/ebay/entities";
-import { awaitingSeller, parseBestOffers, parseItemPrices, respondSucceeded, type EbayItemPrices, type EbayOffer } from "./ebay-offers-core";
+import { awaitingSeller, checkCounter, COUNTER_NOTE_MAX, parseBestOffers, parseItemPrices, respondSucceeded, type EbayItemPrices, type EbayOffer } from "./ebay-offers-core";
 import { cleanOfferSettings, decideOffer, usd, type OfferDecision, type OfferSettings } from "./offer-rule";
 import { previewOf } from "./ebay-core";
 
@@ -101,10 +101,17 @@ async function closeCase(caseId: string | null, who: string, note: string, key: 
   await db.update(commsCases).set({ state: "resolved", resolvedAt: now, lastOutboundAt: now, lastMessageAt: now, updatedBy: who, updatedAt: now }).where(eq(commsCases.id, caseId));
 }
 
-/** Send one accept or decline to eBay. The row must already be claimed. */
-async function respond(itemId: string, offerId: string, action: "Accept" | "Decline"): Promise<{ ok: boolean; detail: string | null }> {
+type Counter = { price: number; note: string | null };
+
+/** Send one accept, decline or counter to eBay. The row must already be claimed. */
+async function respond(itemId: string, offerId: string, action: "Accept" | "Decline" | "Counter", counter?: Counter): Promise<{ ok: boolean; detail: string | null }> {
   try {
-    const res = await tradingCall("RespondToBestOffer", { ItemID: itemId, BestOfferID: offerId, Action: action });
+    const res = await tradingCall("RespondToBestOffer", {
+      ItemID: itemId,
+      BestOfferID: offerId,
+      Action: action,
+      ...(counter ? { CounterOfferPrice: { "@_currencyID": "USD", "#text": counter.price.toFixed(2) }, CounterOfferQuantity: 1, ...(counter.note ? { SellerResponse: counter.note } : {}) } : {}),
+    });
     return respondSucceeded(res);
   } catch (err) {
     return { ok: false, detail: err instanceof Error ? err.message.slice(0, 300) : "eBay call failed" };
@@ -131,8 +138,20 @@ export async function syncEbayOffers(): Promise<OfferSyncResult> {
   out.active = waiting.length;
 
   const ids = waiting.map((o) => o.offerId);
-  const known = ids.length ? await db.select({ id: commsOffers.venueOfferId }).from(commsOffers).where(and(eq(commsOffers.venue, "ebay"), inArray(commsOffers.venueOfferId, ids))) : [];
+  const known = ids.length ? await db.select({ id: commsOffers.venueOfferId, rowId: commsOffers.id, status: commsOffers.status, amount: commsOffers.amount, caseId: commsOffers.caseId }).from(commsOffers).where(and(eq(commsOffers.venue, "ebay"), inArray(commsOffers.venueOfferId, ids))) : [];
   const have = new Set(known.map((k) => k.id));
+  // A buyer's answer to Todd's counter normally arrives as an offer of its own.
+  // Should eBay reuse the first offer's id instead, a new price on it means the
+  // buyer came back: hand it to Todd rather than skip it as already answered.
+  for (const k of known) {
+    const o = waiting.find((w) => w.offerId === k.id);
+    if (!o || k.status !== "countered" || Math.abs(o.price - Number(k.amount)) < 0.005) continue;
+    const line = `The buyer came back with ${usd(o.price)}.`;
+    await db.update(commsOffers).set({ status: "open", amount: o.price.toFixed(2), expiresAt: o.expiresAt, reason: line, updatedAt: now }).where(and(eq(commsOffers.id, k.rowId), eq(commsOffers.status, "countered")));
+    if (!k.caseId) continue;
+    await db.insert(commsMessages).values({ caseId: k.caseId, source: "ebay_api", direction: "in", venueMessageId: `offer|${o.offerId}:back:${o.price.toFixed(2)}`, sender: o.buyer, body: [line, o.message ? `Buyer's note: ${decodeEntities(o.message)}` : null].filter(Boolean).join("\n"), sentAt: now }).onConflictDoNothing();
+    await db.update(commsCases).set({ state: "needs_reply", resolvedAt: null, dueAt: o.expiresAt, lastInboundAt: now, lastMessageAt: now, preview: previewOf(line), updatedAt: now }).where(eq(commsCases.id, k.caseId));
+  }
   // Highest first, so of two acceptable offers on one item the better wins.
   const fresh = waiting.filter((o) => !have.has(o.offerId)).sort((a, b) => b.price - a.price).slice(0, MAX_NEW);
   out.fresh = fresh.length;
@@ -141,14 +160,14 @@ export async function syncEbayOffers(): Promise<OfferSyncResult> {
   // not known to have gone out, never retried by the rule. Over to Todd.
   const stuck = await db
     .update(commsOffers)
-    .set({ status: "failed", error: "The automatic accept was interrupted before eBay answered.", updatedAt: now })
+    .set({ status: "failed", error: "An answer to this offer was interrupted before eBay confirmed it. Check it on eBay before answering again.", updatedAt: now })
     .where(and(eq(commsOffers.venue, "ebay"), eq(commsOffers.status, "accepting"), sql`${commsOffers.updatedAt} < now() - interval '5 minutes'`))
     .returning();
   for (const row of stuck) {
     const o = waiting.find((w) => w.offerId === row.venueOfferId);
     if (!o) continue; // no longer active: the sweep below closes it
     out.failed++;
-    const caseId = await upsertCase(o, { decision: { verdict: "leave", floor: row.floor == null ? null : Number(row.floor), aged: false, onSale: false, reason: "An automatic accept was started and cut off. Check this offer on eBay before answering." }, asking: row.asking == null ? null : Number(row.asking), original: row.original == null ? null : Number(row.original), listedAt: row.listedAt }, "needs_reply", null);
+    const caseId = await upsertCase(o, { decision: { verdict: "leave", floor: row.floor == null ? null : Number(row.floor), aged: false, onSale: false, reason: "An answer was started and cut off. Check this offer on eBay before answering." }, asking: row.asking == null ? null : Number(row.asking), original: row.original == null ? null : Number(row.original), listedAt: row.listedAt }, "needs_reply", null);
     await db.update(commsOffers).set({ caseId }).where(eq(commsOffers.id, row.id));
   }
 
@@ -201,6 +220,13 @@ export async function syncEbayOffers(): Promise<OfferSyncResult> {
   out.ended = gone.length;
   const caseIds = gone.map((g) => g.caseId).filter((c): c is string => !!c);
   if (caseIds.length) await db.update(commsCases).set({ state: "resolved", resolvedAt: new Date(), updatedBy: "offer ended" }).where(and(inArray(commsCases.id, caseIds), eq(commsCases.state, "needs_reply")));
+
+  // A counter Todd sent sits in Waiting. Buyers get about two days; after
+  // three with nothing back there is nothing left to wait for.
+  await db
+    .update(commsCases)
+    .set({ state: "resolved", resolvedAt: new Date(), updatedBy: "counter ended" })
+    .where(and(eq(commsCases.state, "waiting"), inArray(commsCases.id, db.select({ id: commsOffers.caseId }).from(commsOffers).where(and(eq(commsOffers.venue, "ebay"), eq(commsOffers.status, "countered"), sql`${commsOffers.actedAt} < now() - interval '3 days'`)))));
   return out;
 }
 
@@ -238,5 +264,36 @@ export async function answerOffer(id: string, action: "accept" | "decline", who:
   }
   await db.update(commsOffers).set({ status: action === "accept" ? "accepted" : "declined", actedBy: who, actedAt: new Date(), error: null, updatedAt: new Date() }).where(eq(commsOffers.id, id));
   await closeCase(claimed.caseId, who, action === "accept" ? `Accepted ${usd(Number(claimed.amount))}.` : `Declined ${usd(Number(claimed.amount))}.`, `offer|${claimed.venueOfferId}`);
+  return { ok: true };
+}
+
+/** Todd's counter from the case page. One item only; the case then waits on the buyer. */
+export async function counterOffer(id: string, price: unknown, note: string, who: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  const [offer] = await db.select().from(commsOffers).where(and(eq(commsOffers.id, id), eq(commsOffers.venue, "ebay"))).limit(1);
+  if (!offer) return { ok: false, error: "No such offer." };
+  const checked = checkCounter(price, { amount: Number(offer.amount), asking: offer.asking == null ? null : Number(offer.asking), quantity: offer.quantity });
+  if (!checked.ok) return checked;
+  const text = note.trim();
+  if (text.length > COUNTER_NOTE_MAX) return { ok: false, error: `The note can be up to ${COUNTER_NOTE_MAX} characters.` };
+
+  // Claimed at the amount Todd was looking at, so a newer offer can't be countered by mistake.
+  const [claimed] = await db
+    .update(commsOffers)
+    .set({ status: "accepting", updatedAt: new Date() })
+    .where(and(eq(commsOffers.id, id), eq(commsOffers.amount, offer.amount), inArray(commsOffers.status, ["open", "failed"])))
+    .returning();
+  if (!claimed || !claimed.itemRef) return { ok: false, error: "That offer has already been answered or has ended. Reload the page." };
+  const r = await respond(claimed.itemRef, claimed.venueOfferId, "Counter", { price: checked.price, note: text || null });
+  const now = new Date();
+  if (!r.ok) {
+    await db.update(commsOffers).set({ status: "failed", error: r.detail, updatedAt: now }).where(eq(commsOffers.id, id));
+    return { ok: false, error: `eBay didn't take it: ${r.detail ?? "no detail"}` };
+  }
+  const line = `Countered ${usd(Number(claimed.amount))} with ${usd(checked.price)}.`;
+  await db.update(commsOffers).set({ status: "countered", reason: line, actedBy: who, actedAt: now, error: null, updatedAt: now }).where(eq(commsOffers.id, id));
+  if (claimed.caseId) {
+    await db.insert(commsMessages).values({ caseId: claimed.caseId, source: "portal", direction: "out", venueMessageId: `offer|${claimed.venueOfferId}:counter:${checked.price.toFixed(2)}`, sender: who, body: text ? `${line}\nNote to buyer: ${text}` : line, sentAt: now }).onConflictDoNothing();
+    await db.update(commsCases).set({ state: "waiting", dueAt: null, lastOutboundAt: now, lastMessageAt: now, preview: previewOf(line), updatedBy: who, updatedAt: now }).where(eq(commsCases.id, claimed.caseId));
+  }
   return { ok: true };
 }
