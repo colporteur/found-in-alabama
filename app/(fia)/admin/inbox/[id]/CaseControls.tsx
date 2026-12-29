@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { checkCounter, COUNTER_NOTE_MAX } from "@/lib/comms/ebay-offers-core";
 
 export function CopyButton({ text, label = "Copy" }: { text: string; label?: string }) {
   const [done, setDone] = useState(false);
@@ -360,29 +361,32 @@ export function DeskStatus({ caseId, venue, action, deskSeenAt }: { caseId: stri
 }
 
 
-export type OfferView = { id: string; amount: string; asking: string | null; original: string | null; floor: string | null; verdict: string; reason: string | null; status: string; error: string | null; expiresAt: string | null; actedBy: string | null };
+export type OfferView = { id: string; quantity: number; amount: string; asking: string | null; original: string | null; floor: string | null; verdict: string; reason: string | null; status: string; error: string | null; expiresAt: string | null; actedBy: string | null };
 
 /**
  * An offer and what the rule made of it. eBay Best Offers get Todd's own
- * Accept / Decline; with `answerOn` (Whatnot, Mercari) the offer is answered
+ * Accept / Counter / Decline and a link to the offer on eBay; with `answerOn` (Whatnot, Mercari) the offer is answered
  * on that marketplace's own page and this only links there.
  */
-export function OfferPanel({ caseId, offer, answerOn = null }: { caseId: string; offer: OfferView; answerOn?: { name: string; url: string | null } | null }) {
+export function OfferPanel({ caseId, offer, answerOn = null, ebayUrl = null }: { caseId: string; offer: OfferView; ebayUrl?: string | null; answerOn?: { name: string; url: string | null } | null }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
-  const [confirm, setConfirm] = useState<"offer_accept" | "offer_decline" | null>(null);
+  const [confirm, setConfirm] = useState<"offer_accept" | "offer_decline" | "offer_counter" | null>(null);
+  const [price, setPrice] = useState("");
+  const [note, setNote] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const money = (v: string | null) => (v == null ? "—" : `$${Number(v).toFixed(2)}`);
   const stillOpen = offer.status === "open" || offer.status === "failed";
   const open = stillOpen && !answerOn;
-  async function act(action: "offer_accept" | "offer_decline") {
+  async function act(action: "offer_accept" | "offer_decline" | "offer_counter") {
     setBusy(true);
     setErr(null);
     try {
-      const res = await fetch(`/api/admin/inbox/${caseId}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, offerId: offer.id }) });
+      const res = await fetch(`/api/admin/inbox/${caseId}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, offerId: offer.id, ...(action === "offer_counter" ? { price, note } : {}) }) });
       const j = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
       if (!res.ok || !j.ok) setErr(j.error ?? "That didn't work.");
-      setConfirm(null);
+      // A refused counter keeps its form, so the price and note aren't lost.
+      if ((res.ok && j.ok) || action !== "offer_counter") setConfirm(null);
       router.refresh();
     } catch {
       setErr("Network problem — check eBay before trying again.");
@@ -391,6 +395,8 @@ export function OfferPanel({ caseId, offer, answerOn = null }: { caseId: string;
     }
   }
   const btn = "px-3 py-1.5 rounded border text-sm disabled:opacity-50";
+  const counter = checkCounter(price, { amount: Number(offer.amount), asking: offer.asking == null ? null : Number(offer.asking), quantity: offer.quantity });
+  const ebayLink = ebayUrl && <a href={ebayUrl} target="_blank" rel="noreferrer" className={`${btn} border-brand-ink/30 inline-block`}>Open offer on eBay</a>;
   return (
     <div className={`border rounded p-3 text-sm ${offer.status === "failed" ? "border-red-700/50 bg-red-50" : "border-brand-ink/15 bg-white"}`}>
       <div className="flex flex-wrap gap-x-6 gap-y-1">
@@ -401,6 +407,8 @@ export function OfferPanel({ caseId, offer, answerOn = null }: { caseId: string;
       {offer.reason && <p className="text-brand-ink/70 mt-1">{offer.reason}</p>}
       {offer.status === "accepted" && <p className="mt-1 text-green-800">Accepted{offer.actedBy ? ` by ${offer.actedBy}` : ""}.</p>}
       {offer.status === "declined" && <p className="mt-1">Declined{offer.actedBy ? ` by ${offer.actedBy}` : ""}.</p>}
+      {offer.status === "countered" && <p className="mt-1">Counter sent{offer.actedBy ? ` by ${offer.actedBy}` : ""}. Waiting on the buyer.</p>}
+      {offer.status === "countered" && ebayLink && <p className="mt-2">{ebayLink}</p>}
       {offer.status === "gone" && <p className="mt-1 text-brand-ink/60">This offer is no longer open on {answerOn?.name ?? "eBay"}.</p>}
       {stillOpen && answerOn && (
         <p className="mt-2">
@@ -412,10 +420,36 @@ export function OfferPanel({ caseId, offer, answerOn = null }: { caseId: string;
       {open && !confirm && (
         <div className="flex flex-wrap gap-2 mt-2">
           <button type="button" disabled={busy} onClick={() => setConfirm("offer_accept")} className={`${btn} border-brand-ink bg-brand-ink text-white`}>Accept {money(offer.amount)}</button>
+          {offer.quantity === 1 && <button type="button" disabled={busy} onClick={() => setConfirm("offer_counter")} className={`${btn} border-brand-ink`}>Counter</button>}
           <button type="button" disabled={busy} onClick={() => setConfirm("offer_decline")} className={`${btn} border-brand-ink/30`}>Decline</button>
+          {ebayLink}
         </div>
       )}
-      {open && confirm && (
+      {open && confirm === "offer_counter" && (
+        <form
+          className="mt-3 space-y-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (counter.ok && !busy) act("offer_counter");
+          }}
+        >
+          <label className="flex items-center gap-2">
+            <span>Your counter $</span>
+            <input value={price} onChange={(e) => setPrice(e.target.value)} inputMode="decimal" autoFocus placeholder="0.00" className="w-28 border border-brand-ink/20 rounded px-2 py-1" />
+          </label>
+          <label className="block">
+            <span className="text-xs text-brand-ink/60">Note to the buyer (optional) · {note.length}/{COUNTER_NOTE_MAX}</span>
+            <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} maxLength={COUNTER_NOTE_MAX} className="w-full border border-brand-ink/20 rounded p-2" />
+          </label>
+          {price.trim() && !counter.ok && <p className="text-red-700">{counter.error}</p>}
+          {counter.ok && <p className="text-xs text-brand-ink/60">If the buyer accepts, it&apos;s sold at this price.</p>}
+          <div className="flex flex-wrap gap-2">
+            <button type="submit" disabled={busy || !counter.ok} className={`${btn} border-brand-ink bg-brand-ink text-white`}>{busy ? "Sending…" : counter.ok ? `Send counter of $${counter.price.toFixed(2)}` : "Send counter"}</button>
+            <button type="button" disabled={busy} onClick={() => setConfirm(null)} className={`${btn} border-brand-ink/30`}>Cancel</button>
+          </div>
+        </form>
+      )}
+      {open && confirm && confirm !== "offer_counter" && (
         <div className="flex flex-wrap items-center gap-2 mt-2">
           <span>{confirm === "offer_accept" ? `Sell for ${money(offer.amount)}? This can't be undone.` : "Decline this offer?"}</span>
           <button type="button" disabled={busy} onClick={() => act(confirm)} className={`${btn} border-brand-ink bg-brand-ink text-white`}>{busy ? "Sending…" : confirm === "offer_accept" ? "Yes, accept" : "Yes, decline"}</button>

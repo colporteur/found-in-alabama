@@ -11,6 +11,7 @@ import { REPLY_MAX, feedbackWindow, isStandardEnvelope, noticeLink } from "@/lib
 import { trackingUrl } from "@/lib/tes/pirate-ship";
 import { CaseControls, CopyAndOpen, CopyButton, DeskStatus, OfferPanel } from "./CaseControls";
 import { offerForCase } from "@/lib/comms/ebay-offers";
+import { ebayOffersUrl } from "@/lib/comms/ebay-offers-core";
 import { claimsForOrders } from "@/lib/comms/claims";
 import { StartClaim } from "../claims/ClaimControls";
 import { problemFor, refundsForOrders } from "@/lib/comms/problems";
@@ -302,7 +303,8 @@ export default async function CasePage({ params }: { params: { id: string } }) {
         <OfferPanel
           caseId={c.id}
           answerOn={c.venue === "ebay" ? null : { name: venueName(c.venue), url: c.openUrl && /^https:\/\//.test(c.openUrl) ? c.openUrl : null }}
-          offer={{ id: offer.id, amount: offer.amount, asking: offer.asking, original: offer.original, floor: offer.floor, verdict: offer.verdict, reason: offer.reason, status: offer.status, error: offer.error, expiresAt: offer.expiresAt?.toISOString() ?? null, actedBy: offer.actedBy }}
+          ebayUrl={c.venue === "ebay" ? ebayOffersUrl(offer.itemRef) : null}
+          offer={{ id: offer.id, quantity: offer.quantity, amount: offer.amount, asking: offer.asking, original: offer.original, floor: offer.floor, verdict: offer.verdict, reason: offer.reason, status: offer.status, error: offer.error, expiresAt: offer.expiresAt?.toISOString() ?? null, actedBy: offer.actedBy }}
         />
       )}
       {latestAction && (
