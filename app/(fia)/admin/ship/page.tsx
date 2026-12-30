@@ -20,6 +20,7 @@ import { couponSettings } from "@/lib/shop/coupons";
 import { alabamaOrderIds } from "@/lib/shop/alabama";
 import { webOrderExtras, type WebOrderExtra } from "@/lib/fulfillment/web-orders";
 import { pickTally, type PickTally } from "@/lib/fulfillment/tally";
+import { loadRefundHints } from "@/lib/fulfillment/refunds";
 import { booksSettings } from "@/lib/books/books";
 import { DEFAULT_BOOKS_SETTINGS } from "@/lib/books/fees";
 
@@ -149,6 +150,11 @@ export default async function ShipPage({ searchParams }: { searchParams: { tab?:
     tab === "to_pick" || tab === "packed"
       ? await alabamaOrderIds(orders.map((o) => o.id)).catch((err) => (console.error("[ship] alabama check failed", err), new Set<string>()))
       : new Set<string>();
+  // Several orders from one buyer in one package: offer the shipping refund.
+  const refunds =
+    tab === "cancelled"
+      ? {}
+      : await loadRefundHints(orders.map((o) => o.id)).catch((err) => (console.error("[ship] refund hints failed", err), {}));
   // COUPON-2b: the invoice stock line's shelf per package (automatic, or picked).
   const coupon = await couponSettings().catch(() => null);
   const shelves =
@@ -183,6 +189,9 @@ export default async function ShipPage({ searchParams }: { searchParams: { tab?:
         <div className="flex items-center gap-3">
           <Link href="/admin/ship/coupons" className="text-sm underline text-brand-ink/70 hover:text-brand-ink">
             Invoice coupons
+          </Link>
+          <Link href="/admin/ship/refund" className="text-sm underline text-brand-ink/70 hover:text-brand-ink">
+            Shipping refunds
           </Link>
           <Link href="/admin/gift-cards" className="text-sm underline text-brand-ink/70 hover:text-brand-ink">
             Gift certificates
@@ -231,6 +240,7 @@ export default async function ShipPage({ searchParams }: { searchParams: { tab?:
         searches={searches}
         alabama={Array.from(alabama)}
         web={web}
+        refunds={refunds}
       />
     </section>
   );
