@@ -1853,6 +1853,34 @@ export const shipOrderLines = pgTable(
   })
 );
 
+/** Shipping given back when a buyer's separate orders went out in one package
+ *  (migration 0083, lib/fulfillment/refunds.ts). A record only. */
+export const shipRefunds = pgTable(
+  "ship_refunds",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    venue: text("venue").notNull(),
+    buyerUsername: text("buyer_username"),
+    buyerName: text("buyer_name"),
+    orderIds: uuid("order_ids").array().notNull(),
+    /** What each order paid when the refund was worked out: { id, ref, title, paid }[] */
+    orders: jsonb("orders").$type<Array<{ id: string; ref: string | null; title: string; paid: number | null }>>().notNull(),
+    shippingPaid: numeric("shipping_paid", { precision: 10, scale: 2 }).notNull(),
+    shippingCost: numeric("shipping_cost", { precision: 10, scale: 2 }).notNull(),
+    refund: numeric("refund", { precision: 10, scale: 2 }).notNull(),
+    refundedOn: date("refunded_on").notNull(),
+    /** Set when Todd removes the record; the row is kept. */
+    voidedAt: timestamp("voided_at"),
+    createdBy: text("created_by"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (t) => ({
+    ordersIdx: index("ship_refunds_orders_idx").using("gin", t.orderIds),
+    dayIdx: index("ship_refunds_day_idx").on(t.refundedOn),
+  })
+);
+
 // ── Books (Phase 4e) ────────────────────────────────────────────────────────
 // A haul / estate sale / auction lot: what was paid for a group of items.
 // Items point at it from registry_items.acquisition_id (optional).

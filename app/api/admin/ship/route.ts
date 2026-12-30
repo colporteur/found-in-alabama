@@ -3,6 +3,8 @@
 //       { action: "settings", startDate: "YYYY-MM-DD" }   start the queue
 //       { action: "shipped_before", date: "YYYY-MM-DD" }  first-day cleanup
 //       { action: "sync" }
+//       { action: "refund_save", id?, ids, cost, date }   note a shipping refund (orders shipped together)
+//       { action: "refund_void", id }
 // Changes only FIA's own ship_orders; nothing is sent to a marketplace.
 
 import { NextRequest, NextResponse } from "next/server";
@@ -10,6 +12,7 @@ import { auth } from "@/auth";
 import { parseSearchInput, searchPitchText } from "@/lib/shop/invoice-search";
 import { searchCounter } from "@/lib/shop/invoice-search-server";
 import { page2Live, page2Search } from "@/lib/shop/invoice-page2";
+import { saveRefund, voidRefund } from "@/lib/fulfillment/refunds";
 import {
   SHIP_ACTIONS,
   applyShipAction,
@@ -69,6 +72,14 @@ export async function POST(req: NextRequest) {
       const b = body as unknown as { id?: string; choice?: string | null };
       const n = await setPitchShelf(String(b.id ?? ""), b.choice ? String(b.choice) : null, who);
       return NextResponse.json({ ok: true, updated: n });
+    }
+    if (body.action === "refund_save") {
+      const b = body as unknown as { id?: string | null; ids?: string[]; cost?: string; date?: string };
+      return NextResponse.json({ ok: true, refund: await saveRefund(b, who) });
+    }
+    if (body.action === "refund_void") {
+      const b = body as unknown as { id?: string };
+      return NextResponse.json({ ok: true, updated: await voidRefund(String(b.id ?? "")) });
     }
     if (body.action === "sync") return NextResponse.json({ ok: true, sync: await syncShipQueue() });
     if (body.action === "shipped_before") {

@@ -4,6 +4,7 @@
 
 import Link from "next/link";
 import { booksReady, monthReport } from "@/lib/books/books";
+import { refundHref } from "@/lib/fulfillment/refunds-core";
 import { PostageInput } from "./BooksControls";
 
 export const dynamic = "force-dynamic";
@@ -53,7 +54,8 @@ export default async function BooksPage({ searchParams }: { searchParams: { mont
           <p className="text-sm text-brand-ink/60 mt-2 max-w-2xl">
             Every package from the to-ship queue. eBay fees are eBay&apos;s own; other venues&apos; fees are estimates
             (edit the rates in settings). Postage is $0 where the buyer pays the label; type it in for the rest. Item
-            cost comes from the item or its haul.
+            cost comes from the item or its haul.{" "}
+            <Link href="/admin/ship/refund" className="underline">Shipping you refunded</Link> is taken off the sale it came from.
           </p>
         </div>
         <div className="flex flex-wrap gap-2 text-sm">
@@ -77,12 +79,13 @@ export default async function BooksPage({ searchParams }: { searchParams: { mont
         </div>
       </div>
 
-      <div className="grid gap-3 grid-cols-2 md:grid-cols-6 mb-8">
+      <div className="grid gap-3 grid-cols-2 md:grid-cols-7 mb-8">
         {[
           ["Sales", String(t.orders)],
           ["Revenue", money(t.revenue)],
           ["Fees", money(t.fees)],
           ["Postage", money(t.shipping)],
+          ["Shipping refunded", money(t.shippingRefunds)],
           ["Item cost", money(t.itemCost)],
           ["Profit", money(t.profit)],
         ].map(([k, v]) => (
@@ -122,6 +125,7 @@ export default async function BooksPage({ searchParams }: { searchParams: { mont
                 <th className="py-2 text-right">Revenue</th>
                 <th className="py-2 text-right">Fees</th>
                 <th className="py-2 text-right">Postage</th>
+                <th className="py-2 text-right">Refunded</th>
                 <th className="py-2 text-right">Item cost</th>
                 <th className="py-2 text-right">Profit</th>
               </tr>
@@ -159,6 +163,9 @@ export default async function BooksPage({ searchParams }: { searchParams: { mont
                     ) : (
                       <PostageInput orderId={o.id} value={o.shippingCostEntered} />
                     )}
+                  </td>
+                  <td className="py-2 text-right whitespace-nowrap">
+                    {o.shippingRefund > 0 && <Link href={refundHref([o.id])} className="underline" title="Open the shipping refund">{money(o.shippingRefund)}</Link>}
                   </td>
                   <td className="py-2 text-right whitespace-nowrap">{money(o.itemCost)}</td>
                   <td className={`py-2 text-right whitespace-nowrap font-semibold ${o.incomplete ? "text-amber-800" : ""}`}>

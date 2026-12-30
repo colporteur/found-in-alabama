@@ -32,3 +32,13 @@ test("settings parse keeps defaults and clamps bad values", () => {
   assert.deepEqual(s.buyerPaidLabel, ["depop"]);
   assert.equal(s.fees.poshmark.flatUnder?.fee, 2.95);
 });
+
+test("shipping given back comes off the profit, not the revenue or the fee estimate", () => {
+  const o = { venue: "ebay", itemsTotal: 9, shippingPaid: 6.01, actualFees: null, shippingCost: 1.5, itemCost: 1, unknownCostLines: 0 };
+  const before = orderProfit(o, S);
+  const after = orderProfit({ ...o, shippingRefund: 4.47 }, S);
+  assert.equal(before.shippingRefund, 0);
+  assert.equal(after.revenue, before.revenue);
+  assert.equal(after.fees, before.fees);
+  assert.equal(after.profit, Math.round((before.profit - 4.47) * 100) / 100);
+});

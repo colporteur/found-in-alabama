@@ -75,6 +75,9 @@ export type InvoiceData = {
   } | null;
   /** The published journal post every item came from, when FIA knows it. */
   haul?: { slug: string; title: string; qrSvg: string | null } | null;
+  /** Its buyer has several orders going in one package, so part of the
+   *  shipping may be owed back (lib/fulfillment/refunds.ts). */
+  refund?: { href: string; orders: number; paid: number; refunded: number | null } | null;
   lines: Array<{ id: string; title: string; qty: number; price: number | null; img: string | null; sku: string | null }>;
 };
 
@@ -93,7 +96,7 @@ function waitForImages(timeoutMs = 30000): Promise<unknown> {
   return Promise.race([Promise.all([...loads, ...decodes]), new Promise((r) => setTimeout(r, timeoutMs))]);
 }
 
-function Brand({ which }: { which: "fia" | "tes" | "rnr" }) {
+export function Brand({ which }: { which: "fia" | "tes" | "rnr" }) {
   if (which === "rnr") {
     return (
       <div className="inv-brand inv-brand-tes">
@@ -774,6 +777,8 @@ export function InvoiceSheets({ invoices, journalQr = null, weBuyLines = NO_LINE
       return n;
     });
   }, []);
+  // One shipping refund link per package, not per order.
+  const refunds = Array.from(new Map(invoices.flatMap((i) => (i.refund ? [[i.refund.href, { ...i.refund, buyer: i.buyer ?? "buyer" }] as const] : []))).values());
   const withCode = invoices.filter((i) => i.coupon).map((i) => i.id);
   const couponHref = (ids: string[]) => `/admin/labels/coupon?ship=${ids.join(",")}`;
 
@@ -875,6 +880,20 @@ export function InvoiceSheets({ invoices, journalQr = null, weBuyLines = NO_LINE
             </a>
           </span>
         )}
+        {refunds.length > 0 && (
+          <span className="inv-dymo">
+            Shipping refund:{" "}
+            {refunds.map((r, i) => (
+              <Fragment key={r.href}>
+                {i > 0 && " · "}
+                <a href={r.href} target="_blank" rel="noopener noreferrer" title="Work out the shipping refund for orders going in one package, and print a label for it">
+                  {r.buyer}
+                </a>{" "}
+                ({r.refunded != null ? `${money(r.refunded)} on file` : `${r.orders} orders, ${money(r.paid)} paid`})
+              </Fragment>
+            ))}
+          </span>
+        )}
         {note && <span>{note}</span>}
       </div>
       <p className="no-print inv-hint">
@@ -921,7 +940,7 @@ export function InvoiceSheets({ invoices, journalQr = null, weBuyLines = NO_LINE
   );
 }
 
-const INVOICE_CSS = `
+export const INVOICE_CSS = `
   .inv-page { background: #e9e5da; padding: 12px 0 40px; font-family: Inter, "Segoe UI", Roboto, Arial, sans-serif; color: #000; }
   .inv-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; max-width: 760px; margin: 0 auto; padding: 10px 16px;
     background: #faf7f0; border-bottom: 3px solid #fcc419; font-size: 14px; }

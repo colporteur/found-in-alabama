@@ -5,6 +5,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { dayLabel, refundHref, type RefundHint } from "@/lib/fulfillment/refunds-core";
 import type { ShipOrder, ShipTab } from "@/lib/fulfillment/queue";
 import type { WebOrderExtra } from "@/lib/fulfillment/web-orders";
 
@@ -248,6 +249,7 @@ export function ShipTable({
   searches = null,
   alabama = [],
   web = {},
+  refunds = {},
 }: {
   orders: ShipOrder[];
   tab: ShipTab;
@@ -258,6 +260,8 @@ export function ShipTable({
   alabama?: string[];
   /** Website / Hip packages: delist state and Pirate Ship handoff, by package id. */
   web?: Record<string, WebOrderExtra[]>;
+  /** Packages that ship with others from the same buyer, or have a shipping refund on file. */
+  refunds?: Record<string, RefundHint>;
 }) {
   const alSet = useMemo(() => new Set(alabama), [alabama]);
   const router = useRouter();
@@ -509,6 +513,24 @@ export function ShipTable({
                         >
                           Combine
                         </button>
+                      </div>
+                    )}
+                    {refunds[o.id] && (
+                      <div className="text-xs mt-1">
+                        <span className={`px-1.5 py-0.5 rounded ${refunds[o.id].saved ? "bg-green-100 text-green-800" : "bg-amber-100 text-amber-800"}`}>
+                          {refunds[o.id].saved
+                            ? `Shipping refund of ${money(refunds[o.id].saved!.refund)} on ${dayLabel(refunds[o.id].saved!.date)}`
+                            : `${refunds[o.id].orders} orders from this buyer · ${money(refunds[o.id].paid)} shipping paid`}
+                        </span>
+                        <a
+                          href={refundHref(refunds[o.id].ids)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="ml-2 underline text-brand-ink/70"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          {refunds[o.id].saved ? "Open or reprint" : "Shipping refund"}
+                        </a>
                       </div>
                     )}
                     {o.invoicePrintedAt && tab === "to_pick" && (

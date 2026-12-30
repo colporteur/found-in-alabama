@@ -73,6 +73,8 @@ export type ProfitInput = {
   shippingPaid: number | null;
   actualFees: number | null;
   shippingCost: number | null;
+  /** Shipping given back to the buyer (lib/fulfillment/refunds.ts). */
+  shippingRefund?: number;
   /** Known item costs summed; `unknownCostLines` counts lines without one. */
   itemCost: number;
   unknownCostLines: number;
@@ -83,6 +85,8 @@ export type Profit = {
   fees: number;
   feesEstimated: boolean;
   shippingCost: number | null;
+  /** Taken off the profit; `revenue` stays what the buyer first paid, to match the marketplace's own records. */
+  shippingRefund: number;
   itemCost: number;
   profit: number;
   /** True when shipping cost or an item cost is missing (profit is an upper bound). */
@@ -94,12 +98,14 @@ export function orderProfit(o: ProfitInput, s: BooksSettings): Profit {
   const feesEstimated = o.actualFees == null;
   const fees = feesEstimated ? estimateFee(o.venue, revenue, s) : r2(o.actualFees!);
   const shippingCost = o.shippingCost ?? (s.buyerPaidLabel.includes(o.venue) ? 0 : null);
-  const profit = r2(revenue - fees - (shippingCost ?? 0) - o.itemCost);
+  const shippingRefund = r2(o.shippingRefund ?? 0);
+  const profit = r2(revenue - fees - (shippingCost ?? 0) - shippingRefund - o.itemCost);
   return {
     revenue,
     fees,
     feesEstimated,
     shippingCost,
+    shippingRefund,
     itemCost: r2(o.itemCost),
     profit,
     incomplete: shippingCost == null || o.unknownCostLines > 0,

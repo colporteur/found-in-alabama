@@ -30,6 +30,8 @@ import { EBAY_STORE_URL, page2Picks, typicalPrice, venuePitch, type Page2Item } 
 import { JOURNAL_URL, packageHaul } from "@/lib/shop/invoice-options";
 import { haulSlugsForOrders } from "@/lib/shop/invoice-story";
 import { getAllPosts } from "@/lib/posts";
+import { loadRefundHints } from "@/lib/fulfillment/refunds";
+import { refundHref } from "@/lib/fulfillment/refunds-core";
 import { InvoiceSheets, type InvoiceData } from "./InvoiceSheets";
 
 export const dynamic = "force-dynamic";
@@ -165,6 +167,9 @@ export default async function InvoicesPage({ searchParams }: { searchParams: { i
     if (!haulQr.has(slug)) haulQr.set(slug, await qrFor(`${JOURNAL_URL}/${slug}`));
   }
   const journalQr = await qrFor(JOURNAL_URL);
+  // Buyers with several orders going in one package: a link to work out what
+  // to give back on shipping.
+  const refundHint = await loadRefundHints(orders.map((o) => o.id)).catch((err) => (console.error("[invoices] refund hints failed", err), {} as Awaited<ReturnType<typeof loadRefundHints>>));
   const data: InvoiceData[] = orders.map((o) => {
     const website = o.venue === "tes" || o.venue === "fia" || o.venue === "rnr";
     return {
@@ -202,6 +207,10 @@ export default async function InvoicesPage({ searchParams }: { searchParams: { i
       })(),
       weBuy: weBuyFor(o.id),
       near: alabama.has(o.id) || georgia.has(o.id),
+      refund: (() => {
+        const h = refundHint[o.id];
+        return h ? { href: refundHref(h.ids), orders: h.orders, paid: h.paid, refunded: h.saved?.refund ?? null } : null;
+      })(),
       page2: page2.get(o.id) ?? null,
       haul: (() => {
         const slug = haulOf.get(o.id);
