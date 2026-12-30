@@ -8,7 +8,7 @@ import { db } from "@/db";
 import { sql } from "drizzle-orm";
 import { addressLines } from "@/lib/labels/address";
 import { decodeEntities } from "@/lib/ebay/entities";
-import { buyerKey, calcRefund, cleanDay, parseCost, refundHints, type RefundHint, type RefundOrder, type SavedRefund } from "./refunds-core";
+import { buyerKey, calcRefund, cleanDay, parseCost, refundHints, splitRefund, type RefundHint, type RefundOrder, type SavedRefund } from "./refunds-core";
 
 type Row = Record<string, unknown>;
 const rows = async (q: ReturnType<typeof sql>): Promise<Row[]> => ((await db.execute(q)) as { rows?: Row[] }).rows ?? [];
@@ -90,6 +90,17 @@ export async function refundsFor(ids: string[]): Promise<SavedRefund[]> {
 
 export async function recentRefunds(limit = 200): Promise<SavedRefund[]> {
   return (await rows(sql`${SAVED} WHERE r.voided_at IS NULL ORDER BY r.refunded_on DESC, r.created_at DESC LIMIT ${limit}`)).map(toSaved);
+}
+
+/** For the books: how much shipping was given back on each of these orders. */
+export async function refundShares(ids: string[]): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  if (!ids.length || !(await refundsReady())) return out;
+  for (const r of await rows(sql`${SAVED} WHERE r.voided_at IS NULL AND r.order_ids && ${idArray(ids.filter((id) => UUID.test(id)))}`)) {
+    const s = toSaved(r);
+    splitRefund(s.orders, s.refund).forEach((share, id) => out.set(id, share));
+  }
+  return out;
 }
 
 /** Per package on screen: does it ship with others from the same buyer, or already have a refund on file? */

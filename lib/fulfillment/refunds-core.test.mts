@@ -1,7 +1,7 @@
 // Run: npx tsx --test lib/fulfillment/refunds-core.test.mts
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buyerKey, calcRefund, cleanDay, dayLabel, parseCost, refundHints, shipsWith, type RefundOrder, type SavedRefund } from "./refunds-core";
+import { buyerKey, calcRefund, cleanDay, dayLabel, parseCost, refundHints, shipsWith, splitRefund, type RefundOrder, type SavedRefund } from "./refunds-core";
 
 const o = (id: string, extra: Partial<RefundOrder> = {}): RefundOrder => ({
   id, venue: "ebay", ref: `00-${id}`, buyerUsername: "sample_buyer", buyerName: "Sample Buyer", status: "to_pick",
@@ -18,6 +18,16 @@ test("postage at or above what was paid refunds nothing; unknown shipping is cou
   assert.equal(calcRefund([5, 5], 10).refund, 0);
   assert.equal(calcRefund([5, 5], 12).refund, 0);
   assert.deepEqual(calcRefund([5, null], 2), { paid: 5, refund: 3, unknown: 1 });
+});
+
+test("a refund is split by the shipping each order paid, to the cent", () => {
+  const paid = [6.01, 5.77, 6.01, 6.01, 6.32, 1.25, 6.32, 6.32];
+  for (const refund of [32.71, 44.01, 0.01, 10]) {
+    const shares = Array.from(splitRefund(paid.map((p, i) => ({ id: String(i), paid: p })), refund).values());
+    assert.equal(shares.reduce((a, s) => a + Math.round(s * 100), 0), Math.round(refund * 100));
+    shares.forEach((s, i) => assert.ok(s >= 0 && s <= paid[i], `${s} of ${paid[i]}`));
+  }
+  assert.deepEqual(Array.from(splitRefund([{ id: "a", paid: 5 }, { id: "b", paid: null }], 3)), [["a", 3], ["b", 0]]);
 });
 
 test("typed amounts", () => {

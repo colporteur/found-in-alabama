@@ -13,6 +13,7 @@
 import { db } from "@/db";
 import { sql } from "drizzle-orm";
 import { DEFAULT_BOOKS_SETTINGS, orderProfit, parseBooksSettings, type BooksSettings, type Profit } from "./fees";
+import { refundShares } from "@/lib/fulfillment/refunds";
 import { getAllPosts } from "@/lib/posts";
 import { getKnownSlugs } from "@/lib/posts-slugs";
 
@@ -308,7 +309,7 @@ export type BookOrder = {
 export type MonthReport = {
   month: string;
   orders: BookOrder[];
-  totals: { orders: number; revenue: number; fees: number; shipping: number; itemCost: number; profit: number; incomplete: number };
+  totals: { orders: number; revenue: number; fees: number; shipping: number; shippingRefunds: number; itemCost: number; profit: number; incomplete: number };
   byVenue: Array<{ venue: string; orders: number; revenue: number; profit: number }>;
 };
 
@@ -334,6 +335,9 @@ export async function monthReport(month: string): Promise<MonthReport> {
       AND EXISTS (SELECT 1 FROM ship_order_lines l WHERE l.order_id = o.id)
     ORDER BY o.sold_at`);
 
+  // Shipping given back counts against the sale it came from, whatever day it was sent.
+  const givenBack = await refundShares(list.map((r) => String(r.id)));
+
   const orders: BookOrder[] = list.map((r) => {
     const lines = ((r.lines as Row[]) ?? []).map((l) => ({
       title: String(l.title ?? "(no title)"),
@@ -349,6 +353,7 @@ export async function monthReport(month: string): Promise<MonthReport> {
         shippingPaid: numOrNull(r.shipping_paid),
         actualFees: numOrNull(r.venue_fees),
         shippingCost: numOrNull(r.shipping_cost),
+        shippingRefund: givenBack.get(String(r.id)) ?? 0,
         itemCost: lines.reduce((a, l) => a + (l.cost ?? 0), 0),
         unknownCostLines: lines.filter((l) => l.cost == null).length,
       },
@@ -384,6 +389,7 @@ export async function monthReport(month: string): Promise<MonthReport> {
       revenue: sum((o) => o.revenue),
       fees: sum((o) => o.fees),
       shipping: sum((o) => o.shippingCost ?? 0),
+      shippingRefunds: sum((o) => o.shippingRefund),
       itemCost: sum((o) => o.itemCost),
       profit: sum((o) => o.profit),
       incomplete: orders.filter((o) => o.incomplete).length,
@@ -398,7 +404,7 @@ const csvCell = (v: unknown) => {
 };
 
 export function reportCsv(r: MonthReport): string {
-  const head = ["sold_at", "venue", "order", "items", "bins", "revenue", "fees", "fees_estimated", "postage", "item_cost", "profit", "incomplete"];
+  const head = ["sold_at", "venue", "order", "items", "bins", "revenue", "fees", "fees_estimated", "postage", "shipping_refund", "item_cost", "profit", "incomplete"];
   const lines = r.orders.map((o) =>
     [
       o.soldAt,
@@ -410,6 +416,7 @@ export function reportCsv(r: MonthReport): string {
       o.fees.toFixed(2),
       o.feesEstimated ? "yes" : "no",
       o.shippingCost == null ? "" : o.shippingCost.toFixed(2),
+      o.shippingRefund.toFixed(2),
       o.itemCost.toFixed(2),
       o.profit.toFixed(2),
       o.incomplete ? "yes" : "no",

@@ -49,6 +49,23 @@ export function calcRefund(paid: Array<number | null>, cost: number | null): { p
   };
 }
 
+/** Each order's share of a refund, by the shipping it paid; the shares add up
+ *  to the refund exactly. The books count one package's refund per order. */
+export function splitRefund(orders: Array<{ id: string; paid: number | null }>, refund: number): Map<string, number> {
+  const total = orders.reduce((a, o) => a + cents(o.paid ?? 0), 0);
+  const out = new Map<string, number>();
+  let paidSoFar = 0;
+  let givenSoFar = 0;
+  for (const o of orders) {
+    // Rounding the running total, not each share, leaves no stray cent.
+    paidSoFar += cents(o.paid ?? 0);
+    const upTo = total > 0 ? Math.round((cents(refund) * paidSoFar) / total) : 0;
+    out.set(o.id, (upTo - givenSoFar) / 100);
+    givenSoFar = upTo;
+  }
+  return out;
+}
+
 /** "$12.40" → 12.4; anything that isn't a plain amount → null. */
 export function parseCost(raw: unknown): number | null {
   const s = String(raw ?? "").trim().replace(/^\$\s*/, "");

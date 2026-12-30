@@ -432,7 +432,7 @@ const profitMonth: ToolDef = {
   name: "profit_month",
   title: "Profit for a month",
   description:
-    "The books for one month: revenue, estimated venue fees, postage, item cost and profit per venue and in total, from FIA's to-ship queue (which starts Oct 9 2026 — earlier months are empty). 'incomplete' counts orders missing a price or cost.",
+    "The books for one month: revenue, estimated venue fees, postage, shipping refunded to buyers, item cost and profit per venue and in total, from FIA's to-ship queue (which starts Oct 9 2026 — earlier months are empty). 'incomplete' counts orders missing a price or cost.",
   inputSchema: { type: "object", properties: { month: { type: "string", description: "YYYY-MM, default this month" } } },
   run: async (a) => {
     const month = argStr(a, "month", 7) ?? todayCentral().slice(0, 7);
@@ -449,6 +449,7 @@ const profitMonth: ToolDef = {
         revenue: o.revenue,
         fees: o.fees,
         postage: o.shippingCost,
+        shippingRefunded: o.shippingRefund,
         itemCost: o.itemCost,
         incomplete: o.incomplete,
         profit: o.profit,
