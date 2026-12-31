@@ -12,6 +12,7 @@ import { auth } from "@/auth";
 import { parseSearchInput, searchPitchText } from "@/lib/shop/invoice-search";
 import { searchCounter } from "@/lib/shop/invoice-search-server";
 import { page2Live, page2Search } from "@/lib/shop/invoice-page2";
+import { matchWithAi, saveChosen } from "@/lib/shop/shelf-match";
 import { saveRefund, voidRefund } from "@/lib/fulfillment/refunds";
 import {
   SHIP_ACTIONS,
@@ -25,6 +26,7 @@ import {
 } from "@/lib/fulfillment/queue";
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
@@ -67,6 +69,17 @@ export async function POST(req: NextRequest) {
     if (body.action === "page2_live") {
       const b = body as unknown as { venue?: string };
       return NextResponse.json({ ok: true, live: await page2Live(String(b.venue ?? "ebay"), Array.isArray(body.ids) ? body.ids.map(String) : []) });
+    }
+    // Invoice screen: the AI's four for one package (null = keep the rules' list).
+    if (body.action === "shelf_match") {
+      const b = body as unknown as { id?: string };
+      return NextResponse.json({ ok: true, match: await matchWithAi(String(b.id ?? "")) });
+    }
+    // Invoice screen: what Todd picked by hand, for later matches to learn from.
+    if (body.action === "shelf_chosen") {
+      const b = body as unknown as { id?: string; shown?: unknown; chosen?: unknown };
+      await saveChosen(String(b.id ?? ""), b.shown, b.chosen);
+      return NextResponse.json({ ok: true });
     }
     if (body.action === "pitch_shelf") {
       const b = body as unknown as { id?: string; choice?: string | null };

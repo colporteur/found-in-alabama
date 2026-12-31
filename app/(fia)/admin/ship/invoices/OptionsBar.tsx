@@ -18,6 +18,7 @@ export function OptionsBar({
   second,
   storyMode,
   sold,
+  matching = false,
   onChange,
 }: {
   /** As it came, before this invoice's choices. */
@@ -29,6 +30,8 @@ export function OptionsBar({
   /** The toolbar's choice, used until this invoice has its own. */
   storyMode: StoryMode;
   sold: ReadonlySet<string>;
+  /** The AI is still choosing this package's items. */
+  matching?: boolean;
   onChange: (patch: Partial<InvoiceOptions>) => void;
 }) {
   const [noteOpen, setNoteOpen] = useState(false);
@@ -78,6 +81,18 @@ export function OptionsBar({
           </button>
         )}
       </div>
+      {inv.page2?.match && second && (options.picks?.length ?? 0) < PICK_LIMIT && (
+        <p className="inv-opts-where">
+          {matching ? (
+            "Choosing items…"
+          ) : (
+            <>
+              {!inv.page2.match.sure && <b className="inv-opts-look">Worth a look: </b>}
+              {inv.page2.match.about ? `items matched for ${inv.page2.match.about}` : inv.page2.match.sure ? "items matched by place, words and kind" : "no strong match in stock, or not sure what they collect"}
+            </>
+          )}
+        </p>
+      )}
       {mode === "haul" && (
         <p className="inv-opts-where">{inv.haul ? `Links to: ${inv.haul.title}` : "No single published haul on record, so it links to the general page."}</p>
       )}
@@ -154,9 +169,9 @@ function Picker({ inv, picks, onPicks }: { inv: InvoiceData; picks: Page2Item[];
         {state === "failed" ? (
           <span className="inv-opts-warn">The search didn&apos;t work. Try again.</span>
         ) : found ? (
-          `${found.length === 0 ? "Nothing found" : `${found.length} found`} for that search. Clear it to see the shelf again.`
+          `${found.length === 0 ? "Nothing found" : `${found.length} found`} for that search. Clear it to see the matches again.`
         ) : (
-          "From the same shelf, closest in price."
+          p2.match ? "Best matches first." : "From the same shelf, closest in price."
         )}{" "}
         {picks.length} of {PICK_LIMIT} chosen; empty places fill automatically.
       </p>
