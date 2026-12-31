@@ -1853,6 +1853,23 @@ export const shipOrderLines = pgTable(
   })
 );
 
+/** "More from the same shelf" per package: the AI's answer and Todd's own
+ *  picks (migration 0084, lib/shop/shelf-match.ts). */
+export const invoiceMatches = pgTable("invoice_matches", {
+  shipOrderId: uuid("ship_order_id").primaryKey(),
+  /** What the answer was for; a changed order, shelf or search asks again. */
+  matchKey: text("match_key"),
+  about: text("about"),
+  sure: boolean("sure"),
+  picks: jsonb("picks").$type<Array<{ id: string; title: string }>>(),
+  model: text("model"),
+  matchedAt: timestamp("matched_at"),
+  /** The four offered when Todd chose, and what he chose instead. */
+  shown: jsonb("shown").$type<Array<{ id: string; title: string }>>(),
+  chosen: jsonb("chosen").$type<Array<{ id: string; title: string }>>(),
+  chosenAt: timestamp("chosen_at"),
+});
+
 /** Shipping given back when a buyer's separate orders went out in one package
  *  (migration 0083, lib/fulfillment/refunds.ts). A record only. */
 export const shipRefunds = pgTable(

@@ -8,7 +8,7 @@
 
 import { Fragment, type CSSProperties, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { planForced, planInvoiceExtras, ROOM_STEPS, type CouponLayout } from "@/lib/shop/coupon-fit";
-import { chosenWeBuy, cleanOptions, JOURNAL_SHOWN, mergePicks, storyLine, withOption, type InvoiceOptions, type StoryLine, type StoryMode } from "@/lib/shop/invoice-options";
+import { chosenWeBuy, cleanOptions, JOURNAL_SHOWN, mergePicks, PICK_LIMIT, storyLine, withOption, type InvoiceOptions, type StoryLine, type StoryMode } from "@/lib/shop/invoice-options";
 import type { Page2Item } from "@/lib/shop/invoice-page2-core";
 import { SITES } from "@/lib/sites";
 import { OptionsBar } from "./OptionsBar";
@@ -67,6 +67,8 @@ export type InvoiceData = {
     stock: string | null;
     /** Best first; the first four print unless Todd picks others. */
     items: Page2Item[];
+    /** How they were chosen (lib/shop/shelf-match.ts); null = the old way, by shelf and price. */
+    match?: ShelfMatchInfo | null;
     /** The marketplace key and the buyer's typical price, for "Choose items". */
     venue: string;
     target: number | null;
@@ -670,6 +672,59 @@ const LABEL_CONTENT_IN = 6 - 0.3;
 
 const NO_LINES: WeBuyLine[] = [];
 
+/** Who chose a package's items, what for, and whether it's a guess. */
+export type ShelfMatchInfo = { by: "rules" | "ai"; about: string | null; sure: boolean };
+
+const AI_MATCH_KEY = "fia.invoices.aiMatch";
+const AI_MATCH_AT_ONCE = 4;
+const AI_MATCH_WAIT_MS = 45_000;
+
+/** The AI's items for each package that has a second label and none saved
+ *  yet, a few at a time. A package it can't do keeps the list it came with. */
+function useAiMatches(invoices: InvoiceData[], wanted: (i: InvoiceData) => boolean) {
+  const [found, setFound] = useState<Record<string, { items: Page2Item[]; match: ShelfMatchInfo }>>({});
+  const [waiting, setWaiting] = useState<ReadonlySet<string>>(new Set());
+  const [failed, setFailed] = useState(0);
+  const asked = useRef(new Set<string>());
+  const queue = useRef<string[]>([]);
+  const running = useRef(0);
+  const need = invoices.filter((i) => i.page2?.match && i.page2.match.by !== "ai" && wanted(i)).map((i) => i.id).join(",");
+  useEffect(() => {
+    const fresh = need.split(",").filter((id) => id && !asked.current.has(id));
+    if (!fresh.length) return;
+    for (const id of fresh) asked.current.add(id);
+    queue.current.push(...fresh);
+    setWaiting((w) => new Set([...Array.from(w), ...fresh]));
+    const next = async () => {
+      const id = queue.current.shift();
+      if (!id) return;
+      running.current++;
+      const stop = new AbortController();
+      const timer = setTimeout(() => stop.abort(), AI_MATCH_WAIT_MS);
+      try {
+        const res = await fetch("/api/admin/ship", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "shelf_match", id }),
+          signal: stop.signal,
+        });
+        const m = res.ok ? (await res.json())?.match : null;
+        if (Array.isArray(m?.items) && m.items.length) setFound((f) => ({ ...f, [id]: { items: m.items, match: { by: "ai", about: m.about ?? null, sure: m.sure === true } } }));
+        else setFailed((n) => n + 1);
+      } catch {
+        setFailed((n) => n + 1);
+      } finally {
+        clearTimeout(timer);
+        running.current--;
+        setWaiting((w) => new Set(Array.from(w).filter((x) => x !== id)));
+        void next();
+      }
+    };
+    while (running.current < AI_MATCH_AT_ONCE && queue.current.length) void next();
+  }, [need]);
+  return { found, waiting, failed };
+}
+
 export function InvoiceSheets({ invoices, journalQr = null, weBuyLines = NO_LINES }: { /** The stores buying now, for the per-invoice choice. */ weBuyLines?: WeBuyLine[]; invoices: InvoiceData[]; /** QR code (SVG) to the general journal page. */ journalQr?: string | null }) {
   const [photos, setPhotos] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -740,14 +795,40 @@ export function InvoiceSheets({ invoices, journalQr = null, weBuyLines = NO_LINE
       }
     } catch {}
   }, [invoices]);
+  const chosenTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   const setOption = (id: string, patch: Partial<InvoiceOptions>) => {
     const next = withOption(options, id, patch);
     setOptions(next);
+    // Hand-picked items also go to FIA, beside what was offered, so later
+    // matches can learn from them. A failure costs nothing here.
+    if ("picks" in patch) {
+      const auto = (found[id]?.items ?? invoices.find((i) => i.id === id)?.page2?.items ?? []).slice(0, PICK_LIMIT);
+      clearTimeout(chosenTimers.current[id]);
+      chosenTimers.current[id] = setTimeout(() => {
+        fetch("/api/admin/ship", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "shelf_chosen", id, shown: auto, chosen: next[id]?.picks ?? [] }),
+          keepalive: true,
+        }).catch(() => {});
+      }, 1500);
+    }
     try {
       localStorage.setItem(OPTIONS_KEY, JSON.stringify(next));
     } catch {}
   };
   const hasPage2 = (i: InvoiceData) => !!i.page2 && (options[i.id]?.page2 ?? page2On);
+  // AI matching: on unless turned off; remembered on this computer. Nothing
+  // is asked until the saved choices have loaded.
+  const [aiMatch, setAiMatch] = useState<boolean | null>(null);
+  useEffect(() => {
+    try {
+      setAiMatch(localStorage.getItem(AI_MATCH_KEY) !== "0");
+    } catch {
+      setAiMatch(true);
+    }
+  }, []);
+  const { found, waiting, failed } = useAiMatches(invoices, (i) => aiMatch === true && hasPage2(i) && (options[i.id]?.picks?.length ?? 0) < PICK_LIMIT);
   const page2Able = invoices.filter((i) => i.page2).length;
   const page2Count = invoices.filter(hasPage2).length;
   const storyFor = (i: InvoiceData): Story | null => {
@@ -781,6 +862,8 @@ export function InvoiceSheets({ invoices, journalQr = null, weBuyLines = NO_LINE
   const refunds = Array.from(new Map(invoices.flatMap((i) => (i.refund ? [[i.refund.href, { ...i.refund, buyer: i.buyer ?? "buyer" }] as const] : []))).values());
   const withCode = invoices.filter((i) => i.coupon).map((i) => i.id);
   const couponHref = (ids: string[]) => `/admin/labels/coupon?ship=${ids.join(",")}`;
+
+  const matching = aiMatch ? invoices.filter((i) => waiting.has(i.id) && hasPage2(i)).length : 0;
 
   async function print() {
     setBusy(true);
@@ -859,10 +942,23 @@ export function InvoiceSheets({ invoices, journalQr = null, weBuyLines = NO_LINE
                 with photos
               </label>
             )}
+            {page2Count > 0 && (
+              <label title="AI reads what each buyer bought and chooses the four items under More from the same shelf. Off: matching words, places and collecting fields only.">
+                <input
+                  type="checkbox"
+                  checked={aiMatch === true}
+                  onChange={(e) => {
+                    setAiMatch(e.target.checked);
+                    remember(AI_MATCH_KEY, e.target.checked);
+                  }}
+                />{" "}
+                AI matching
+              </label>
+            )}
           </>
         )}
-        <button type="button" onClick={print} disabled={busy || !invoices.length}>
-          {busy ? "Loading photos…" : "Print"}
+        <button type="button" onClick={print} disabled={busy || matching > 0 || !invoices.length}>
+          {busy ? "Loading photos…" : matching > 0 ? `Matching items… (${matching} left)` : "Print"}
         </button>
         {withCode.length > 0 && (
           <span className="inv-dymo">
@@ -895,13 +991,20 @@ export function InvoiceSheets({ invoices, journalQr = null, weBuyLines = NO_LINE
           </span>
         )}
         {note && <span>{note}</span>}
+        {failed > 0 && matching === 0 && (
+          <span className="inv-warn">
+            AI matching didn&apos;t answer for {failed} invoice{failed === 1 ? "" : "s"}; {failed === 1 ? "it has" : "they have"} the automatic items.
+          </span>
+        )}
       </div>
       <p className="no-print inv-hint">
         Zebra TLP 2844 · portrait · paper 4 × 6 in · scale 100% · headers and footers off. Prices are what the sale
         recorded; if you took an offer, click a price to change it.
       </p>
       {!invoices.length && <p className="no-print inv-hint">No packages selected.</p>}
-      {shown.map((given) => {
+      {shown.map((came) => {
+        const ai = aiMatch ? found[came.id] : undefined;
+        const given = ai && came.page2 ? { ...came, page2: { ...came.page2, ...ai } } : came;
         const o = options[given.id] ?? {};
         const inv = { ...given, weBuy: chosenWeBuy(o.weBuy, given.weBuy, weBuyLines) };
         const second = hasPage2(inv);
@@ -912,7 +1015,7 @@ export function InvoiceSheets({ invoices, journalQr = null, weBuyLines = NO_LINE
         const picked = picks.filter((p) => !p.id || !gone.has(p.id)).length;
         return (
           <Fragment key={inv.id}>
-            <OptionsBar inv={given} weBuyLines={weBuyLines} options={o} second={second} storyMode={storyMode} sold={gone} onChange={(patch) => setOption(inv.id, patch)} />
+            <OptionsBar inv={given} weBuyLines={weBuyLines} options={o} second={second} storyMode={storyMode} sold={gone} matching={aiMatch === true && waiting.has(inv.id)} onChange={(patch) => setOption(inv.id, patch)} />
             {/* With a second label, "We buy" and the haul story are there, not twice. */}
             <Invoice
               inv={second && inv.weBuy ? { ...inv, weBuy: null } : inv}
@@ -1054,6 +1157,7 @@ export const INVOICE_CSS = `
   .inv-opts button { padding: 2px 9px; border: 1px solid #b8860b; border-radius: 5px; background: #fff3c4; font-weight: 600; cursor: pointer; }
   .inv-opts-where { margin: 5px 0 0; color: #666; font-size: 11px; }
   .inv-opts-warn { color: #b00020; }
+  .inv-opts-look { color: #7a4b00; }
   .inv-pick { margin-top: 8px; border-top: 1px solid #d8cfb8; padding-top: 8px; }
   .inv-pick form { display: flex; gap: 6px; }
   .inv-pick input[type="search"] { flex: 1; min-width: 0; }

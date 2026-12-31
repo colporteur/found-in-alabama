@@ -27,7 +27,8 @@ import { searchPitchText, searchPitchUrl } from "@/lib/shop/invoice-search";
 import { alabamaCategorySet, pickWeBuy, WE_BUY } from "@/lib/shop/invoice-webuy";
 import { getBuySettings, buyingReady } from "@/lib/buying/offers";
 import { EBAY_STORE_URL, page2Picks, typicalPrice, venuePitch, type Page2Item } from "@/lib/shop/invoice-page2";
-import { JOURNAL_URL, packageHaul } from "@/lib/shop/invoice-options";
+import { matchByRules, type ShelfMatch } from "@/lib/shop/shelf-match";
+import { JOURNAL_URL, packageHaul, PICK_LIMIT } from "@/lib/shop/invoice-options";
 import { haulSlugsForOrders } from "@/lib/shop/invoice-story";
 import { getAllPosts } from "@/lib/posts";
 import { loadRefundHints } from "@/lib/fulfillment/refunds";
@@ -105,6 +106,12 @@ export default async function InvoicesPage({ searchParams }: { searchParams: { i
   // shelf, the We buy line. It is built for every such package here and
   // printed only when the "2nd page" box is ticked on the invoice screen.
   const page2 = new Map<string, NonNullable<InvoiceData["page2"]>>();
+  // The pieces it names (lib/shop/shelf-match.ts). If that fails, the shelf
+  // page one recommends, nearest in price, as before Dec 31, 2026.
+  const matches = await matchByRules(orders.filter((o) => venuePitch(o.venue, EBAY_STORE_URL)).map((o) => o.id)).catch((err) => {
+    console.error("[invoices] shelf matching failed; using the shelf by price", err);
+    return new Map<string, ShelfMatch>();
+  });
   for (const o of orders) {
     const c = codes.get(o.id);
     const second = venuePitch(o.venue, EBAY_STORE_URL);
@@ -129,7 +136,10 @@ export default async function InvoicesPage({ searchParams }: { searchParams: { i
     if (second) {
       // The first four print; the rest are what "Choose items" offers.
       const target = typicalPrice(o.lines.map((l) => l.price));
-      const items: Page2Item[] = ctx
+      const match = matches.get(o.id);
+      const items: Page2Item[] = match && match.items.length >= PICK_LIMIT
+        ? match.items
+        : ctx
         ? await page2Picks({ venue: o.venue, categoryId: shelfPitch?.categoryId ?? null, cats: ctx.cats, boughtTitles: o.lines.map((l) => l.title ?? ""), target, limit: 24 }).catch(() => [])
         : [];
       page2.set(o.id, {
@@ -140,6 +150,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: { i
         domain: SITE_DOMAIN[site],
         stock: p?.text ?? null,
         items,
+        match: match ? { by: match.by, about: match.about, sure: match.sure && match.items.length >= PICK_LIMIT } : null,
         // The QR code here leads to our page on that marketplace (to follow
         // us); page one's coupon box has the one to Todd's own site.
         qrSvg: second.url
