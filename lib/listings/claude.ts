@@ -130,6 +130,8 @@ export async function claudeQueue(limit = 50) {
   const list = await rows(sql`
     SELECT d.id, d.title, d.title_hint, d.source, d.source_label, d.bin_sku, d.review_note, d.created_at,
            d.ai_meta->>'claudeBatch' AS batch, (d.ai_meta->>'claudeLots')::boolean AS lots,
+           (SELECT COALESCE(r.haul_post_slug, ha.post_slug) FROM registry_items r
+             LEFT JOIN acquisitions ha ON ha.id = r.acquisition_id WHERE r.id = d.registry_item_id) AS haul,
            jsonb_array_length(COALESCE(d.ai_meta->'lot'->'parts', d.ai_meta->'folderLot'->'pieces', '[]'::jsonb)) AS lot_parts,
            (SELECT count(*)::int FROM draft_photos p WHERE p.draft_id = d.id AND p.uploaded_at IS NOT NULL) AS photos
     FROM listing_drafts d WHERE d.status = ${CLAUDE_STATUS}
@@ -176,6 +178,7 @@ export async function claudeQueue(limit = 50) {
       hint: (r.title as string | null) ?? (r.title_hint as string | null) ?? null,
       from: (r.source_label as string | null) ?? String(r.source),
       bin: (r.bin_sku as string | null) ?? null,
+      haul: (r.haul as string | null) ?? null,
       photos: Number(r.photos ?? 0),
       instructions: (r.review_note as string | null) ?? null,
       added: iso(r.created_at),

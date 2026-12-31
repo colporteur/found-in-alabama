@@ -35,6 +35,8 @@ import { completeFixes, fixPhotos, fixQueue, hasOpenFix } from "@/lib/listings/f
 import { updateDraft } from "@/lib/listings/drafts";
 import { claudeCreateDraft } from "@/lib/listings/claude-create";
 import { checkSlug, draftHaul, setDraftHaul } from "@/lib/books/books";
+import { findDrafts, setBin, setHaul, setQuantity, setShipping, setWeight, SHIPPING_CHOICES, stopLots, takeBack } from "@/lib/listings/bulk";
+import { DRAFT_STATUSES } from "@/lib/listings/drafts";
 import { RELIGIOUS_RULE } from "@/lib/rnr/religious";
 
 const HAUL_FIELD = {
@@ -129,6 +131,101 @@ function buildTools(who: string): ToolDef[] {
           }
         }
         return { haul: haul ?? null, results };
+      },
+    },
+    {
+      name: "listing_find",
+      title: "Find drafts to correct",
+      description:
+        "Find listing drafts by what Todd remembers: words from the title or the folder they were sent from (e.g. \"scans2\", \"Batch 04\"), status, bin, haul or Claude batch; newest first. Covers every stage, including approved and sent to Nifty. Use it before listing_correct, and tell Todd what matched (how many, from where) when it isn't plainly the set he means.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          query: { type: "string", description: "Words that must all appear in the title or the folder / file it came from" },
+          status: { type: "string", enum: [...DRAFT_STATUSES], description: "Leave out for everything except discarded" },
+          bin: { type: "string", description: "Exact bin / SKU, or \"none\" for drafts with no bin" },
+          haul: { type: "string", description: "Journal haul slug, or \"none\" for drafts with no haul" },
+          batch: { type: "string", description: "A batch value from listing_queue" },
+          days: { type: "number", default: 14, description: "Only drafts added in the last N days (≤ 365)" },
+          limit: { type: "number", default: 50, description: "≤ 200. `total` says how many matched in all" },
+        },
+      },
+      run: async (a) => {
+        const status = argStr(a, "status", 20) ?? null;
+        if (status && !(DRAFT_STATUSES as readonly string[]).includes(status)) throw new Error(`status must be one of ${DRAFT_STATUSES.join(", ")}`);
+        return findDrafts({
+          query: argStr(a, "query", 200),
+          status,
+          bin: argStr(a, "bin", 120),
+          haul: argStr(a, "haul", 120),
+          batch: argStr(a, "batch", 80),
+          days: Math.max(1, Math.min(365, Math.round(Number(a.days)) || 14)),
+          limit: Math.max(1, Math.min(200, Math.round(Number(a.limit)) || 50)),
+        });
+      },
+    },
+    {
+      name: "listing_correct",
+      title: "Correct drafts Todd sent",
+      readOnly: false,
+      description:
+        "Fix a mistake Todd made when he sent items: wrong or missing haul, bin/SKU, weight, quantity or shipping choice, lots allowed when they shouldn't be (or the reverse), or sent to Claude by mistake (take_back). ONLY when Todd asks for it in this conversation, and only what he asks for. Works on one or many drafts (≤ 200) that aren't in Nifty yet, written or not, approved included; a haul can also be set after that, but Nifty's own Private Notes then need the same fix by hand (the result counts those). Get the ids from listing_find, listing_queue or listing_written; when more than a few drafts change, say how many and which first unless he already said. For title, description, price, category or specifics use listing_revise. Nothing is approved, sent or published.",
+      inputSchema: {
+        type: "object",
+        required: ["draft_ids", "todd_said"],
+        properties: {
+          draft_ids: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 200 },
+          todd_said: { type: "string", description: "Todd's words in this chat that ask for this (quote him briefly)" },
+          haul: HAUL_FIELD,
+          bin_sku: { type: "string" },
+          only_empty: { type: "boolean", default: false, description: "For haul and bin: leave drafts that already have one alone" },
+          weight_oz: { type: "number", description: "Package weight in ounces" },
+          quantity: { type: "number" },
+          shipping: { type: "string", enum: [...SHIPPING_CHOICES], description: "Written drafts only (Review or Approved)" },
+          lots: { type: "string", enum: ["allow", "no"], description: "allow = may be combined into lots; no = singles only. Drafts already combined stay a lot" },
+          take_back: { type: "boolean", description: "true = take them out of Claude's queue (back to Ready, or Review if written)" },
+        },
+      },
+      run: async (a) => {
+        const said = argStr(a, "todd_said", 300);
+        if (!said) throw new Error("Quote what Todd said that asks for this correction.");
+        const ids = (Array.isArray(a.draft_ids) ? (a.draft_ids as unknown[]).map(String) : []);
+        if (!ids.length) throw new Error("Send draft_ids.");
+        if (ids.length > 200) throw new Error("At most 200 drafts at a time.");
+        // Everything is checked before anything is written.
+        const { haul } = takeHaul(a);
+        const bin = a.bin_sku === undefined ? undefined : String(a.bin_sku ?? "").trim();
+        if (bin === "") throw new Error("bin_sku can't be blank.");
+        if (bin && bin.length > 120) throw new Error("That bin is too long.");
+        const weight = a.weight_oz === undefined ? undefined : Number(a.weight_oz);
+        if (weight !== undefined && !(weight > 0 && weight <= 1120)) throw new Error("weight_oz must be above 0, up to 1120 (70 lb).");
+        const qty = a.quantity === undefined ? undefined : Number(a.quantity);
+        if (qty !== undefined && !(Number.isInteger(qty) && qty >= 1 && qty <= 999)) throw new Error("quantity must be a whole number, 1 to 999.");
+        const shipping = a.shipping === undefined ? undefined : String(a.shipping);
+        if (shipping !== undefined && !(SHIPPING_CHOICES as readonly string[]).includes(shipping)) throw new Error(`shipping must be one of ${SHIPPING_CHOICES.join(", ")}`);
+        if (a.lots !== undefined && a.lots !== "allow" && a.lots !== "no") throw new Error('lots must be "allow" or "no"');
+        if (a.take_back === true && a.lots === "allow") throw new Error("take_back and lots: allow don't go together.");
+        const onlyEmpty = a.only_empty === true;
+        const out: Record<string, unknown> = { drafts: new Set(ids).size };
+        if (haul !== undefined) {
+          const r = await setHaul(ids, haul, onlyEmpty);
+          out.haul = {
+            ...r,
+            ...(r.inNifty
+              ? { niftyNote: `${r.inNifty} of these are already in Nifty: its Private Notes don't change, and the hourly sync would copy Nifty's haul back. Todd should ${haul ? `put "${haul}" first in Private Notes there` : "clear the haul from Private Notes there"}.` }
+              : {}),
+            ...(r.tiedByHand ? { booksNote: `${r.tiedByHand} are tied by hand to a different books haul, which still wins for cost. Todd can change that on the draft's page.` } : {}),
+          };
+        }
+        if (bin) out.bin = await setBin(ids, bin, onlyEmpty);
+        if (weight !== undefined) out.weight = await setWeight(ids, weight);
+        if (qty !== undefined) out.quantity = await setQuantity(ids, qty);
+        if (shipping !== undefined) out.shipping = await setShipping(ids, shipping);
+        if (a.lots === "allow") out.lots = await allowLotsFromChat(ids, who);
+        if (a.lots === "no") out.lots = await stopLots(ids);
+        if (a.take_back === true) out.takenBack = await takeBack(ids);
+        if (Object.keys(out).length === 1) throw new Error("Say what to correct: haul, bin_sku, weight_oz, quantity, shipping, lots or take_back.");
+        return out;
       },
     },
     {

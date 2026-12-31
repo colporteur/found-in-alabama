@@ -13,6 +13,8 @@ import type { DraftSummary } from "@/lib/listings/drafts";
 import { MinPriceControl } from "./MinPriceControl";
 import { PriceAdjustControl } from "./PriceAdjustControl";
 import { BinControl } from "./BinControl";
+import { HaulControl, haulTitle, type Haul } from "./HaulControl";
+import { TakeBackControl } from "./TakeBackControl";
 import { ShelfControl } from "./ShelfControl";
 import { ApproveControl } from "./ApproveControl";
 import { DiscardControl } from "./DiscardControl";
@@ -65,7 +67,17 @@ const toRow = (d: DraftSummary): Row => ({
 
 type Shelf = { id: string; path: string };
 
-export function DraftTable({ drafts, shelves, parents = [] }: { drafts: DraftSummary[]; shelves: Shelf[]; parents?: Shelf[] }) {
+export function DraftTable({
+  drafts,
+  shelves,
+  parents = [],
+  hauls = [],
+}: {
+  drafts: DraftSummary[];
+  shelves: Shelf[];
+  parents?: Shelf[];
+  hauls?: Haul[];
+}) {
   const router = useRouter();
   const start = useMemo(() => Object.fromEntries(drafts.map((d) => [d.id, toRow(d)])), [drafts]);
   const [rows, setRows] = useState<Record<string, Row>>(start);
@@ -103,6 +115,10 @@ export function DraftTable({ drafts, shelves, parents = [] }: { drafts: DraftSum
   const editableIds = drafts.filter((d) => EDITABLE.has(d.status)).map((d) => d.id);
   const pickableIds = drafts.filter((d) => EDITABLE.has(d.status) || d.status === "approved").map((d) => d.id);
   const weighableIds = drafts.filter((d) => WEIGHT_STATUSES.includes(d.status)).map((d) => d.id);
+  // Waiting for Claude (haul, bin, weight, take back) and in Nifty (haul only)
+  // can be picked too; "Select all" takes them only when nothing else is shown.
+  const pickTooIds = drafts.filter((d) => d.status === "with_claude" || d.status === "in_nifty").map((d) => d.id);
+  const allIds = pickableIds.length ? pickableIds : pickTooIds;
   // Discarded rows get a checkbox too (for "Restore selected"), but stay out of select-all.
 
   const set = (id: string, f: keyof Row) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
@@ -210,6 +226,9 @@ export function DraftTable({ drafts, shelves, parents = [] }: { drafts: DraftSum
       <div className="mb-3">
         <DiscardControl drafts={drafts} picked={picked} onDone={() => setPicked(new Set())} />
       </div>
+      <div className="mb-3">
+        <TakeBackControl drafts={drafts} picked={picked} onDone={() => setPicked(new Set())} />
+      </div>
       <div className="mb-4">
         <FixRequest
           compact
@@ -230,6 +249,9 @@ export function DraftTable({ drafts, shelves, parents = [] }: { drafts: DraftSum
         <BinControl selected={Array.from(picked)} shown={pickableIds} />
       </div>
       <div className="mb-4">
+        <HaulControl selected={Array.from(picked)} shown={weighableIds} hauls={hauls} />
+      </div>
+      <div className="mb-4">
         <ShelfControl selected={Array.from(picked).filter((id) => editableIds.includes(id))} shown={editableIds} shelves={shelves} parents={parents} />
       </div>
 
@@ -241,8 +263,8 @@ export function DraftTable({ drafts, shelves, parents = [] }: { drafts: DraftSum
                 <input
                   type="checkbox"
                   aria-label="Select all"
-                  checked={pickableIds.length > 0 && pickableIds.every((id) => picked.has(id))}
-                  onChange={(e) => setPicked(e.target.checked ? new Set(pickableIds) : new Set())}
+                  checked={allIds.length > 0 && allIds.every((id) => picked.has(id))}
+                  onChange={(e) => setPicked(e.target.checked ? new Set(allIds) : new Set())}
                 />
               </th>
               <th className="p-2"></th>
@@ -265,7 +287,7 @@ export function DraftTable({ drafts, shelves, parents = [] }: { drafts: DraftSum
               return (
                 <tr key={d.id} className="border-t border-brand-ink/5 align-top">
                   <td className="p-2">
-                    {(ed || d.status === "approved" || d.status === "discarded") && <input type="checkbox" checked={picked.has(d.id)} onChange={() => toggle(d.id)} />}
+                    {(ed || ["approved", "discarded", "with_claude", "in_nifty"].includes(d.status)) && <input type="checkbox" checked={picked.has(d.id)} onChange={() => toggle(d.id)} />}
                   </td>
                   <td className="p-2 w-14 min-w-[3.5rem]">
                     {/* Fixed size: the site's global img max-width:100% let the
@@ -312,6 +334,11 @@ export function DraftTable({ drafts, shelves, parents = [] }: { drafts: DraftSum
                   </td>
                   <td className="p-1 min-w-[8rem]">
                     <input value={r.binSku} onChange={set(d.id, "binSku")} disabled={!ed} className={cell + " font-mono" + dirty(d.id, "binSku")} />
+                    {d.haul && (
+                      <span className="block px-1.5 text-[10px] leading-tight text-brand-ink/50 max-w-[10rem]" title={d.haul}>
+                        Haul: {haulTitle(hauls, d.haul)}
+                      </span>
+                    )}
                   </td>
                   <td className="p-1 min-w-[5rem]">
                     <input

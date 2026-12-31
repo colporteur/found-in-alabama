@@ -14,7 +14,7 @@ export function DiscardControl({ drafts, picked, onDone }: { drafts: D[]; picked
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
-  const pickedLive = drafts.filter((d) => picked.has(d.id) && d.status !== "discarded").map((d) => d.id);
+  const pickedLive = drafts.filter((d) => picked.has(d.id) && d.status !== "discarded" && d.status !== "in_nifty").map((d) => d.id);
   const pickedDiscarded = drafts.filter((d) => picked.has(d.id) && d.status === "discarded").map((d) => d.id);
 
   async function call(action: "discard" | "restore", ids: string[]) {

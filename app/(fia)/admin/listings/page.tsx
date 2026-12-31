@@ -12,6 +12,7 @@ import { loadParentShelves } from "@/lib/listings/bulk";
 import { poolSummary } from "@/lib/listings/pool";
 import { fixCounts } from "@/lib/listings/fixes";
 import { openLots, OPEN_NUDGE_DAYS } from "@/lib/listings/open-lots";
+import { journalPosts } from "@/lib/books/books";
 import { ebayRoad } from "@/lib/ebay/publish";
 import { EbayRoadBox } from "./EbayRoadBox";
 
@@ -56,6 +57,9 @@ export default async function ListingsPage({ searchParams }: { searchParams: { s
     .sort((a, b) => a.path.localeCompare(b.path));
   // Shelves with subcategories: pick one and FIA's AI picks the subcategory.
   const parents = (await loadParentShelves().catch(() => [])).map((p) => ({ id: p.id, path: p.path }));
+  const hauls = journalPosts()
+    .filter((p) => p.type === "haul")
+    .map((p) => ({ slug: p.slug, title: p.title, date: p.date }));
   const open = await openLots().catch(() => []);
   const road = await ebayRoad().catch(() => ({ approved: [], fromNifty: [] }));
   const pool = await poolSummary().catch(() => ({ readyLots: 0, readyNames: [] as string[], candidates: 0 }));
@@ -165,9 +169,9 @@ export default async function ListingsPage({ searchParams }: { searchParams: { s
       </div>
 
       {table ? (
-        <DraftTable key={drafts.map((d) => d.id).join(",")} drafts={drafts} shelves={shelves} parents={parents} />
+        <DraftTable key={drafts.map((d) => d.id).join(",")} drafts={drafts} shelves={shelves} parents={parents} hauls={hauls} />
       ) : (
-        <DraftGrid drafts={drafts} readyCount={counts.ready ?? 0} shelves={shelves} parents={parents} />
+        <DraftGrid drafts={drafts} readyCount={counts.ready ?? 0} shelves={shelves} parents={parents} hauls={hauls} />
       )}
     </section>
   );

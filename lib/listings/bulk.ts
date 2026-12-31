@@ -9,6 +9,7 @@ import { sql } from "drizzle-orm";
 import { buildCategoryOptions } from "@/lib/ebay/auto-categorize";
 import { suggestCategoryForListing, type CategoryOption } from "@/lib/ebay/categorize";
 import { EDITABLE_STATUS_LIST } from "./drafts";
+import { checkSlug } from "@/lib/books/books";
 import { MAX_WEIGHT_OZ, WEIGHT_STATUSES } from "./weight-input";
 
 type Row = Record<string, unknown>;
@@ -299,4 +300,167 @@ export async function setWeight(ids: string[], oz: number | null): Promise<{ cha
       AND status IN (${sql.join(WEIGHT_STATUSES.map((st) => sql`${st}`), sql`, `)})
     RETURNING id`);
   return { changed: done.length, skipped: clean.length - done.length };
+}
+
+// ─── bulk haul ───────────────────────────────────────────────────────────────
+// The journal haul on many drafts at once (Dec 30, 2026): set it, correct a
+// wrong one, or clear it (null). It lives on the draft's item record and goes
+// first in Nifty's Private Notes when the draft is sent. For a draft already
+// in Nifty the record changes here, but Nifty's own Private Notes don't, and
+// the hourly sync copies Nifty's haul back: `inNifty` counts those so Todd
+// can be told to fix the note there too.
+
+const cleanIds = (ids: string[]) =>
+  Array.from(new Set(ids.filter((id) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)))).slice(0, 500);
+const inList = (ids: string[]) => sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `);
+
+export type HaulRow = { status: string; registryItemId: string | null; haul: string | null; handHaul: string | null; niftyItemId: string | null };
+
+/** Pure: what a haul change does to one draft. handHaul = the journal post of
+ *  a books haul Todd tied to the item by hand, which wins in the books. */
+export function haulChange(d: HaulRow, slug: string | null, onlyEmpty: boolean): "change" | "same" | "had" | "skip" {
+  if (d.status === "discarded" || !d.registryItemId) return "skip";
+  if (d.haul === slug) return "same";
+  if (slug && onlyEmpty && (d.haul || d.handHaul)) return "had";
+  return "change";
+}
+
+export type HaulResult = { haul: string | null; changed: number; same: number; hadHaul: number; skipped: number; inNifty: number; tiedByHand: number };
+
+export async function setHaul(ids: string[], haul: string | null, onlyEmpty: boolean): Promise<HaulResult> {
+  const slug = checkSlug(haul);
+  const clean = cleanIds(ids);
+  const out: HaulResult = { haul: slug, changed: 0, same: 0, hadHaul: 0, skipped: 0, inNifty: 0, tiedByHand: 0 };
+  if (!clean.length) return out;
+  const found = await rows(sql`
+    SELECT d.status, d.registry_item_id, d.nifty_item_id, r.haul_post_slug, r.acquisition_id, a.post_slug AS hand_slug
+    FROM listing_drafts d LEFT JOIN registry_items r ON r.id = d.registry_item_id
+    LEFT JOIN acquisitions a ON a.id = r.acquisition_id
+    WHERE d.id IN (${inList(clean)})`);
+  out.skipped = clean.length - found.length;
+  const todo: string[] = [];
+  for (const d of found) {
+    const hand = d.acquisition_id ? String(d.hand_slug ?? d.acquisition_id) : null;
+    const what = haulChange(
+      {
+        status: String(d.status),
+        registryItemId: (d.registry_item_id as string | null) ?? null,
+        haul: (d.haul_post_slug as string | null) ?? null,
+        handHaul: hand,
+        niftyItemId: (d.nifty_item_id as string | null) ?? null,
+      },
+      slug,
+      onlyEmpty
+    );
+    if (what === "same") out.same++;
+    else if (what === "had") out.hadHaul++;
+    else if (what === "skip") out.skipped++;
+    else {
+      todo.push(String(d.registry_item_id));
+      if (d.nifty_item_id) out.inNifty++;
+      if (hand && hand !== slug) out.tiedByHand++;
+    }
+  }
+  if (todo.length) {
+    await db.execute(sql`UPDATE registry_items SET haul_post_slug = ${slug}, updated_at = now() WHERE id IN (${inList(todo)})`);
+    out.changed = todo.length;
+  }
+  return out;
+}
+
+// ─── corrections Todd asks for in the Claude chat ────────────────────────────
+// Used by the connector's listing_correct (and "Take back from Claude" on the
+// listings page). Same drafts as the bin: nothing already in Nifty changes.
+
+/** Quantity on many drafts. Lots stay at 1. */
+export async function setQuantity(ids: string[], quantity: number): Promise<{ changed: number; skipped: number }> {
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 999) throw new Error("Quantity must be a whole number, 1 to 999.");
+  const clean = cleanIds(ids);
+  if (!clean.length) return { changed: 0, skipped: 0 };
+  const done = await rows(sql`
+    UPDATE listing_drafts SET quantity = ${quantity}, updated_at = now()
+    WHERE id IN (${inList(clean)}) AND status IN (${sql.join(BIN_STATUSES.map((st) => sql`${st}`), sql`, `)})
+      AND NOT (COALESCE(ai_meta, '{}'::jsonb) ? 'lot') AND NOT (COALESCE(ai_meta, '{}'::jsonb) ? 'folderLot')
+    RETURNING id`);
+  return { changed: done.length, skipped: clean.length - done.length };
+}
+
+export const SHIPPING_CHOICES = ["envelope", "calculated", "media"] as const;
+/** Written drafts only: writing a draft picks its shipping again. */
+const SHIPPING_STATUSES = ["review", "approved"];
+
+export async function setShipping(ids: string[], profile: string): Promise<{ changed: number; skipped: number }> {
+  if (!(SHIPPING_CHOICES as readonly string[]).includes(profile)) throw new Error(`Shipping must be one of ${SHIPPING_CHOICES.join(", ")}.`);
+  const clean = cleanIds(ids);
+  if (!clean.length) return { changed: 0, skipped: 0 };
+  const done = await rows(sql`
+    UPDATE listing_drafts SET shipping_profile = ${profile}, updated_at = now()
+    WHERE id IN (${inList(clean)}) AND status IN (${sql.join(SHIPPING_STATUSES.map((st) => sql`${st}`), sql`, `)})
+    RETURNING id`);
+  return { changed: done.length, skipped: clean.length - done.length };
+}
+
+/** Sent to Claude with "combine lots" on by mistake: these are singles.
+ *  A draft that is already a lot is left alone (Todd splits it on its page). */
+export async function stopLots(ids: string[]): Promise<{ changed: number; skipped: number }> {
+  const clean = cleanIds(ids);
+  if (!clean.length) return { changed: 0, skipped: 0 };
+  const done = await rows(sql`
+    UPDATE listing_drafts SET ai_meta = COALESCE(ai_meta, '{}'::jsonb) || '{"claudeLots": false}'::jsonb, updated_at = now()
+    WHERE id IN (${inList(clean)}) AND status IN ('with_claude', 'review') AND NOT (COALESCE(ai_meta, '{}'::jsonb) ? 'lot')
+    RETURNING id`);
+  return { changed: done.length, skipped: clean.length - done.length };
+}
+
+/** Take drafts out of Claude's queue: back to Ready, or Review if written. */
+export async function takeBack(ids: string[]): Promise<{ changed: number; skipped: number }> {
+  const clean = cleanIds(ids);
+  if (!clean.length) return { changed: 0, skipped: 0 };
+  const done = await rows(sql`
+    UPDATE listing_drafts SET status = CASE WHEN written_by IS NULL THEN 'ready' ELSE 'review' END, updated_at = now()
+    WHERE id IN (${inList(clean)}) AND status = 'with_claude' RETURNING id`);
+  return { changed: done.length, skipped: clean.length - done.length };
+}
+
+export type DraftSearch = { query?: string | null; status?: string | null; bin?: string | null; haul?: string | null; batch?: string | null; days: number; limit: number };
+
+/** Find drafts by what Todd remembers about them (folder, words, bin, haul,
+ *  batch, status), newest first, so a correction hits the right ones. */
+export async function findDrafts(q: DraftSearch) {
+  const where = [sql`d.created_at >= now() - make_interval(days => ${q.days})`];
+  const like = (v: string) => `%${v.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+  for (const w of (q.query ?? "").split(/\s+/).filter(Boolean).slice(0, 8))
+    where.push(sql`concat_ws(' ', d.title, d.title_hint, d.source_label) ILIKE ${like(w)}`);
+  where.push(q.status ? sql`d.status = ${q.status}` : sql`d.status <> 'discarded'`);
+  if (q.bin) where.push(q.bin.toLowerCase() === "none" ? sql`COALESCE(trim(d.bin_sku), '') = ''` : sql`lower(trim(d.bin_sku)) = ${q.bin.trim().toLowerCase()}`);
+  if (q.batch) where.push(sql`d.ai_meta->>'claudeBatch' = ${q.batch}`);
+  const slug = sql`COALESCE(r.haul_post_slug, a.post_slug)`;
+  if (q.haul) where.push(q.haul.toLowerCase() === "none" ? sql`${slug} IS NULL AND r.acquisition_id IS NULL` : sql`${slug} = ${q.haul.toLowerCase()}`);
+  const list = await rows(sql`
+    SELECT d.id, d.status, d.title, d.title_hint, d.source_label, d.bin_sku, d.price, d.quantity, d.weight_oz, d.shipping_profile,
+           d.created_at, d.ai_meta->>'claudeBatch' AS batch, (d.ai_meta->>'claudeLots')::boolean AS lots,
+           (COALESCE(d.ai_meta, '{}'::jsonb) ? 'lot') AS is_lot, ${slug} AS haul, count(*) OVER ()::int AS total
+    FROM listing_drafts d LEFT JOIN registry_items r ON r.id = d.registry_item_id
+    LEFT JOIN acquisitions a ON a.id = r.acquisition_id
+    WHERE ${sql.join(where, sql` AND `)}
+    ORDER BY d.created_at DESC, d.id LIMIT ${q.limit}`);
+  return {
+    total: Number(list[0]?.total ?? 0),
+    shown: list.length,
+    drafts: list.map((d) => ({
+      id: String(d.id),
+      status: String(d.status),
+      title: (d.title as string | null) ?? (d.title_hint as string | null) ?? null,
+      from: (d.source_label as string | null) ?? null,
+      bin: (d.bin_sku as string | null) ?? null,
+      haul: (d.haul as string | null) ?? null,
+      price: d.price == null ? null : Number(d.price),
+      quantity: Number(d.quantity ?? 1),
+      weightOz: d.weight_oz == null ? null : Number(d.weight_oz),
+      shipping: (d.shipping_profile as string | null) ?? null,
+      batch: (d.batch as string | null) ?? null,
+      ...(d.is_lot === true ? { isLot: true } : d.lots === true ? { combineLots: true } : {}),
+      added: d.created_at instanceof Date ? d.created_at.toISOString() : String(d.created_at),
+    })),
+  };
 }

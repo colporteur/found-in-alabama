@@ -74,6 +74,8 @@ export type DraftSummary = {
   condition: string | null;
   poshmarkPrice: number | null;
   storeCategoryIds: string[];
+  /** Journal haul slug of the item (its own, else its books haul's post). */
+  haul?: string | null;
   /** Pieces combined into this lot (lib/listings/lots.ts), or null. */
   lotOf: number | null;
   /** FIX-1: a fix request waiting for Claude ("open") or done and not yet checked ("done"). */
@@ -148,6 +150,8 @@ export async function listDrafts(status: string | null, limit = 100): Promise<{
            d.shipping_profile, d.quantity, d.condition, d.venue_prices->>'poshmark' AS poshmark_price, d.store_category_ids,
            jsonb_array_length(COALESCE(d.ai_meta->'lot'->'parts', '[]'::jsonb)) AS lot_parts,
            (d.ai_meta->'lot' ? 'poolGroupId' OR d.ai_meta->'lot' ? 'poolMemberIds') AS from_pool,
+           (SELECT COALESCE(r.haul_post_slug, ha.post_slug) FROM registry_items r
+             LEFT JOIN acquisitions ha ON ha.id = r.acquisition_id WHERE r.id = d.registry_item_id) AS haul,
            (SELECT count(*) FROM draft_photos p WHERE p.draft_id = d.id) AS photos,
            (SELECT p.url FROM draft_photos p WHERE p.draft_id = d.id AND p.uploaded_at IS NOT NULL
              ORDER BY p.position LIMIT 1) AS cover
@@ -184,6 +188,7 @@ export async function listDrafts(status: string | null, limit = 100): Promise<{
       condition: s(d.condition),
       poshmarkPrice: n(d.poshmark_price),
       storeCategoryIds: Array.isArray(d.store_category_ids) ? (d.store_category_ids as unknown[]).map(String) : [],
+      haul: s(d.haul),
       lotOf: Number(d.lot_parts) || null,
       fromPool: d.from_pool === true,
       fixState: d.fix_state === "open" || d.fix_state === "done" ? (d.fix_state as "open" | "done") : null,
