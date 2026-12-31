@@ -6,6 +6,8 @@
 //   { action: "store_shelf", ids, shelf, keepPlace } → set one of the two store shelves
 //   { action: "bin", ids, bin, onlyEmpty? }         → set the bin / SKU on many drafts
 //   { action: "weight", ids, oz }                   → set the shipping weight in ounces (null clears it)
+//   { action: "haul", ids, haul, onlyEmpty? }        → set the journal haul (slug), or clear it (null)
+//   { action: "take_back", ids }        → out of Claude's queue, back to Ready / Review
 //   { action: "auto_shelf", ids, parent, keepPlace, slot? } → AI picks the subcategory of `parent` (≤25 per call)
 //   { action: "unapprove", ids }        → approved (not yet in Nifty) → back to review
 //   { action: "discard", ids } / { action: "restore", ids } → batch Discard / Restore (same as the draft page buttons)
@@ -16,7 +18,7 @@ import { auth } from "@/auth";
 import { approveDrafts, unapproveDraft } from "@/lib/listings/review";
 import { writableDraftIds, writerSettings } from "@/lib/listings/writer";
 import { adjustPricePct, raiseMinPrice, setDraftStatus } from "@/lib/listings/drafts";
-import { autoShelf, setBin, setStoreShelf, setWeight } from "@/lib/listings/bulk";
+import { autoShelf, setBin, setHaul, setStoreShelf, setWeight, takeBack } from "@/lib/listings/bulk";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -43,6 +45,21 @@ export async function POST(req: NextRequest) {
     } catch (err) {
       return NextResponse.json({ error: (err as Error).message }, { status: 400 });
     }
+  }
+  if (b.action === "haul") {
+    const ids = Array.isArray(b.ids) ? b.ids.map(String) : [];
+    const bb = b as Record<string, unknown>;
+    if (bb.haul !== null && (typeof bb.haul !== "string" || !bb.haul.trim()))
+      return NextResponse.json({ error: "Pick a haul, or null to clear it" }, { status: 400 });
+    try {
+      return NextResponse.json({ ok: true, ...(await setHaul(ids, bb.haul as string | null, bb.onlyEmpty !== false)) });
+    } catch (err) {
+      return NextResponse.json({ error: (err as Error).message }, { status: 400 });
+    }
+  }
+  if (b.action === "take_back") {
+    const ids = Array.isArray(b.ids) ? b.ids.map(String) : [];
+    return NextResponse.json({ ok: true, ...(await takeBack(ids)) });
   }
   if (b.action === "weight") {
     const ids = Array.isArray(b.ids) ? b.ids.map(String) : [];

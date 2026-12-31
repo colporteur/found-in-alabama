@@ -12,6 +12,8 @@ import type { DraftSummary } from "@/lib/listings/drafts";
 import { MinPriceControl } from "./MinPriceControl";
 import { PriceAdjustControl } from "./PriceAdjustControl";
 import { BinControl } from "./BinControl";
+import { HaulControl, haulTitle, type Haul } from "./HaulControl";
+import { TakeBackControl } from "./TakeBackControl";
 import { ShelfControl } from "./ShelfControl";
 import { ApproveControl } from "./ApproveControl";
 import { DiscardControl } from "./DiscardControl";
@@ -25,6 +27,8 @@ const FIXABLE_STATUS = new Set(["review", "sent_back", "approved"]);
 const PICKABLE = new Set(["ready", "review", "sent_back", "uploading"]);
 const WEIGHABLE = new Set(WEIGHT_STATUSES);
 const SELECTABLE = new Set([...Array.from(PICKABLE), "approved"]);
+/** Also pickable: waiting for Claude (haul, bin, weight, take back) and in Nifty (haul only). */
+const PICK_TOO = new Set(["with_claude", "in_nifty"]);
 
 const STATUS_LABEL: Record<string, string> = {
   uploading: "Uploading photos",
@@ -85,7 +89,9 @@ export function DraftGrid({
   readyCount,
   shelves,
   parents = [],
+  hauls = [],
 }: {
+  hauls?: Haul[];
   drafts: DraftSummary[];
   readyCount: number;
   shelves: Array<{ id: string; path: string }>;
@@ -261,6 +267,9 @@ export function DraftGrid({
         <DiscardControl drafts={drafts} picked={picked} onDone={() => setPicked(new Set())} />
       </div>
       <div className="mb-3">
+        <TakeBackControl drafts={drafts} picked={picked} onDone={() => setPicked(new Set())} />
+      </div>
+      <div className="mb-3">
         <FixRequest
           compact
           ids={drafts.filter((d) => picked.has(d.id) && FIXABLE_STATUS.has(d.status) && !!d.title).map((d) => d.id)}
@@ -284,6 +293,9 @@ export function DraftGrid({
         <BinControl selected={Array.from(picked)} shown={drafts.filter((d) => SELECTABLE.has(d.status)).map((d) => d.id)} />
       </div>
       <div className="mb-6 -mt-4">
+        <HaulControl selected={Array.from(picked)} shown={weighable} hauls={hauls} />
+      </div>
+      <div className="mb-6 -mt-4">
         <ShelfControl selected={Array.from(picked)} shown={drafts.filter((d) => PICKABLE.has(d.status)).map((d) => d.id)} shelves={shelves} parents={parents} />
       </div>
 
@@ -298,7 +310,7 @@ export function DraftGrid({
                 picked.has(d.id) ? "border-green-800 ring-2 ring-green-800/30" : "border-brand-ink/15"
               }`}
             >
-              {(SELECTABLE.has(d.status) || d.status === "discarded" || (d.status === "with_claude" && !d.lotOf)) && (
+              {(SELECTABLE.has(d.status) || d.status === "discarded" || PICK_TOO.has(d.status)) && (
                 <label className="absolute top-2 left-2 z-10 bg-white/90 rounded px-1.5 py-1 flex items-center gap-1 text-xs">
                   <input type="checkbox" checked={picked.has(d.id)} onChange={() => toggle(d.id)} /> pick
                 </label>
@@ -349,6 +361,7 @@ export function DraftGrid({
                     {d.price != null && <> · ${d.price.toFixed(2)}</>}
                     {d.tier && <> · {d.tier}</>}
                   </p>
+                  {d.haul && <p className="text-xs text-brand-ink/60 mt-0.5 truncate" title={d.haul}>Haul: {haulTitle(hauls, d.haul)}</p>}
                 </div>
               </Link>
               <div className="px-3 pb-3 -mt-1.5 text-sm">

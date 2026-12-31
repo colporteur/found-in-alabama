@@ -33,6 +33,8 @@ export type IntakeResult =
       registryItemId: string | null;
       status: string;
       existing: boolean;
+      /** The haul now on the item (null when none, or when the one sent isn't a published post). */
+      haulSlug: string | null;
       uploads: UploadInstruction[];
     }
   | { ok: false; status: number; error: string };
@@ -94,6 +96,9 @@ export async function startIntake(req: IntakeRequest, who: string): Promise<Inta
   const cfg = r2Config();
   if (!cfg) return { ok: false, status: 503, error: "Photo storage (R2) is not configured yet" };
 
+  // A journal haul slug is kept only when it names a published post.
+  const haulSlug = req.haulSlug && getKnownSlugs().has(req.haulSlug) ? req.haulSlug : null;
+
   // Re-send of a source item already received?
   if (req.sourceRef) {
     const [existing] = await rows(sql`
@@ -129,8 +134,20 @@ export async function startIntake(req: IntakeRequest, who: string): Promise<Inta
           ai_meta = (COALESCE(ai_meta, '{}'::jsonb) - 'folderLot') - 'folderLotError' WHERE id = ${draftId}`);
       }
       await rememberAfter(draftId, req);
+      // A re-send fills in a missing haul; it never replaces one already set
+      // (Todd may have corrected it here since).
+      let haul: string | null = null;
+      if (existing.registry_item_id) {
+        const reg = String(existing.registry_item_id);
+        if (haulSlug)
+          await db.execute(sql`UPDATE registry_items SET haul_post_slug = ${haulSlug}, updated_at = now()
+            WHERE id = ${reg}::uuid AND haul_post_slug IS NULL AND acquisition_id IS NULL`);
+        const [r] = await rows(sql`SELECT haul_post_slug FROM registry_items WHERE id = ${reg}::uuid`);
+        haul = (r?.haul_post_slug as string | null) ?? null;
+      }
       return {
         ok: true,
+        haulSlug: haul,
         draftId,
         registryItemId: existing.registry_item_id ? String(existing.registry_item_id) : null,
         status: same ? status : "uploading",
@@ -141,8 +158,6 @@ export async function startIntake(req: IntakeRequest, who: string): Promise<Inta
   }
 
   const title = req.titleHint ?? "Untitled item";
-  // A journal haul slug is kept only when it names a published post.
-  const haulSlug = req.haulSlug && getKnownSlugs().has(req.haulSlug) ? req.haulSlug : null;
   const [item] = await rows(sql`
     INSERT INTO registry_items (status, title, title_normalized, bin_sku, haul_post_slug, created_from)
     VALUES ('draft', ${title}, ${normalize(title)}, ${req.binSku}, ${haulSlug}, 'intake')
@@ -174,6 +189,7 @@ export async function startIntake(req: IntakeRequest, who: string): Promise<Inta
     registryItemId,
     status: "uploading",
     existing: false,
+    haulSlug,
     uploads: await uploadsFor(cfg, draftId, req.uploadMode),
   };
 }
