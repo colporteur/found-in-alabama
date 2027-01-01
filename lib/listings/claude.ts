@@ -44,6 +44,7 @@ import {
 import { arrangeFolderLot, folderLotOf, folderLotText } from "./folder-lot";
 import { photoFitOf } from "./photo-fit";
 import { carriedFlags } from "./flags";
+import { nextTerms } from "./search-terms";
 import { saveGeneratorFlag } from "@/lib/rnr/flag";
 
 type Row = Record<string, unknown>;
@@ -594,6 +595,7 @@ export async function saveClaudeWrite(
     categorySuggestion: cat ? null : out.ebayCategorySuggestion || null,
     corrections: (d.review_note as string | null) ?? null,
     research: prevMeta.research ?? null,
+    searchTerms: nextTerms(prevMeta.searchTerms, { broad: out.searchBroad, tight: out.searchTight }, out.title, "claude"),
     weight,
     costUsd: 0,
     writtenAt: new Date().toISOString(),

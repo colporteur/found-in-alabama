@@ -38,6 +38,7 @@ import { checkSlug, draftHaul, setDraftHaul } from "@/lib/books/books";
 import { findDrafts, setBin, setHaul, setQuantity, setShipping, setWeight, SHIPPING_CHOICES, stopLots, takeBack } from "@/lib/listings/bulk";
 import { DRAFT_STATUSES } from "@/lib/listings/drafts";
 import { RELIGIOUS_RULE } from "@/lib/rnr/religious";
+import { SEARCH_TERMS_RULE } from "@/lib/listings/search-terms";
 
 const HAUL_FIELD = {
   type: "string",
@@ -569,6 +570,11 @@ function buildTools(who: string): ToolDef[] {
           price_low: { type: "number" },
           price_high: { type: "number" },
           price_rationale: { type: "string" },
+          search_broad: {
+            type: "string",
+            description: `Always send both search fields: they become links Todd clicks to check WorthPoint and eBay sold prices himself. Never open or fetch WorthPoint yourself. ${SEARCH_TERMS_RULE}`,
+          },
+          search_tight: { type: "string", description: "See search_broad. If a revision changes what the item is, send new ones." },
           confidence: { type: "number", description: "0–1" },
           flags: { type: "array", items: { type: "string" }, description: "Things Todd should check before approving" },
           guides_used: { type: "array", items: { type: "string" } },

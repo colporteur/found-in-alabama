@@ -20,6 +20,7 @@ import { ApproveControl } from "./ApproveControl";
 import { DiscardControl } from "./DiscardControl";
 import { FixRequest } from "./FixRequest";
 import { HoverZoom } from "./HoverZoom";
+import { SearchLinks } from "./SearchLinks";
 import { WeightControl } from "./WeightControl";
 import { WEIGHT_STATUSES } from "@/lib/listings/weight-input";
 
@@ -327,6 +328,7 @@ export function DraftTable({
                       {d.confidence != null && <> · {Math.round(d.confidence * 100)}%</>}
                       {d.tier && <> · {d.tier}</>}
                     </span>
+                    <SearchLinks key={d.searchTerms?.at} id={d.id} initial={d.searchTerms} title={r.title} compact />
                   </td>
                   <td className="p-1 min-w-[6rem]">
                     <input value={r.price} onChange={set(d.id, "price")} disabled={!ed} inputMode="decimal" className={cell + " text-right" + dirty(d.id, "price")} />

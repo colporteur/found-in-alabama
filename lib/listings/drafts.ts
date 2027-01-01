@@ -3,6 +3,7 @@
 import { db } from "@/db";
 import { sql } from "drizzle-orm";
 import { adjustPrice } from "./price-adjust";
+import { parseTerms, type SearchTerms } from "./search-terms";
 
 type Row = Record<string, unknown>;
 
@@ -82,6 +83,8 @@ export type DraftSummary = {
   fixState?: "open" | "done" | null;
   /** A lot built from the lot pool (pieces pulled from LOTPOOL / candidates). */
   fromPool?: boolean;
+  /** Words for the WorthPoint / eBay sold links. */
+  searchTerms: SearchTerms | null;
 };
 
 /** Statuses whose content can still be edited by hand. */
@@ -146,6 +149,7 @@ export async function listDrafts(status: string | null, limit = 100): Promise<{
     SELECT d.id, d.status, d.source, d.source_label, d.title, d.title_hint, d.bin_sku, d.price, d.created_at,
            ${fixCol}
            d.written_by, d.generation_error, d.ai_meta->>'confidence' AS confidence, d.ai_meta->>'tier' AS tier,
+           d.ai_meta->'searchTerms' AS search_terms,
            d.weight_oz, d.ai_meta->'weight'->>'oz' AS assumed_oz, d.ebay_category_id, d.ebay_category_name,
            d.shipping_profile, d.quantity, d.condition, d.venue_prices->>'poshmark' AS poshmark_price, d.store_category_ids,
            jsonb_array_length(COALESCE(d.ai_meta->'lot'->'parts', '[]'::jsonb)) AS lot_parts,
@@ -189,6 +193,7 @@ export async function listDrafts(status: string | null, limit = 100): Promise<{
       poshmarkPrice: n(d.poshmark_price),
       storeCategoryIds: Array.isArray(d.store_category_ids) ? (d.store_category_ids as unknown[]).map(String) : [],
       haul: s(d.haul),
+      searchTerms: parseTerms(d.search_terms),
       lotOf: Number(d.lot_parts) || null,
       fromPool: d.from_pool === true,
       fixState: d.fix_state === "open" || d.fix_state === "done" ? (d.fix_state as "open" | "done") : null,
@@ -256,6 +261,7 @@ export async function loadDraft(id: string): Promise<Draft | null> {
     niftySentAt: s(d.nifty_sent_at),
     niftyError: s(d.nifty_error),
     niftyWarnings: (d.nifty_warnings as string[] | null) ?? [],
+    searchTerms: parseTerms((d.ai_meta as Record<string, unknown> | null)?.searchTerms),
     lotOf: (((d.ai_meta as Record<string, unknown> | null)?.lot as { parts?: unknown[] } | undefined)?.parts ?? []).length || null,
     fromPool: (() => {
       const lot = (d.ai_meta as Record<string, unknown> | null)?.lot as Record<string, unknown> | undefined;

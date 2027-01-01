@@ -5,6 +5,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import type { SearchTerms } from "@/lib/listings/search-terms";
+import { SearchLinks } from "../SearchLinks";
 
 type Fields = {
   title: string;
@@ -34,11 +36,14 @@ export function DraftEditor({
   initial,
   storeOptions,
   assumedWeight = null,
+  searchTerms = null,
 }: {
   id: string;
   status: string;
   initial: Fields;
   storeOptions: Array<{ id: string; path: string }>;
+  /** Words for the WorthPoint / eBay sold links under the title. */
+  searchTerms?: SearchTerms | null;
   /** What the writer assumed when no weight was given (sent to Nifty unless you type one). */
   assumedWeight?: { oz: number | null; reason: string } | null;
 }) {
@@ -107,6 +112,7 @@ export function DraftEditor({
             Title <span className="normal-case">({f.title.length}/80)</span>
           </label>
           <input className={input} maxLength={80} value={f.title} onChange={set("title")} disabled={!editable} />
+          <SearchLinks key={searchTerms?.at} id={id} initial={searchTerms} title={f.title} />
         </div>
         <div>
           <label className={label}>

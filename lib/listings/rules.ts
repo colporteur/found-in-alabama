@@ -9,6 +9,7 @@
 //     Poshmark never below $15 (flat $2.95 fee under $15)
 //   - shipping: Standard Envelope only for ESE-eligible categories at ≤ $20
 
+import { BROAD_MAX_WORDS, TIGHT_MAX_WORDS, cleanTerms } from "./search-terms";
 import { ESE_MAX_PRICE, eseEligible } from "@/lib/enhance/ese";
 
 // ── settings ────────────────────────────────────────────────────────────────
@@ -569,6 +570,9 @@ export type WriteOutput = {
   flags: string[];
   /** Words used that the item itself doesn't show (Todd decides: keep or remove). */
   unverified: Unverified[];
+  /** Price-check search words ("" when not given); see search-terms.ts. */
+  searchBroad: string;
+  searchTight: string;
 };
 
 export type Unverified = {
@@ -680,6 +684,8 @@ export function parseWriteOutput(
       confidence: clamp01(j.confidence),
       flags: [...strList(j.flags, 8, 200), ...extraFlags],
       unverified: parseUnverified(j.unverified),
+      searchBroad: cleanTerms(j.search_broad, BROAD_MAX_WORDS),
+      searchTight: cleanTerms(j.search_tight, TIGHT_MAX_WORDS),
     },
   };
 }

@@ -19,6 +19,7 @@ import { ApproveControl } from "./ApproveControl";
 import { DiscardControl } from "./DiscardControl";
 import { FixRequest } from "./FixRequest";
 import { HoverZoom } from "./HoverZoom";
+import { SearchLinks } from "./SearchLinks";
 import { WeightCell, WeightControl } from "./WeightControl";
 import { WEIGHT_STATUSES } from "@/lib/listings/weight-input";
 
@@ -372,6 +373,7 @@ export function DraftGrid({
                   onClose={() => setWeighing((w) => (w === d.id ? null : w))}
                   onNext={() => setWeighing(weighable[weighable.indexOf(d.id) + 1] ?? null)}
                 />
+                <SearchLinks key={d.searchTerms?.at} id={d.id} initial={d.searchTerms} title={d.title ?? ""} compact />
                 {d.generationError && d.status !== "generating" && (
                   <p className="text-xs text-red-800 mt-1 line-clamp-2">Write failed: {d.generationError}</p>
                 )}
