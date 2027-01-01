@@ -326,6 +326,7 @@ export default async function DraftPage({ params }: { params: { id: string } }) 
       <DraftEditor
         key={d.updatedAt}
         storeOptions={storeOptions}
+        searchTerms={d.searchTerms}
         assumedWeight={(() => {
           const w = d.aiMeta?.weight as { oz?: number | null; reason?: string; source?: string } | undefined;
           return w && w.source !== "given" ? { oz: w.oz ?? null, reason: String(w.reason ?? "") } : null;

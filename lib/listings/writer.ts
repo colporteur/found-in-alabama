@@ -53,6 +53,7 @@ import {
 } from "./rules";
 import { saveGeneratorFlag } from "@/lib/rnr/flag";
 import { RELIGIOUS_RULE } from "@/lib/rnr/religious";
+import { SEARCH_TERMS_RULE, makeTerms, nextTerms, type SearchTerms } from "./search-terms";
 
 const APP = "listing-writer";
 const SETTINGS_KEY = "listingWriter";
@@ -116,7 +117,7 @@ export async function preparePhotos(photos: Photo[], longEdge = 1568): Promise<{
 
 type CallMeta = {
   draftId: string;
-  step: "identify" | "write" | "specifics" | "research";
+  step: "identify" | "write" | "specifics" | "research" | "search_terms";
   tier: Tier | null;
   guides: Array<{ id: string; version: string | null }>;
   who: string;
@@ -330,6 +331,8 @@ ITEM SPECIFICS: eBay item specific names and values for that category (follow th
 
 PRICE: a Buy It Now price in USD for eBay, using the guide's pricing rules and the supply snapshot policy. Real comps outrank the guide. Give price_low / price_high for a fair range and price_rationale (one or two sentences naming the evidence).
 
+PRICE-CHECK SEARCH WORDS: ${SEARCH_TERMS_RULE}
+
 Return ONLY this JSON object:
 {
   "title": "",
@@ -347,7 +350,9 @@ Return ONLY this JSON object:
   "price_rationale": "",
   "confidence": 0.0,
   "flags": ["things Todd should check before approving"],
-  "unverified": [{ "words": "exact words used that the item doesn't show", "basis": "why you believe them" }]
+  "unverified": [{ "words": "exact words used that the item doesn't show", "basis": "why you believe them" }],
+  "search_broad": "",
+  "search_tight": ""
 }
 confidence (0–1): how sure you are of the identification and the facts in the listing.
 Words listed in "unverified" stay in the listing; don't also repeat them in flags.`;
@@ -618,6 +623,7 @@ export async function generateDraft(draftId: string, opts: GenerateOptions): Pro
       categorySuggestion: cat ? null : out.ebayCategorySuggestion || null,
       corrections: corrections || null,
       research: prevMeta.research ?? null,
+      searchTerms: nextTerms(prevMeta.searchTerms, { broad: out.searchBroad, tight: out.searchTight }, out.title, "ai"),
       weight,
       costUsd: Math.round(totalCost * 10000) / 10000,
       writtenAt: new Date().toISOString(),
@@ -766,4 +772,79 @@ export async function setResearchPicks(draftId: string, use: number[], titleOk: 
     UPDATE listing_drafts SET ai_meta = ai_meta || jsonb_build_object('research', ${JSON.stringify(next)}::jsonb), updated_at = now()
     WHERE id = ${draftId}`);
   return true;
+}
+
+// ── price-check search terms ("Make price-check links") ───────────────
+
+const SEARCH_TERMS_SYSTEM = `You choose search words for looking up sold prices of one vintage or collectible item.
+
+${SEARCH_TERMS_RULE}
+
+Use only what the title, notes and photos support. A rough title hint can be a few words or a file name; trust the photos over it.
+Return ONLY a JSON object: { "search_broad": "", "search_tight": "" }`;
+
+/** Save terms without touching updated_at: the draft page's editor restarts
+ *  when that changes, which would drop unsaved typing. Any status. */
+async function storeSearchTerms(draftId: string, terms: SearchTerms | null): Promise<boolean> {
+  const done = await rows(sql`
+    UPDATE listing_drafts SET ai_meta = ${
+      terms
+        ? sql`COALESCE(ai_meta, '{}'::jsonb) || jsonb_build_object('searchTerms', ${JSON.stringify(terms)}::jsonb)`
+        : sql`COALESCE(ai_meta, '{}'::jsonb) - 'searchTerms'`
+    }
+    WHERE id = ${draftId} AND status <> 'generating' RETURNING id`);
+  return done.length > 0;
+}
+
+export type SearchTermsResult = { ok: true; terms: SearchTerms | null } | { ok: false; status: number; error: string };
+const BUSY = "This draft is being written or was removed; try again in a minute";
+
+/** Todd's own words (both empty clears them). */
+export async function saveSearchTerms(draftId: string, given: { broad: unknown; tight: unknown }, title: string | null): Promise<SearchTermsResult> {
+  if (!/^[0-9a-f-]{36}$/i.test(draftId)) return { ok: false, status: 404, error: "Draft not found" };
+  const terms = makeTerms(given, title, "hand");
+  return (await storeSearchTerms(draftId, terms)) ? { ok: true, terms } : { ok: false, status: 409, error: BUSY };
+}
+
+/** Ask the inexpensive model for broad and tight words. A written draft needs
+ *  only its text; one not written yet sends its first two photos as well.
+ *  `title` is what's on Todd's screen, which may not be saved yet. */
+export async function suggestSearchTerms(draftId: string, opts: { title?: string | null; who: string }): Promise<SearchTermsResult> {
+  if (!/^[0-9a-f-]{36}$/i.test(draftId)) return { ok: false, status: 404, error: "Draft not found" };
+  const [d] = await rows(sql`SELECT * FROM listing_drafts WHERE id = ${draftId}`);
+  if (!d) return { ok: false, status: 404, error: "Draft not found" };
+  if (String(d.status) === "generating") return { ok: false, status: 409, error: BUSY };
+  const title = (opts.title ?? "").trim().slice(0, 200) || (d.title ? String(d.title) : null);
+  const ident = ((d.ai_meta ?? {}) as Record<string, unknown>).identification as Identification | null | undefined;
+  let photos: GatewayContentPart[] = [];
+  if (!title) {
+    const found = await rows(sql`
+      SELECT position, role, url FROM draft_photos WHERE draft_id = ${draftId} AND uploaded_at IS NOT NULL ORDER BY position LIMIT 2`);
+    photos = (await preparePhotos(found.map((p) => ({ position: Number(p.position), role: p.role ? String(p.role) : null, url: String(p.url) })), 1024)).parts;
+    if (!photos.length && !d.title_hint && !ident) return { ok: false, status: 409, error: "No title and no photos yet — type the words yourself" };
+  }
+  const text = [
+    title ? `Title: ${title}` : "",
+    factsText(d),
+    ident ? `Earlier identification (may be wrong): ${ident.identification}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+  try {
+    const { identifyModel } = await writerSettings();
+    const call = await callModel(identifyModel, [{ type: "text", text: SEARCH_TERMS_SYSTEM }], [...photos, { type: "text", text }], 800, {
+      draftId,
+      step: "search_terms",
+      tier: null,
+      guides: [],
+      who: opts.who,
+    });
+    const j = extractJson(call.text);
+    const terms = makeTerms({ broad: j?.search_broad, tight: j?.search_tight }, title ?? (d.title_hint ? String(d.title_hint) : null), "ai");
+    await noteRun(call.runId, null, terms ?? { raw: call.text.slice(0, 500) });
+    if (!terms) return { ok: false, status: 502, error: "No usable words came back; try again, or type your own" };
+    return (await storeSearchTerms(draftId, terms)) ? { ok: true, terms } : { ok: false, status: 409, error: BUSY };
+  } catch (err) {
+    return { ok: false, status: 502, error: (err as Error).message.slice(0, 300) };
+  }
 }
