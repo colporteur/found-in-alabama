@@ -10,14 +10,17 @@
 //   • hip_listings   — Hip listing ↔ eBay item id
 //
 // Every statement is idempotent, so the whole sync is safe to re-run (hourly
-// cron + the "Run sync" button on /admin/registry). It reads the source tables
-// and writes ONLY the four registry tables. Nothing is sent to eBay, Nifty,
-// Hip or any marketplace.
+// cron + the "Run sync" button on /admin/registry). It writes the registry
+// tables, the item links on sale records, and one thing in `items`: an item
+// with a recorded sale is marked sold there too, because the haul pages,
+// newsletters and social tools read that table. Nothing is sent to eBay,
+// Nifty, Hip or any marketplace.
 //
 // The registry id is the item identity. SKU stays a storage-bin code.
 
 import { db } from "@/db";
 import { sql } from "drizzle-orm";
+import { SALE_STANDS, STANDING_SALE } from "./sold-rule";
 
 /** Pulls the eBay item id out of a Nifty marketplace URL (…/itm/<id>). */
 const EBAY_ID_FROM_ITEM = `substring(i.marketplace_urls->>'ebay' from '/itm/(\\d+)')`;
@@ -44,12 +47,17 @@ export const AUTO_REVIEW_KINDS = [
   "nifty_active_no_ebay",
 ] as const;
 
-type Step = { name: string; sql: string };
+/** `needs`: skip the step while this table doesn't exist yet. */
+type Step = { name: string; sql: string; needs?: string };
 
 // Phase SALES-1 guards. Sale detection marks an item sold minutes after the
 // sale, usually before Nifty's capture or the eBay mirror catch up, so the
 // hourly sync must not flip it back to live from older data:
 //   {{SALE_AFTER:<col>}} — a matched sale for r was detected after <col>
+//   {{STANDING_SALE}}    — r has a matched sale and hasn't come back in stock
+//                          since (sold-rule.ts). However new the capture is,
+//                          "Listed" in Nifty doesn't undo this: Nifty says
+//                          that forever for sold items once listed on Etsy
 //   {{LEG_PLANNED}}      — listing v is a planned delist leg whose real
 //                          status the outcome checker is waiting to see
 // Before the SALES-1 migration both expand to FALSE (Phase 1 behaviour).
@@ -63,12 +71,20 @@ export function expandSaleGuards(text: string, salesReady: boolean, locksReady =
         ? `EXISTS (SELECT 1 FROM sale_events s WHERE s.registry_item_id = r.id AND s.status = 'matched' AND s.detected_at > ${col})`
         : "FALSE"
     )
+    .replace(/\{\{STANDING_SALE\}\}/g, () => (salesReady ? STANDING_SALE : "FALSE"))
     .replace(/\{\{LEG_PLANNED\}\}/g, () =>
       salesReady
         ? "EXISTS (SELECT 1 FROM delist_plans p WHERE p.venue = v.venue AND p.venue_listing_id = v.venue_listing_id)"
         : "FALSE"
     );
 }
+
+/** The Nifty record of an item FIA knows has sold says sold too. */
+const ITEMS_FOLLOW_SALES = `
+      UPDATE items i SET status = 'sold', sold_at = r.sold_at, sold_on_marketplace = r.sold_on_venue
+      FROM registry_items r
+      WHERE r.nifty_item_ref = i.id AND r.status = 'sold' AND i.status = 'active'
+        AND {{STANDING_SALE}}`;
 
 export const REGISTRY_SYNC_STEPS: Step[] = [
   {
@@ -139,6 +155,18 @@ export const REGISTRY_SYNC_STEPS: Step[] = [
       JOIN registry_items n ON n.nifty_item_ref = i.id
       WHERE d.created_from = 'ebay_backfill' AND v.registry_item_id = d.id AND n.id <> d.id`,
   },
+  // Before the duplicate goes: its sale records follow the item. Deleting the
+  // row first left sales tied to nothing, and the sold item went back to live.
+  ...["sale_events", "delist_plans", "ship_order_lines"].map((table) => ({
+    name: `merge: move ${table} to the Nifty item`,
+    needs: table,
+    sql: `
+      UPDATE ${table} t SET registry_item_id = n.id
+      FROM registry_items d
+      JOIN items i ON i.status = 'active' AND ${EBAY_ID_FROM_ITEM} = d.primary_ebay_item_id
+      JOIN registry_items n ON n.nifty_item_ref = i.id
+      WHERE d.created_from = 'ebay_backfill' AND t.registry_item_id = d.id AND n.id <> d.id`,
+  })),
   {
     name: "merge: remove the eBay-only duplicate",
     sql: `
@@ -157,13 +185,27 @@ export const REGISTRY_SYNC_STEPS: Step[] = [
         AND r.primary_ebay_item_id IS DISTINCT FROM x.eid
         AND NOT EXISTS (SELECT 1 FROM registry_items o WHERE o.primary_ebay_item_id = x.eid AND o.id <> r.id)`,
   },
+  // Sales whose item row was merged away before the steps above existed: find
+  // the item again by the listing that sold.
+  {
+    name: "sales: find their item again",
+    needs: "sale_events",
+    sql: `
+      UPDATE sale_events t SET registry_item_id = COALESCE(
+        (SELECT v.registry_item_id FROM venue_listings v WHERE v.venue = t.venue AND v.venue_listing_id = t.venue_listing_id),
+        (SELECT v.registry_item_id FROM venue_listings v WHERE v.venue = 'ebay' AND v.venue_listing_id = t.ebay_item_id))
+      WHERE t.status = 'matched' AND t.registry_item_id IS NULL
+        AND EXISTS (SELECT 1 FROM venue_listings v
+                    WHERE (v.venue = t.venue AND v.venue_listing_id = t.venue_listing_id)
+                       OR (v.venue = 'ebay' AND v.venue_listing_id = t.ebay_item_id))`,
+  },
   {
     name: "Nifty status, title, bin, haul",
     sql: `
       UPDATE registry_items r SET
-        status = CASE WHEN {{LOCKED:status}} THEN r.status WHEN i.status = 'sold' THEN 'sold' ELSE 'live' END,
-        sold_at = CASE WHEN {{LOCKED:status}} THEN r.sold_at WHEN i.status = 'sold' THEN i.sold_at ELSE NULL END,
-        sold_on_venue = CASE WHEN {{LOCKED:status}} THEN r.sold_on_venue WHEN i.status = 'sold' THEN i.sold_on_marketplace ELSE NULL END,
+        status = CASE WHEN {{LOCKED:status}} OR (i.status <> 'sold' AND r.status = 'sold' AND {{STANDING_SALE}}) THEN r.status WHEN i.status = 'sold' THEN 'sold' ELSE 'live' END,
+        sold_at = CASE WHEN {{LOCKED:status}} OR (i.status <> 'sold' AND r.status = 'sold' AND {{STANDING_SALE}}) THEN r.sold_at WHEN i.status = 'sold' THEN i.sold_at ELSE NULL END,
+        sold_on_venue = CASE WHEN {{LOCKED:status}} OR (i.status <> 'sold' AND r.status = 'sold' AND {{STANDING_SALE}}) THEN r.sold_on_venue WHEN i.status = 'sold' THEN i.sold_on_marketplace ELSE NULL END,
         title = CASE WHEN {{LOCKED:title}} THEN r.title ELSE i.title END,
         title_normalized = CASE WHEN {{LOCKED:title}} THEN r.title_normalized ELSE i.title_normalized END,
         bin_sku = CASE WHEN {{LOCKED:bin_sku}} THEN r.bin_sku ELSE i.sku END,
@@ -171,7 +213,7 @@ export const REGISTRY_SYNC_STEPS: Step[] = [
       FROM items i
       WHERE r.nifty_item_ref = i.id AND r.status IN ('live', 'sold')
         AND NOT (i.status <> 'sold' AND r.status = 'sold' AND {{SALE_AFTER:i.updated_at}})
-        AND ((NOT {{LOCKED:status}} AND r.status IS DISTINCT FROM CASE WHEN i.status = 'sold' THEN 'sold' ELSE 'live' END)
+        AND ((NOT {{LOCKED:status}} AND NOT (i.status <> 'sold' AND r.status = 'sold' AND {{STANDING_SALE}}) AND r.status IS DISTINCT FROM CASE WHEN i.status = 'sold' THEN 'sold' ELSE 'live' END)
              OR (NOT {{LOCKED:title}} AND r.title IS DISTINCT FROM i.title)
              OR (NOT {{LOCKED:bin_sku}} AND r.bin_sku IS DISTINCT FROM i.sku)
              OR (i.haul_post_slug IS NOT NULL AND r.haul_post_slug IS DISTINCT FROM i.haul_post_slug))`,
@@ -194,7 +236,7 @@ export const REGISTRY_SYNC_STEPS: Step[] = [
       FROM ebay_listings e
       WHERE r.created_from = 'ebay_backfill' AND e.item_id = r.primary_ebay_item_id
         AND r.status IN ('live', 'sold') AND NOT {{LOCKED:status}}
-        AND NOT (e.quantity > 0 AND r.status = 'sold' AND {{SALE_AFTER:e.last_synced_at}})
+        AND NOT (e.quantity > 0 AND r.status = 'sold' AND ({{SALE_AFTER:e.last_synced_at}} OR {{STANDING_SALE}}))
         AND r.status IS DISTINCT FROM CASE WHEN e.quantity > 0 THEN 'live' ELSE 'sold' END`,
   },
   {
@@ -211,6 +253,21 @@ export const REGISTRY_SYNC_STEPS: Step[] = [
            OR venue_listings.price IS DISTINCT FROM EXCLUDED.price
            OR venue_listings.registry_item_id IS DISTINCT FROM EXCLUDED.registry_item_id`,
   },
+  // FIA saw it sell and it hasn't come back: sold, whatever Nifty's tab says.
+  {
+    name: "sold by a recorded sale",
+    needs: "sale_events",
+    sql: `
+      UPDATE registry_items r SET status = 'sold', sold_at = x.at, sold_on_venue = x.venue, updated_at = now()
+      FROM (
+        SELECT DISTINCT ON (r.id) r.id, COALESCE(s.sold_at, s.detected_at) AS at, s.venue
+        FROM registry_items r JOIN sale_events s ON ${SALE_STANDS}
+        WHERE r.status = 'live' AND NOT {{LOCKED:status}}
+        ORDER BY r.id, COALESCE(s.sold_at, s.detected_at) DESC
+      ) x
+      WHERE r.id = x.id`,
+  },
+  { name: "sold by a recorded sale: haul pages", needs: "sale_events", sql: ITEMS_FOLLOW_SALES },
   {
     name: "eBay listings gone from the mirror → ended",
     sql: `
@@ -331,6 +388,12 @@ export async function runRegistrySync(): Promise<RegistrySyncResult> {
   }
   for (const step of REGISTRY_SYNC_STEPS) {
     const t = Date.now();
+    if (step.needs) {
+      const has = (await db.execute(sql`SELECT to_regclass(${`public.${step.needs}`}) IS NOT NULL AS ok`)) as {
+        rows?: { ok?: boolean }[];
+      };
+      if (!has.rows?.[0]?.ok) continue;
+    }
     try {
       const res = (await db.execute(sql.raw(expandSaleGuards(step.sql, salesReady, locksReady)))) as {
         rowCount?: number | null;
@@ -445,6 +508,15 @@ export async function syncRegistryFromCapture(
         rowCount?: number | null;
       };
       venueRows += res.rowCount ?? 0;
+    }
+
+    // 3. A capture of the Listed view just wrote these as active. Put back the
+    //    ones FIA knows are sold right away, not at the next hourly sync.
+    const ready = (await db.execute(sql`SELECT to_regclass('public.sale_events') IS NOT NULL AS ok`)) as { rows?: { ok?: boolean }[] };
+    if (ready.rows?.[0]?.ok) {
+      await db.execute(sql`
+        ${sql.raw(expandSaleGuards(ITEMS_FOLLOW_SALES, true))}
+        AND i.nifty_id IN (${sql.join(niftyIds.map((id) => sql`${id}`), sql`, `)})`);
     }
     return { ok: true, venueRows };
   } catch (err) {
