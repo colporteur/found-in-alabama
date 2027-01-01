@@ -37,6 +37,7 @@ import {
   normalizeMarketplaceName,
   type MarketplaceMetadata,
 } from "@/lib/marketplace-urls";
+import { captureIsSold } from "@/lib/registry/sold-rule";
 import { syncRegistryFromCapture, type CapturedListing } from "@/lib/registry/sync";
 import { privateNotesToHaulSlug } from "@/lib/posts-slugs";
 import { buildSlug } from "@/lib/items/slug";
@@ -114,9 +115,12 @@ export async function POST(req: NextRequest) {
         });
         continue;
       }
-      const isSold =
-        (incoming.status ?? "").toString().toUpperCase() === "SOLD";
       const marketplaces = incoming.marketplaces ?? {};
+      const niftySold =
+        (incoming.status ?? "").toString().toUpperCase() === "SOLD";
+      // Sold items stay under Nifty's Listed tab while the suspended Etsy
+      // shop says Listed, so go by the marketplaces, not by the tab.
+      const isSold = captureIsSold(incoming.status, marketplaces);
       const marketplaceUrls = buildMarketplaceUrls(marketplaces);
       const soldMarketplace = isSold ? detectSoldMarketplace(marketplaces) : null;
       const haulSlug = privateNotesToHaulSlug(incoming.privateNotes);
@@ -147,7 +151,7 @@ export async function POST(req: NextRequest) {
         soldAt:
           isSold && incoming.soldAt
             ? new Date(incoming.soldAt)
-            : isSold
+            : niftySold
             ? new Date()
             : null,
         soldOnMarketplace: soldMarketplace,
@@ -175,7 +179,8 @@ export async function POST(req: NextRequest) {
             // Only overwrite soldAt / soldOnMarketplace when the
             // incoming row reports SOLD. Don't blank them out on an
             // active-view sync of an item that was previously sold.
-            soldAt: isSold ? values.soldAt : sql`${itemsTable.soldAt}`,
+            // The Listed view has no sale date: keep any we already have.
+            soldAt: values.soldAt ? values.soldAt : sql`${itemsTable.soldAt}`,
             soldOnMarketplace: isSold
               ? values.soldOnMarketplace
               : sql`${itemsTable.soldOnMarketplace}`,
