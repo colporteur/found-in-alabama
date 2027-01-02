@@ -51,7 +51,7 @@ const DRAFT_SELECT = sql`
   FROM listing_drafts d`;
 
 /** Which store each category belongs to (the storefronts' own rule). */
-async function loadSets(): Promise<SiteSets | null> {
+export async function loadSiteSets(): Promise<SiteSets | null> {
   const list = await rows(sql`
     SELECT category_id, parent_category_id, is_ephemeral_state, is_revelry_reverence, rnr_link_out, home_site
     FROM ebay_store_categories`).catch(() => []);
@@ -109,7 +109,7 @@ export async function labelItems(keys: string[]): Promise<LabelItem[]> {
   const reg = keys.filter((k) => k.startsWith("r:")).map((k) => k.slice(2));
   const drafts = keys.filter((k) => k.startsWith("d:")).map((k) => k.slice(2));
   const found = new Map<string, LabelItem>();
-  const sets = await loadSets();
+  const sets = await loadSiteSets();
   if (reg.length) for (const r of await rows(sql`${REGISTRY_SELECT} WHERE r.id = ANY(${uuids(reg)})`)) found.set(String(r.key), toItem(r, sets));
   if (drafts.length) for (const r of await rows(sql`${DRAFT_SELECT} WHERE d.id = ANY(${uuids(drafts)})`)) found.set(String(r.key), toItem(r, sets));
   return keys.map((k) => found.get(k)).filter((x): x is LabelItem => !!x && !!x.title);

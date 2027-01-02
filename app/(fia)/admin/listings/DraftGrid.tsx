@@ -17,6 +17,8 @@ import { TakeBackControl } from "./TakeBackControl";
 import { ShelfControl } from "./ShelfControl";
 import { ApproveControl } from "./ApproveControl";
 import { DiscardControl } from "./DiscardControl";
+import { SelectTools, useSelection } from "./SelectTools";
+import { activeFilters, canPick, type Stores } from "./select-filter";
 import { LabelControl } from "./LabelControl";
 import { FixRequest } from "./FixRequest";
 import { HoverZoom } from "./HoverZoom";
@@ -29,8 +31,6 @@ const FIXABLE_STATUS = new Set(["review", "sent_back", "approved"]);
 const PICKABLE = new Set(["ready", "review", "sent_back", "uploading"]);
 const WEIGHABLE = new Set(WEIGHT_STATUSES);
 const SELECTABLE = new Set([...Array.from(PICKABLE), "approved"]);
-/** Also pickable: waiting for Claude (haul, bin, weight, take back) and in Nifty (haul only). */
-const PICK_TOO = new Set(["with_claude", "in_nifty"]);
 
 const STATUS_LABEL: Record<string, string> = {
   uploading: "Uploading photos",
@@ -87,20 +87,29 @@ function ShipLine({
 }
 
 export function DraftGrid({
-  drafts,
-  readyCount,
+  drafts: all,
+  stores,
+  limit,
+  readyCount: everyReady,
   shelves,
   parents = [],
   hauls = [],
 }: {
   hauls?: Haul[];
   drafts: DraftSummary[];
+  stores: Stores;
+  /** How many drafts the page loads at most. */
+  limit: number;
   readyCount: number;
   shelves: Array<{ id: string; path: string }>;
   parents?: Array<{ id: string; path: string }>;
 }) {
   const router = useRouter();
-  const [picked, setPicked] = useState<Set<string>>(new Set());
+  // Everything below works on the drafts the filters show.
+  const sel = useSelection(all, stores);
+  const { visible: drafts, picked, setPicked, toggle } = sel;
+  // "All ready" means every ready draft there is, so it's offered only unfiltered.
+  const readyCount = activeFilters(sel.inUse) ? 0 : everyReady;
   const [lots, setLots] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [run, setRun] = useState<{ done: number; failed: number; total: number; spent: number } | null>(null);
@@ -110,13 +119,6 @@ export function DraftGrid({
   const weighable = drafts.filter((d) => WEIGHABLE.has(d.status)).map((d) => d.id);
 
   const reviewable = drafts.filter((d) => d.status === "review");
-  const toggle = (id: string) =>
-    setPicked((p) => {
-      const n = new Set(p);
-      if (n.has(id)) n.delete(id);
-      else n.add(id);
-      return n;
-    });
 
   /** Drafts picked on the page that the writer / Claude can take. */
   const pickedToWrite = drafts.filter((d) => picked.has(d.id) && (d.status === "ready" || d.status === "sent_back")).map((d) => d.id);
@@ -174,7 +176,7 @@ export function DraftGrid({
       `${stop.current ? "Stopped. " : ""}Wrote ${state.done}${state.failed ? `, ${state.failed} failed (open them to see why)` : ""} · $${state.spent.toFixed(2)}`
     );
     setRun(null);
-    if (only) setPicked(new Set());
+    if (only) setPicked([]);
     router.refresh();
   }
 
@@ -193,7 +195,7 @@ export function DraftGrid({
     setMsg(
       `Sent ${out.sent ?? 0} to Claude${lots ? " (it may combine lots)" : ""}. In the Claude app, with FIA on, say "write my waiting FIA listings".`
     );
-    if (only) setPicked(new Set());
+    if (only) setPicked([]);
     router.refresh();
   }
 
@@ -201,6 +203,7 @@ export function DraftGrid({
 
   return (
     <>
+      <SelectTools sel={sel} hauls={hauls} statusLabel={STATUS_LABEL} limit={limit} />
       <div className="flex flex-wrap items-center gap-3 mb-6">
         {pickedToWrite.length > 0 && !run && (
           <button type="button" onClick={() => writeAll(pickedToWrite)} className={`${btn} bg-brand-earth text-white hover:bg-brand-earth/80`}>
@@ -249,21 +252,17 @@ export function DraftGrid({
           <>
             <button
               type="button"
-              onClick={() => setPicked(new Set(reviewable.filter((d) => (d.confidence ?? 0) >= 0.8).map((d) => d.id)))}
+              onClick={() => setPicked(reviewable.filter((d) => (d.confidence ?? 0) >= 0.8).map((d) => d.id))}
               className={`${btn} border border-brand-ink/20`}
             >
               Pick confident (≥ 80%)
             </button>
-            <button type="button" onClick={() => setPicked(new Set())} className={`${btn} border border-brand-ink/20`} disabled={!picked.size}>
-              Clear
-            </button>
-
           </>
         )}
         {msg && <span className="text-sm text-brand-ink/70">{msg}</span>}
       </div>
       <div className="mb-3">
-        <ApproveControl drafts={drafts} picked={picked} onDone={() => setPicked(new Set())} />
+        <ApproveControl drafts={drafts} picked={picked} onDone={() => setPicked([])} />
       </div>
       <div className="mb-3">
         <LabelControl
@@ -272,16 +271,16 @@ export function DraftGrid({
         />
       </div>
       <div className="mb-3">
-        <DiscardControl drafts={drafts} picked={picked} onDone={() => setPicked(new Set())} />
+        <DiscardControl drafts={drafts} picked={picked} onDone={() => setPicked([])} />
       </div>
       <div className="mb-3">
-        <TakeBackControl drafts={drafts} picked={picked} onDone={() => setPicked(new Set())} />
+        <TakeBackControl drafts={drafts} picked={picked} onDone={() => setPicked([])} />
       </div>
       <div className="mb-3">
         <FixRequest
           compact
           ids={drafts.filter((d) => picked.has(d.id) && FIXABLE_STATUS.has(d.status) && !!d.title).map((d) => d.id)}
-          onDone={() => setPicked(new Set())}
+          onDone={() => setPicked([])}
         />
       </div>
       <div className="mb-6">
@@ -308,7 +307,7 @@ export function DraftGrid({
       </div>
 
       {drafts.length === 0 ? (
-        <p className="text-sm text-brand-ink/60">Nothing here yet.</p>
+        <p className="text-sm text-brand-ink/60">{all.length ? "No listing matches the filters." : "Nothing here yet."}</p>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {drafts.map((d) => (
@@ -318,9 +317,9 @@ export function DraftGrid({
                 picked.has(d.id) ? "border-green-800 ring-2 ring-green-800/30" : "border-brand-ink/15"
               }`}
             >
-              {(SELECTABLE.has(d.status) || d.status === "discarded" || PICK_TOO.has(d.status)) && (
-                <label className="absolute top-2 left-2 z-10 bg-white/90 rounded px-1.5 py-1 flex items-center gap-1 text-xs">
-                  <input type="checkbox" checked={picked.has(d.id)} onChange={() => toggle(d.id)} /> pick
+              {canPick(d) && (
+                <label className="select-none absolute top-2 left-2 z-10 bg-white/90 rounded px-1.5 py-1 flex items-center gap-1 text-xs">
+                  <input type="checkbox" checked={picked.has(d.id)} onChange={(e) => toggle(d.id, (e.nativeEvent as MouseEvent).shiftKey)} /> pick
                 </label>
               )}
               {d.lotOf && (
