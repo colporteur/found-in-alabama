@@ -18,6 +18,8 @@ import { TakeBackControl } from "./TakeBackControl";
 import { ShelfControl } from "./ShelfControl";
 import { ApproveControl } from "./ApproveControl";
 import { DiscardControl } from "./DiscardControl";
+import { SelectTools, useSelection } from "./SelectTools";
+import { canPick, type Stores } from "./select-filter";
 import { LabelControl } from "./LabelControl";
 import { FixRequest } from "./FixRequest";
 import { HoverZoom } from "./HoverZoom";
@@ -70,18 +72,23 @@ const toRow = (d: DraftSummary): Row => ({
 type Shelf = { id: string; path: string };
 
 export function DraftTable({
-  drafts,
+  drafts: all,
+  stores,
+  limit,
   shelves,
   parents = [],
   hauls = [],
 }: {
   drafts: DraftSummary[];
+  stores: Stores;
+  /** How many drafts the page loads at most. */
+  limit: number;
   shelves: Shelf[];
   parents?: Shelf[];
   hauls?: Haul[];
 }) {
   const router = useRouter();
-  const start = useMemo(() => Object.fromEntries(drafts.map((d) => [d.id, toRow(d)])), [drafts]);
+  const start = useMemo(() => Object.fromEntries(all.map((d) => [d.id, toRow(d)])), [all]);
   const [rows, setRows] = useState<Record<string, Row>>(start);
   // After a save or a bulk change (router.refresh) the server values change:
   // take them for every cell that wasn't being edited, keep unsaved edits.
@@ -106,23 +113,20 @@ export function DraftTable({
       return next;
     });
   }, [start]);
-  const [picked, setPicked] = useState<Set<string>>(new Set());
+  // Everything below works on the drafts the filters show, except unsaved
+  // edits: those are counted and saved even while a filter hides the row.
+  const sel = useSelection(all, stores);
+  const { visible: drafts, picked, setPicked, toggle, pickable: allIds } = sel;
   const [saving, setSaving] = useState<Set<string>>(new Set());
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [msg, setMsg] = useState<string | null>(null);
   const shelfPath = useMemo(() => new Map(shelves.map((c) => [c.id, c.path])), [shelves]);
 
   const changed = (id: string) => FIELDS.filter((f) => rows[id]?.[f] !== start[id]?.[f]);
-  const dirtyIds = drafts.filter((d) => changed(d.id).length > 0).map((d) => d.id);
+  const dirtyIds = all.filter((d) => changed(d.id).length > 0).map((d) => d.id);
   const editableIds = drafts.filter((d) => EDITABLE.has(d.status)).map((d) => d.id);
   const pickableIds = drafts.filter((d) => EDITABLE.has(d.status) || d.status === "approved").map((d) => d.id);
   const weighableIds = drafts.filter((d) => WEIGHT_STATUSES.includes(d.status)).map((d) => d.id);
-  // Waiting for Claude (haul, bin, weight, take back) and in Nifty (haul only)
-  // can be picked too; "Select all" takes them only when nothing else is shown.
-  const pickTooIds = drafts.filter((d) => d.status === "with_claude" || d.status === "in_nifty").map((d) => d.id);
-  const allIds = pickableIds.length ? pickableIds : pickTooIds;
-  // Discarded rows get a checkbox too (for "Restore selected"), but stay out of select-all.
-
   const set = (id: string, f: keyof Row) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
     setRows((r) => ({ ...r, [id]: { ...r[id], [f]: e.target.value } }));
 
@@ -192,19 +196,13 @@ export function DraftTable({
     router.refresh();
   }
 
-  const toggle = (id: string) =>
-    setPicked((p) => {
-      const n = new Set(p);
-      if (n.has(id)) n.delete(id);
-      else n.add(id);
-      return n;
-    });
 
   const cell = "border border-transparent rounded px-1.5 py-1 w-full bg-transparent hover:border-brand-ink/20 focus:border-brand-ink/50 focus:bg-white";
   const dirty = (id: string, f: keyof Row) => (rows[id]?.[f] !== start[id]?.[f] ? " bg-amber-50 border-amber-300" : "");
 
   return (
     <>
+      <SelectTools sel={sel} hauls={hauls} statusLabel={STATUS_LABEL} limit={limit} />
       <div className="flex flex-wrap items-center gap-4 mb-4">
         <button
           type="button"
@@ -223,7 +221,7 @@ export function DraftTable({
         <span className="text-xs text-brand-ink/50 ml-auto">Grey weight with * = assumed by the writer; type one to set it.</span>
       </div>
       <div className="mb-3">
-        <ApproveControl drafts={drafts} picked={picked} onDone={() => setPicked(new Set())} />
+        <ApproveControl drafts={drafts} picked={picked} onDone={() => setPicked([])} />
       </div>
       <div className="mb-3">
         <LabelControl
@@ -232,16 +230,16 @@ export function DraftTable({
         />
       </div>
       <div className="mb-3">
-        <DiscardControl drafts={drafts} picked={picked} onDone={() => setPicked(new Set())} />
+        <DiscardControl drafts={drafts} picked={picked} onDone={() => setPicked([])} />
       </div>
       <div className="mb-3">
-        <TakeBackControl drafts={drafts} picked={picked} onDone={() => setPicked(new Set())} />
+        <TakeBackControl drafts={drafts} picked={picked} onDone={() => setPicked([])} />
       </div>
       <div className="mb-4">
         <FixRequest
           compact
           ids={drafts.filter((d) => picked.has(d.id) && FIXABLE_STATUS.has(d.status) && !!d.title).map((d) => d.id)}
-          onDone={() => setPicked(new Set())}
+          onDone={() => setPicked([])}
         />
       </div>
       <div className="mb-4">
@@ -272,7 +270,7 @@ export function DraftTable({
                   type="checkbox"
                   aria-label="Select all"
                   checked={allIds.length > 0 && allIds.every((id) => picked.has(id))}
-                  onChange={(e) => setPicked(e.target.checked ? new Set(allIds) : new Set())}
+                  onChange={(e) => setPicked(e.target.checked ? allIds : [])}
                 />
               </th>
               <th className="p-2"></th>
@@ -295,7 +293,7 @@ export function DraftTable({
               return (
                 <tr key={d.id} className="border-t border-brand-ink/5 align-top">
                   <td className="p-2">
-                    {(ed || ["approved", "discarded", "with_claude", "in_nifty"].includes(d.status)) && <input type="checkbox" checked={picked.has(d.id)} onChange={() => toggle(d.id)} />}
+                    {canPick(d) && <input type="checkbox" checked={picked.has(d.id)} onChange={(e) => toggle(d.id, (e.nativeEvent as MouseEvent).shiftKey)} />}
                   </td>
                   <td className="p-2 w-14 min-w-[3.5rem]">
                     {/* Fixed size: the site's global img max-width:100% let the
@@ -448,7 +446,7 @@ export function DraftTable({
           </tbody>
         </table>
       </div>
-      {drafts.length === 0 && <p className="text-sm text-brand-ink/60 mt-4">Nothing here yet.</p>}
+      {drafts.length === 0 && <p className="text-sm text-brand-ink/60 mt-4">{all.length ? "No listing matches the filters." : "Nothing here yet."}</p>}
     </>
   );
 }

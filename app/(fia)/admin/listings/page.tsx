@@ -15,6 +15,9 @@ import { openLots, OPEN_NUDGE_DAYS } from "@/lib/listings/open-lots";
 import { journalPosts } from "@/lib/books/books";
 import { ebayRoad } from "@/lib/ebay/publish";
 import { EbayRoadBox } from "./EbayRoadBox";
+import { loadSiteSets } from "@/lib/labels/items";
+import { placeItem } from "@/lib/sites";
+import type { Stores } from "./select-filter";
 
 export const dynamic = "force-dynamic";
 
@@ -51,7 +54,12 @@ export default async function ListingsPage({ searchParams }: { searchParams: { s
       : null;
   const fixes = await fixCounts().catch(() => ({ open: 0, done: 0 }));
   const table = searchParams.view === "table";
-  const { drafts, counts } = await listDrafts(status, table ? 300 : 100);
+  const limit = table ? 300 : 100;
+  const { drafts, counts } = await listDrafts(status, limit);
+  // Each draft's home store, for the store filter.
+  const sets = await loadSiteSets();
+  const stores: Stores = {};
+  if (sets) for (const d of drafts) if (d.storeCategoryIds.length) stores[d.id] = placeItem({ cats: d.storeCategoryIds }, sets).home;
   const shelves = (await buildCategoryOptions().catch(() => []))
     .map((o) => ({ id: o.id, path: o.path.replace(/&amp;/g, "&") }))
     .sort((a, b) => a.path.localeCompare(b.path));
@@ -169,9 +177,9 @@ export default async function ListingsPage({ searchParams }: { searchParams: { s
       </div>
 
       {table ? (
-        <DraftTable key={drafts.map((d) => d.id).join(",")} drafts={drafts} shelves={shelves} parents={parents} hauls={hauls} />
+        <DraftTable key={drafts.map((d) => d.id).join(",")} drafts={drafts} shelves={shelves} parents={parents} hauls={hauls} stores={stores} limit={limit} />
       ) : (
-        <DraftGrid drafts={drafts} readyCount={counts.ready ?? 0} shelves={shelves} parents={parents} hauls={hauls} />
+        <DraftGrid drafts={drafts} readyCount={counts.ready ?? 0} shelves={shelves} parents={parents} hauls={hauls} stores={stores} limit={limit} />
       )}
     </section>
   );
