@@ -623,6 +623,7 @@ export async function generateDraft(draftId: string, opts: GenerateOptions): Pro
       categorySuggestion: cat ? null : out.ebayCategorySuggestion || null,
       corrections: corrections || null,
       research: prevMeta.research ?? null,
+      ...(prevMeta.removedPhotos ? { removedPhotos: prevMeta.removedPhotos } : {}),
       searchTerms: nextTerms(prevMeta.searchTerms, { broad: out.searchBroad, tight: out.searchTight }, out.title, "ai"),
       weight,
       costUsd: Math.round(totalCost * 10000) / 10000,

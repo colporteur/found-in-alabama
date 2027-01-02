@@ -36,6 +36,7 @@ export const DRAFT_STATUSES = [
 ] as const;
 
 export type DraftPhoto = {
+  id: string;
   position: number;
   role: string | null;
   url: string;
@@ -206,10 +207,11 @@ export async function loadDraft(id: string): Promise<Draft | null> {
   const [d] = await rows(sql`SELECT * FROM listing_drafts WHERE id = ${id}`);
   if (!d) return null;
   const photos = await rows(sql`
-    SELECT position, role, url, uploaded_at, original_name, COALESCE((to_jsonb(draft_photos)->>'rotation')::int, 0) AS rotation,
+    SELECT id, position, role, url, uploaded_at, original_name, COALESCE((to_jsonb(draft_photos)->>'rotation')::int, 0) AS rotation,
            to_jsonb(draft_photos)->>'original_url' AS original_url
     FROM draft_photos WHERE draft_id = ${id} ORDER BY position`);
   const photoList = photos.map((p) => ({
+    id: String(p.id),
     position: Number(p.position),
     role: s(p.role),
     url: String(p.url),

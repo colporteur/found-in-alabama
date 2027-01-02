@@ -17,6 +17,7 @@ import { TakeBackControl } from "./TakeBackControl";
 import { ShelfControl } from "./ShelfControl";
 import { ApproveControl } from "./ApproveControl";
 import { DiscardControl } from "./DiscardControl";
+import { LabelControl } from "./LabelControl";
 import { FixRequest } from "./FixRequest";
 import { HoverZoom } from "./HoverZoom";
 import { SearchLinks } from "./SearchLinks";
@@ -265,6 +266,12 @@ export function DraftGrid({
         <ApproveControl drafts={drafts} picked={picked} onDone={() => setPicked(new Set())} />
       </div>
       <div className="mb-3">
+        <LabelControl
+          selected={drafts.filter((d) => picked.has(d.id) && (d.title || d.titleHint)).map((d) => d.id)}
+          shown={drafts.filter((d) => d.status !== "discarded" && (d.title || d.titleHint)).map((d) => d.id)}
+        />
+      </div>
+      <div className="mb-3">
         <DiscardControl drafts={drafts} picked={picked} onDone={() => setPicked(new Set())} />
       </div>
       <div className="mb-3">
@@ -376,6 +383,11 @@ export function DraftGrid({
                 <SearchLinks key={d.searchTerms?.at} id={d.id} initial={d.searchTerms} title={d.title ?? ""} compact />
                 {d.generationError && d.status !== "generating" && (
                   <p className="text-xs text-red-800 mt-1 line-clamp-2">Write failed: {d.generationError}</p>
+                )}
+                {(d.title || d.titleHint) && (
+                  <a href={`/admin/labels/print?k=d:${d.id}`} target="_blank" rel="noreferrer" className="inline-block text-xs underline mt-1">
+                    DYMO label
+                  </a>
                 )}
                 {d.sourceLabel && <p className="text-xs text-brand-ink/40 mt-1 truncate">{d.sourceLabel}</p>}
               </div>
