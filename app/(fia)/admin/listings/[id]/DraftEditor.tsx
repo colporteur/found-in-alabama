@@ -3,7 +3,8 @@
 // Hand-editing for a listing draft (Phase LIST-1). The AI writer (LIST-2)
 // fills the same fields; saving here marks the draft as edited by hand.
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import type { SearchTerms } from "@/lib/listings/search-terms";
 import { SearchLinks } from "../SearchLinks";
@@ -52,6 +53,9 @@ export function DraftEditor({
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const editable = EDITABLE.has(status);
+  // The page has a slot under its heading for a second Save (this form sits at the bottom).
+  const [topSlot, setTopSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => setTopSlot(document.getElementById("draft-save-top")), []);
   const set = (k: keyof Fields) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
 
   async function save() {
@@ -104,8 +108,27 @@ export function DraftEditor({
   const input = "w-full border border-brand-ink/20 rounded px-2 py-1 text-sm disabled:bg-brand-ink/5";
   const label = "block text-xs uppercase tracking-wider text-brand-ink/50 mb-1";
 
+  // Shown three times: under the page heading, below the description, and at the end.
+  const saveButton = editable && (
+    <button
+      type="button"
+      onClick={save}
+      disabled={busy}
+      className="text-sm px-4 py-2 rounded font-medium bg-brand-ink text-white hover:bg-brand-ink/80 disabled:opacity-50"
+    >
+      {busy ? "Saving…" : "Save"}
+    </button>
+  );
+  const saveRow = editable && (
+    <div className="flex flex-wrap items-center gap-3">
+      {saveButton}
+      {msg && <span className="text-sm text-brand-ink/70">{msg}</span>}
+    </div>
+  );
+
   return (
     <div className="grid gap-6 lg:grid-cols-3">
+      {topSlot && saveRow && createPortal(<div className="mb-6">{saveRow}</div>, topSlot)}
       <div className="lg:col-span-2 space-y-4">
         <div>
           <label className={label}>
@@ -123,6 +146,7 @@ export function DraftEditor({
           </label>
           <textarea className={`${input} h-64 font-mono`} value={f.description} onChange={set("description")} disabled={!editable} />
         </div>
+        {saveRow}
         <div>
           <label className={label}>Item specifics (one per line, “Name: value”; several values with “ | ”)</label>
           <textarea className={`${input} h-40 font-mono`} value={f.itemSpecifics} onChange={set("itemSpecifics")} disabled={!editable} />
@@ -213,16 +237,7 @@ export function DraftEditor({
           <textarea className={`${input} h-24`} value={f.notes} onChange={set("notes")} disabled={!editable} />
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          {editable && (
-            <button
-              type="button"
-              onClick={save}
-              disabled={busy}
-              className="text-sm px-4 py-2 rounded font-medium bg-brand-ink text-white hover:bg-brand-ink/80 disabled:opacity-50"
-            >
-              {busy ? "Saving…" : "Save"}
-            </button>
-          )}
+          {saveButton}
           {status === "discarded" ? (
             <button type="button" onClick={() => act("restore")} disabled={busy} className="text-sm px-3 py-2 rounded border border-brand-ink/20">
               Restore
