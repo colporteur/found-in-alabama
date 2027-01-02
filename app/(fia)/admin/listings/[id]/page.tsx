@@ -94,6 +94,8 @@ export default async function DraftPage({ params }: { params: { id: string } }) 
         {d.sourceLabel ?? d.source} · added {new Date(d.createdAt).toLocaleString("en-US")}
         {d.createdBy && <> by {d.createdBy.replace(/^apikey:/, "")}</>}
       </p>
+      {/* DraftEditor puts a Save button here. */}
+      <div id="draft-save-top" />
 
       {(() => {
         const lot = d.aiMeta?.lot as
