@@ -167,7 +167,7 @@ export async function niftyQueue(limit = 300): Promise<NiftyQueueItem[]> {
   const road = ebayRoadSql(await ebaySettings());
   const found = await rows(sql`
     SELECT d.*, (SELECT json_agg(p.url ORDER BY p.position) FROM draft_photos p
-                 WHERE p.draft_id = d.id AND p.uploaded_at IS NOT NULL) AS photo_urls,
+                 WHERE p.draft_id = d.id AND p.uploaded_at IS NOT NULL AND p.position < 1000) AS photo_urls,
            (SELECT COALESCE(r.haul_post_slug, ha.post_slug) FROM registry_items r
               LEFT JOIN acquisitions ha ON ha.id = r.acquisition_id
              WHERE r.id = d.registry_item_id) AS haul_slug
@@ -185,7 +185,7 @@ export async function niftyEditQueue(limit = 50): Promise<NiftyQueueItem[]> {
   const templates = await niftyTemplates();
   const found = await rows(sql`
     SELECT d.*, (SELECT json_agg(p.url ORDER BY p.position) FROM draft_photos p
-                 WHERE p.draft_id = d.id AND p.uploaded_at IS NOT NULL) AS photo_urls,
+                 WHERE p.draft_id = d.id AND p.uploaded_at IS NOT NULL AND p.position < 1000) AS photo_urls,
            (SELECT COALESCE(r.haul_post_slug, ha.post_slug) FROM registry_items r
               LEFT JOIN acquisitions ha ON ha.id = r.acquisition_id
              WHERE r.id = d.registry_item_id) AS haul_slug
@@ -201,7 +201,7 @@ export async function queueItemForDraft(draftId: string): Promise<(NiftyQueueIte
   const templates = await niftyTemplates();
   const [d] = await rows(sql`
     SELECT d.*, (SELECT json_agg(p.url ORDER BY p.position) FROM draft_photos p
-                 WHERE p.draft_id = d.id AND p.uploaded_at IS NOT NULL) AS photo_urls,
+                 WHERE p.draft_id = d.id AND p.uploaded_at IS NOT NULL AND p.position < 1000) AS photo_urls,
            (SELECT COALESCE(r.haul_post_slug, ha.post_slug) FROM registry_items r
               LEFT JOIN acquisitions ha ON ha.id = r.acquisition_id
              WHERE r.id = d.registry_item_id) AS haul_slug

@@ -12,6 +12,7 @@ import type { Research } from "@/lib/listings/research";
 import { AiNotes } from "./AiNotes";
 import { UnverifiedPanel } from "./UnverifiedPanel";
 import { PhotoStrip } from "./PhotoStrip";
+import { removedPhotosOf } from "@/lib/listings/photo-order";
 import { LotPanel } from "./LotPanel";
 import { FolderLotPanel } from "./FolderLotPanel";
 import { folderLotOf } from "@/lib/listings/folder-lot";
@@ -75,6 +76,25 @@ export default async function DraftPage({ params }: { params: { id: string } }) 
   const stale =
     d.status === "generating" &&
     (!d.generationStartedAt || Date.now() - new Date(d.generationStartedAt).getTime() > 10 * 60 * 1000);
+
+  const fields = {
+    title: d.title ?? "",
+    description: d.description ?? "",
+    condition: d.condition ?? "",
+    conditionNote: d.conditionNote ?? "",
+    ebayCategoryId: d.ebayCategoryId ?? "",
+    ebayCategoryName: d.ebayCategoryName ?? "",
+    itemSpecifics: formatSpecifics(d.itemSpecifics),
+    price: d.price != null ? String(d.price) : "",
+    binSku: d.binSku ?? "",
+    weightOz: d.weightOz != null ? String(d.weightOz) : "",
+    quantity: String(d.quantity),
+    notes: d.notes ?? "",
+    shippingProfile: d.shippingProfile ?? "",
+    poshmarkPrice: d.venuePrices?.poshmark != null ? String(d.venuePrices.poshmark) : "",
+    storeCategory1: d.storeCategoryIds[0] ?? "",
+    storeCategory2: d.storeCategoryIds[1] ?? "",
+  };
 
   return (
     <section className="container-content py-12">
@@ -177,7 +197,7 @@ export default async function DraftPage({ params }: { params: { id: string } }) 
           note={typeof d.aiMeta?.photoNote === "string" ? (d.aiMeta.photoNote as string) : null}
         />
       )}
-      <PhotoStrip id={d.id} photos={d.photoList} canRotate={ROTATABLE.includes(d.status)} coverStale={coverOutOfDate(d.photoList)} />
+      <PhotoStrip id={d.id} photos={d.photoList} canRotate={ROTATABLE.includes(d.status)} coverStale={coverOutOfDate(d.photoList)} removed={removedPhotosOf(d.aiMeta)} />
 
       <div className="flex flex-wrap items-start gap-4 mb-8">
         {books?.cost && d.registryItemId && (
@@ -208,7 +228,7 @@ export default async function DraftPage({ params }: { params: { id: string } }) 
           rel="noreferrer"
           className="text-sm px-3 py-2 rounded border border-brand-ink/20 hover:border-brand-ink/50"
         >
-          Print inventory label
+          Print DYMO label
         </a>
       </div>
 
@@ -326,7 +346,9 @@ export default async function DraftPage({ params }: { params: { id: string } }) 
       {d.aiMeta && <AiNotes meta={d.aiMeta} shippingProfile={d.shippingProfile} venuePrices={d.venuePrices} />}
 
       <DraftEditor
-        key={d.updatedAt}
+        // Starts over when the saved fields change, not on a photo change: that
+        // would drop anything typed and not saved yet.
+        key={JSON.stringify(fields)}
         storeOptions={storeOptions}
         searchTerms={d.searchTerms}
         assumedWeight={(() => {
@@ -335,24 +357,7 @@ export default async function DraftPage({ params }: { params: { id: string } }) 
         })()}
         id={d.id}
         status={d.status}
-        initial={{
-          title: d.title ?? "",
-          description: d.description ?? "",
-          condition: d.condition ?? "",
-          conditionNote: d.conditionNote ?? "",
-          ebayCategoryId: d.ebayCategoryId ?? "",
-          ebayCategoryName: d.ebayCategoryName ?? "",
-          itemSpecifics: formatSpecifics(d.itemSpecifics),
-          price: d.price != null ? String(d.price) : "",
-          binSku: d.binSku ?? "",
-          weightOz: d.weightOz != null ? String(d.weightOz) : "",
-          quantity: String(d.quantity),
-          notes: d.notes ?? "",
-          shippingProfile: d.shippingProfile ?? "",
-          poshmarkPrice: d.venuePrices?.poshmark != null ? String(d.venuePrices.poshmark) : "",
-          storeCategory1: d.storeCategoryIds[0] ?? "",
-          storeCategory2: d.storeCategoryIds[1] ?? "",
-        }}
+        initial={fields}
       />
     </section>
   );

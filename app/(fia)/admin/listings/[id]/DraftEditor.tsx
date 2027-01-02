@@ -58,7 +58,7 @@ export function DraftEditor({
   useEffect(() => setTopSlot(document.getElementById("draft-save-top")), []);
   const set = (k: keyof Fields) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
 
-  async function save() {
+  async function save(back = false) {
     setBusy(true);
     setMsg(null);
     try {
@@ -70,6 +70,7 @@ export function DraftEditor({
       const out = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
       if (!res.ok || !out.ok) throw new Error(out.error ?? `HTTP ${res.status}`);
       setMsg("Saved.");
+      if (back) router.push("/admin/listings");
       router.refresh();
     } catch (err) {
       setMsg(`Not saved: ${(err as Error).message}`);
@@ -110,14 +111,24 @@ export function DraftEditor({
 
   // Shown three times: under the page heading, below the description, and at the end.
   const saveButton = editable && (
+    <>
     <button
       type="button"
-      onClick={save}
+      onClick={() => save()}
       disabled={busy}
       className="text-sm px-4 py-2 rounded font-medium bg-brand-ink text-white hover:bg-brand-ink/80 disabled:opacity-50"
     >
       {busy ? "Saving…" : "Save"}
     </button>
+    <button
+      type="button"
+      onClick={() => save(true)}
+      disabled={busy}
+      className="text-sm px-4 py-2 rounded font-medium border border-brand-ink text-brand-ink hover:bg-brand-ink/5 disabled:opacity-50"
+    >
+      Save and return to Listings
+    </button>
+    </>
   );
   const saveRow = editable && (
     <div className="flex flex-wrap items-center gap-3">
